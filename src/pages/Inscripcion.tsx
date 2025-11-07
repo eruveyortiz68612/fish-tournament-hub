@@ -1,0 +1,276 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import Layout from "@/components/Layout";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
+import { EquipoForm } from "@/components/inscripcion/EquipoForm";
+import { ParticipantesForm } from "@/components/inscripcion/ParticipantesForm";
+import { PollasSelection } from "@/components/inscripcion/PollasSelection";
+import { ResumenInscripcion } from "@/components/inscripcion/ResumenInscripcion";
+
+type Step = "equipo" | "participantes" | "pollas" | "resumen";
+
+export default function Inscripcion() {
+  const navigate = useNavigate();
+  const [currentStep, setCurrentStep] = useState<Step>("equipo");
+  const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState<any>(null);
+  const [torneoActivo, setTorneoActivo] = useState<any>(null);
+
+  // Datos del formulario
+  const [equipoData, setEquipoData] = useState({
+    nombre: "",
+    capitan: "",
+    contacto: "",
+    permisoNum: "",
+    permisoVigencia: "",
+  });
+  const [participantes, setParticipantes] = useState<any[]>([]);
+  const [pollasSeleccionadas, setPollasSeleccionadas] = useState<string[]>([]);
+  const [pollasDisponibles, setPollasDisponibles] = useState<any[]>([]);
+
+  useEffect(() => {
+    checkAuth();
+    fetchTorneoActivo();
+    fetchPollas();
+  }, []);
+
+  const checkAuth = async () => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) {
+      toast.error("Debes iniciar sesión para inscribirte");
+      navigate("/auth");
+      return;
+    }
+    setUser(session.user);
+  };
+
+  const fetchTorneoActivo = async () => {
+    const { data } = await supabase
+      .from("torneos")
+      .select("*")
+      .eq("activo", true)
+      .single();
+    
+    if (data) {
+      setTorneoActivo(data);
+    } else {
+      toast.error("No hay torneos activos en este momento");
+    }
+  };
+
+  const fetchPollas = async () => {
+    const { data } = await supabase
+      .from("pollas")
+      .select("*")
+      .eq("activa", true)
+      .order("monto");
+    
+    if (data) {
+      setPollasDisponibles(data);
+    }
+  };
+
+  const handleEquipoSubmit = (data: any) => {
+    setEquipoData(data);
+    setCurrentStep("participantes");
+  };
+
+  const handleParticipantesSubmit = (data: any[]) => {
+    setParticipantes(data);
+    setCurrentStep("pollas");
+  };
+
+  const handlePollasSubmit = (selected: string[]) => {
+    setPollasSeleccionadas(selected);
+    setCurrentStep("resumen");
+  };
+
+  const handleFinalSubmit = async () => {
+    if (!torneoActivo || !user) return;
+
+    setLoading(true);
+    try {
+      // 1. Crear equipo
+      const { data: equipo, error: equipoError } = await supabase
+        .from("equipos")
+        .insert({
+          nombre: equipoData.nombre,
+          capitan: equipoData.capitan,
+          contacto: equipoData.contacto,
+          permiso_num: equipoData.permisoNum,
+          permiso_vigencia: equipoData.permisoVigencia,
+        })
+        .select()
+        .single();
+
+      if (equipoError) throw equipoError;
+
+      // 2. Crear participantes
+      const participantesInsert = participantes.map(p => ({
+        equipo_id: equipo.id,
+        nombre: p.nombre,
+        rol_en_equipo: p.rol,
+        acepta_reglamento: p.aceptaReglamento,
+      }));
+
+      const { error: participantesError } = await supabase
+        .from("participantes")
+        .insert(participantesInsert);
+
+      if (participantesError) throw participantesError;
+
+      // 3. Calcular total
+      const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
+      const total = pollas.reduce((sum, p) => sum + p.monto, 0);
+
+      // 4. Crear inscripción
+      const { data: inscripcion, error: inscripcionError } = await supabase
+        .from("inscripciones")
+        .insert({
+          equipo_id: equipo.id,
+          torneo_id: torneoActivo.id,
+          total,
+          metodo_pago: "stripe",
+          estado_pago: "EN_REVISION",
+        })
+        .select()
+        .single();
+
+      if (inscripcionError) throw inscripcionError;
+
+      // 5. Crear inscripcion_pollas
+      const inscripcionPollasInsert = pollas.map(p => ({
+        inscripcion_id: inscripcion.id,
+        polla_id: p.id,
+        aporte: p.monto,
+      }));
+
+      const { error: pollasError } = await supabase
+        .from("inscripcion_pollas")
+        .insert(inscripcionPollasInsert);
+
+      if (pollasError) throw pollasError;
+
+      // 6. Crear checkout de Stripe
+      const lineItems = pollas.map(p => ({
+        price: p.stripe_price_id,
+        quantity: 1,
+      }));
+
+      const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
+        "create-checkout",
+        {
+          body: {
+            inscripcionId: inscripcion.id,
+            line_items: lineItems,
+          },
+        }
+      );
+
+      if (checkoutError) throw checkoutError;
+
+      // Redirigir a Stripe Checkout
+      if (checkoutData.url) {
+        window.location.href = checkoutData.url;
+      }
+    } catch (error: any) {
+      console.error("Error al crear inscripción:", error);
+      toast.error("Error al procesar la inscripción: " + error.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!torneoActivo) {
+    return (
+      <Layout>
+        <div className="container py-12">
+          <Card>
+            <CardHeader>
+              <CardTitle>No hay torneos activos</CardTitle>
+              <CardDescription>Por favor, vuelve más tarde</CardDescription>
+            </CardHeader>
+          </Card>
+        </div>
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout>
+      <div className="container py-12">
+        <div className="max-w-4xl mx-auto">
+          <div className="mb-8">
+            <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+              Inscripción {torneoActivo.nombre}
+            </h1>
+            <p className="text-muted-foreground mt-2">
+              {torneoActivo.fechas} • {torneoActivo.sede}
+            </p>
+          </div>
+
+          {/* Progress Steps */}
+          <div className="flex justify-between mb-8">
+            {[
+              { id: "equipo", label: "Equipo" },
+              { id: "participantes", label: "Participantes" },
+              { id: "pollas", label: "Pollas" },
+              { id: "resumen", label: "Resumen" },
+            ].map((step, idx) => (
+              <div key={step.id} className="flex items-center flex-1">
+                <div
+                  className={`flex items-center justify-center w-10 h-10 rounded-full border-2 ${
+                    currentStep === step.id
+                      ? "border-primary bg-primary text-primary-foreground"
+                      : "border-muted-foreground/30 text-muted-foreground"
+                  }`}
+                >
+                  {idx + 1}
+                </div>
+                <span className="ml-2 text-sm font-medium hidden md:inline">{step.label}</span>
+                {idx < 3 && <div className="flex-1 h-0.5 bg-muted mx-2" />}
+              </div>
+            ))}
+          </div>
+
+          {/* Step Content */}
+          {currentStep === "equipo" && (
+            <EquipoForm initialData={equipoData} onSubmit={handleEquipoSubmit} />
+          )}
+
+          {currentStep === "participantes" && (
+            <ParticipantesForm
+              initialData={participantes}
+              onSubmit={handleParticipantesSubmit}
+              onBack={() => setCurrentStep("equipo")}
+            />
+          )}
+
+          {currentStep === "pollas" && (
+            <PollasSelection
+              pollas={pollasDisponibles}
+              selected={pollasSeleccionadas}
+              onSubmit={handlePollasSubmit}
+              onBack={() => setCurrentStep("participantes")}
+            />
+          )}
+
+          {currentStep === "resumen" && (
+            <ResumenInscripcion
+              equipo={equipoData}
+              participantes={participantes}
+              pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
+              onBack={() => setCurrentStep("pollas")}
+              onSubmit={handleFinalSubmit}
+              loading={loading}
+            />
+          )}
+        </div>
+      </div>
+    </Layout>
+  );
+}
