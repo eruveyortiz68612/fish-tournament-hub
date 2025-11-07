@@ -1,7 +1,8 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import { Resend } from "npm:resend@2.0.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
 
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
+const resend = new Resend(Deno.env.get("RESEND_API_KEY"));
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -152,23 +153,14 @@ serve(async (req) => {
       </html>
     `;
 
-    // Enviar email usando Resend API directamente
-    const emailResponse = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${RESEND_API_KEY}`,
-      },
-      body: JSON.stringify({
-        from: "Torneos <onboarding@resend.dev>",
-        to: [email],
-        subject: `✅ Confirmación de Inscripción - ${torneo.nombre}`,
-        html: htmlContent,
-      }),
+    const emailResponse = await resend.emails.send({
+      from: "Torneos <onboarding@resend.dev>",
+      to: [email],
+      subject: `✅ Confirmación de Inscripción - ${torneo.nombre}`,
+      html: htmlContent,
     });
 
-    const emailData = await emailResponse.json();
-    console.log("Email enviado exitosamente:", emailData);
+    console.log("Email enviado exitosamente:", emailResponse);
 
     return new Response(JSON.stringify({ success: true, emailResponse }), {
       status: 200,
