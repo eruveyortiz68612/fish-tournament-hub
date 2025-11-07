@@ -438,6 +438,7 @@ export type Database = {
           monto: number
           nombre: string
           requiere_id: string | null
+          stripe_price_id: string | null
         }
         Insert: {
           activa?: boolean | null
@@ -447,6 +448,7 @@ export type Database = {
           monto: number
           nombre: string
           requiere_id?: string | null
+          stripe_price_id?: string | null
         }
         Update: {
           activa?: boolean | null
@@ -456,6 +458,7 @@ export type Database = {
           monto?: number
           nombre?: string
           requiere_id?: string | null
+          stripe_price_id?: string | null
         }
         Relationships: [
           {
