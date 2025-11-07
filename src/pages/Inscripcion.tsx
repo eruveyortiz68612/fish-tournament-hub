@@ -123,9 +123,10 @@ export default function Inscripcion() {
 
       if (participantesError) throw participantesError;
 
-      // 3. Calcular total
+      // 3. Calcular total (inscripción base + pollas)
       const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
-      const total = pollas.reduce((sum, p) => sum + p.monto, 0);
+      const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
+      const total = torneoActivo.costo_inscripcion + totalPollas;
 
       // 4. Crear inscripción
       const { data: inscripcion, error: inscripcionError } = await supabase
@@ -155,11 +156,17 @@ export default function Inscripcion() {
 
       if (pollasError) throw pollasError;
 
-      // 6. Crear checkout de Stripe
-      const lineItems = pollas.map(p => ({
-        price: p.stripe_price_id,
-        quantity: 1,
-      }));
+      // 6. Crear checkout de Stripe (inscripción base + pollas)
+      const lineItems = [
+        {
+          price: torneoActivo.stripe_price_id,
+          quantity: 1,
+        },
+        ...pollas.map(p => ({
+          price: p.stripe_price_id,
+          quantity: 1,
+        })),
+      ];
 
       const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
         "create-checkout",
@@ -254,6 +261,7 @@ export default function Inscripcion() {
             <PollasSelection
               pollas={pollasDisponibles}
               selected={pollasSeleccionadas}
+              torneo={torneoActivo}
               onSubmit={handlePollasSubmit}
               onBack={() => setCurrentStep("participantes")}
             />
@@ -264,6 +272,7 @@ export default function Inscripcion() {
               equipo={equipoData}
               participantes={participantes}
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
+              torneo={torneoActivo}
               onBack={() => setCurrentStep("pollas")}
               onSubmit={handleFinalSubmit}
               loading={loading}

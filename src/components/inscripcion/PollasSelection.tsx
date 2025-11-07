@@ -9,11 +9,12 @@ import { toast } from "sonner";
 interface PollasSelectionProps {
   pollas: any[];
   selected: string[];
+  torneo: any;
   onSubmit: (selected: string[]) => void;
   onBack: () => void;
 }
 
-export function PollasSelection({ pollas, selected, onSubmit, onBack }: PollasSelectionProps) {
+export function PollasSelection({ pollas, selected, torneo, onSubmit, onBack }: PollasSelectionProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>(selected);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -52,12 +53,8 @@ export function PollasSelection({ pollas, selected, onSubmit, onBack }: PollasSe
   };
 
   const handleSubmit = () => {
-    if (selectedIds.length === 0) {
-      toast.error("Debes seleccionar al menos una polla");
-      return;
-    }
-
-    if (!validateSelection(selectedIds)) {
+    // Las pollas son opcionales, solo validar jerarquías si hay selección
+    if (selectedIds.length > 0 && !validateSelection(selectedIds)) {
       toast.error(validationError || "Selección inválida");
       return;
     }
@@ -69,12 +66,16 @@ export function PollasSelection({ pollas, selected, onSubmit, onBack }: PollasSe
     .filter(p => selectedIds.includes(p.id))
     .reduce((sum, p) => sum + p.monto, 0);
 
+  // Agregar costo de inscripción base
+  const costoInscripcion = torneo?.costo_inscripcion || 200000;
+  const totalConInscripcion = costoInscripcion + total;
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Selecciona tus Pollas</CardTitle>
         <CardDescription>
-          Elige las pollas en las que deseas participar
+          Elige las pollas en las que deseas participar (opcional)
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
@@ -133,10 +134,20 @@ export function PollasSelection({ pollas, selected, onSubmit, onBack }: PollasSe
           })}
         </div>
 
-        <div className="border-t pt-4">
-          <div className="flex justify-between items-center text-lg font-bold">
+        <div className="border-t pt-4 space-y-2">
+          <div className="flex justify-between items-center text-sm">
+            <span>Inscripción Base:</span>
+            <span className="font-medium">${(costoInscripcion / 100).toLocaleString()} MXN</span>
+          </div>
+          {total > 0 && (
+            <div className="flex justify-between items-center text-sm">
+              <span>Pollas Seleccionadas:</span>
+              <span className="font-medium">${(total / 100).toLocaleString()} MXN</span>
+            </div>
+          )}
+          <div className="flex justify-between items-center text-lg font-bold border-t pt-2">
             <span>Total:</span>
-            <span className="text-primary">${total.toLocaleString()} MXN</span>
+            <span className="text-primary">${(totalConInscripcion / 100).toLocaleString()} MXN</span>
           </div>
         </div>
 
@@ -144,7 +155,7 @@ export function PollasSelection({ pollas, selected, onSubmit, onBack }: PollasSe
           <Button variant="outline" onClick={onBack}>
             Atrás
           </Button>
-          <Button onClick={handleSubmit} disabled={!!validationError || selectedIds.length === 0}>
+          <Button onClick={handleSubmit} disabled={!!validationError}>
             Continuar
           </Button>
         </div>

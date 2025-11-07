@@ -95,12 +95,12 @@ const Layout = ({ children }: LayoutProps) => {
               <Trophy className="inline h-4 w-4 mr-1" />
               Leaderboard
             </Link>
+            <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
+              <FileText className="inline h-4 w-4 mr-1" />
+              Inscripción
+            </Link>
             {user && (
               <>
-                <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
-                  <FileText className="inline h-4 w-4 mr-1" />
-                  Inscripciones
-                </Link>
                 {(hasRole("JUEZ") || hasRole("OPERACIONES") || hasRole("ADMIN")) && (
                   <Link to="/jueceo" className="text-sm font-medium hover:text-primary transition-colors">
                     <Trophy className="inline h-4 w-4 mr-1" />

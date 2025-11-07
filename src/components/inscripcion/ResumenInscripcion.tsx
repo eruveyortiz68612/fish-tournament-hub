@@ -7,6 +7,7 @@ interface ResumenInscripcionProps {
   equipo: any;
   participantes: any[];
   pollas: any[];
+  torneo: any;
   onBack: () => void;
   onSubmit: () => void;
   loading: boolean;
@@ -16,11 +17,14 @@ export function ResumenInscripcion({
   equipo,
   participantes,
   pollas,
+  torneo,
   onBack,
   onSubmit,
   loading,
 }: ResumenInscripcionProps) {
-  const total = pollas.reduce((sum, p) => sum + p.monto, 0);
+  const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
+  const costoInscripcion = torneo?.costo_inscripcion || 200000;
+  const total = costoInscripcion + totalPollas;
 
   return (
     <Card>
@@ -58,15 +62,28 @@ export function ResumenInscripcion({
 
         {/* Pollas */}
         <div>
-          <h3 className="font-semibold mb-2">Pollas Seleccionadas</h3>
-          <div className="space-y-2">
-            {pollas.map((p) => (
-              <div key={p.id} className="flex justify-between text-sm">
-                <span>{p.nombre}</span>
-                <span className="font-medium">${p.monto.toLocaleString()} MXN</span>
-              </div>
-            ))}
+          <h3 className="font-semibold mb-2">Desglose de Costos</h3>
+          
+          {/* Inscripción base */}
+          <div className="flex justify-between text-sm mb-2 pb-2 border-b">
+            <span className="font-medium">Inscripción Base al Torneo</span>
+            <span className="font-medium">${(costoInscripcion / 100).toLocaleString()} MXN</span>
           </div>
+
+          {/* Pollas */}
+          {pollas.length > 0 && (
+            <>
+              <p className="text-sm text-muted-foreground mb-2">Pollas Seleccionadas:</p>
+              <div className="space-y-2">
+                {pollas.map((p) => (
+                  <div key={p.id} className="flex justify-between text-sm pl-4">
+                    <span>{p.nombre}</span>
+                    <span className="font-medium">${p.monto.toLocaleString()} MXN</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
 
         <Separator />
@@ -74,7 +91,7 @@ export function ResumenInscripcion({
         {/* Total */}
         <div className="flex justify-between items-center text-lg font-bold">
           <span>Total a Pagar:</span>
-          <span className="text-primary text-2xl">${total.toLocaleString()} MXN</span>
+          <span className="text-primary text-2xl">${(total / 100).toLocaleString()} MXN</span>
         </div>
 
         <div className="flex justify-between pt-4">
