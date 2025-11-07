@@ -1,10 +1,10 @@
 import { useEffect, useState, useRef } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { Layout } from "@/components/Layout";
+import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, Download, CheckCircle2, Mail } from "lucide-react";
+import { Loader2, Download, CheckCircle2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
@@ -65,14 +65,6 @@ export default function InscripcionSuccess() {
         setEquipo(inscripcionData.equipo);
         setTorneo(inscripcionData.torneo);
         setPollas(inscripcionData.inscripcion_pollas?.map((ip: any) => ip.polla) || []);
-
-        // Enviar email de confirmación
-        await supabase.functions.invoke("enviar-confirmacion-inscripcion", {
-          body: {
-            inscripcionId,
-            email: inscripcionData.equipo.contacto,
-          },
-        });
 
         toast.success("¡Pago confirmado exitosamente!");
       } catch (error: any) {
@@ -265,15 +257,12 @@ export default function InscripcionSuccess() {
 
               {/* Información adicional */}
               <div className="bg-muted/50 p-4 rounded-lg">
-                <div className="flex items-start gap-2">
-                  <Mail className="h-5 w-5 text-primary mt-0.5 flex-shrink-0" />
-                  <div className="text-sm">
-                    <p className="font-medium mb-1">Confirmación Enviada</p>
-                    <p className="text-muted-foreground">
-                      Hemos enviado una copia de esta ficha de inscripción a{" "}
-                      <span className="font-medium">{equipo.contacto}</span>
-                    </p>
-                  </div>
+                <div className="text-sm">
+                  <p className="font-medium mb-1">Descarga tu Ficha</p>
+                  <p className="text-muted-foreground">
+                    Guarda esta ficha para presentarla el día del torneo. 
+                    Puedes descargarla usando el botón de arriba.
+                  </p>
                 </div>
               </div>
             </div>
