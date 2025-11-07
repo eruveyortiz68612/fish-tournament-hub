@@ -612,32 +612,38 @@ export type Database = {
       torneos: {
         Row: {
           activo: boolean | null
+          costo_inscripcion: number
           created_at: string
           descripcion: string | null
           fechas: string
           id: string
           nombre: string
           sede: string
+          stripe_price_id: string | null
           updated_at: string
         }
         Insert: {
           activo?: boolean | null
+          costo_inscripcion?: number
           created_at?: string
           descripcion?: string | null
           fechas: string
           id?: string
           nombre: string
           sede: string
+          stripe_price_id?: string | null
           updated_at?: string
         }
         Update: {
           activo?: boolean | null
+          costo_inscripcion?: number
           created_at?: string
           descripcion?: string | null
           fechas?: string
           id?: string
           nombre?: string
           sede?: string
+          stripe_price_id?: string | null
           updated_at?: string
         }
         Relationships: []
