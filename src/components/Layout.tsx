@@ -1,0 +1,182 @@
+import { ReactNode, useEffect, useState } from "react";
+import { useNavigate, Link } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings } from "lucide-react";
+import { toast } from "sonner";
+
+interface LayoutProps {
+  children: ReactNode;
+}
+
+const Layout = ({ children }: LayoutProps) => {
+  const navigate = useNavigate();
+  const [user, setUser] = useState<any>(null);
+  const [profile, setProfile] = useState<any>(null);
+  const [roles, setRoles] = useState<string[]>([]);
+
+  useEffect(() => {
+    // Get initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+      if (session?.user) {
+        fetchProfile(session.user.id);
+        fetchRoles(session.user.id);
+      }
+    });
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        setUser(session?.user ?? null);
+        if (session?.user) {
+          fetchProfile(session.user.id);
+          fetchRoles(session.user.id);
+        } else {
+          setProfile(null);
+          setRoles([]);
+        }
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  const fetchProfile = async (userId: string) => {
+    const { data } = await supabase
+      .from("profiles")
+      .select("*")
+      .eq("user_id", userId)
+      .single();
+    setProfile(data);
+  };
+
+  const fetchRoles = async (userId: string) => {
+    const { data } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userId);
+    if (data) {
+      setRoles(data.map(r => r.role));
+    }
+  };
+
+  const handleSignOut = async () => {
+    await supabase.auth.signOut();
+    toast.success("Sesión cerrada");
+    navigate("/auth");
+  };
+
+  const hasRole = (role: string) => roles.includes(role);
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* Header */}
+      <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="container flex h-16 items-center justify-between">
+          <Link to="/" className="flex items-center space-x-2">
+            <div className="p-2 bg-gradient-to-br from-primary to-secondary rounded-lg">
+              <Anchor className="h-6 w-6 text-primary-foreground" />
+            </div>
+            <span className="font-bold text-xl bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+              Torneos Pesca
+            </span>
+          </Link>
+
+          <nav className="hidden md:flex items-center space-x-6">
+            <Link to="/leaderboard" className="text-sm font-medium hover:text-primary transition-colors">
+              <Trophy className="inline h-4 w-4 mr-1" />
+              Leaderboard
+            </Link>
+            {user && (
+              <>
+                <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
+                  <FileText className="inline h-4 w-4 mr-1" />
+                  Inscripciones
+                </Link>
+                {(hasRole("JUEZ") || hasRole("OPERACIONES") || hasRole("ADMIN")) && (
+                  <Link to="/jueceo" className="text-sm font-medium hover:text-primary transition-colors">
+                    <Trophy className="inline h-4 w-4 mr-1" />
+                    Jueceo
+                  </Link>
+                )}
+                {(hasRole("FINANZAS") || hasRole("ADMIN")) && (
+                  <Link to="/finanzas" className="text-sm font-medium hover:text-primary transition-colors">
+                    <DollarSign className="inline h-4 w-4 mr-1" />
+                    Finanzas
+                  </Link>
+                )}
+                {(hasRole("MARKETING") || hasRole("ADMIN")) && (
+                  <Link to="/marketing" className="text-sm font-medium hover:text-primary transition-colors">
+                    <Megaphone className="inline h-4 w-4 mr-1" />
+                    Marketing
+                  </Link>
+                )}
+                {hasRole("ADMIN") && (
+                  <Link to="/admin" className="text-sm font-medium hover:text-primary transition-colors">
+                    <Settings className="inline h-4 w-4 mr-1" />
+                    Admin
+                  </Link>
+                )}
+              </>
+            )}
+          </nav>
+
+          <div className="flex items-center space-x-4">
+            {user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="sm" className="flex items-center space-x-2">
+                    <User className="h-4 w-4" />
+                    <span className="hidden md:inline">{profile?.nombre || "Usuario"}</span>
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <div className="px-2 py-2">
+                    <p className="text-sm font-medium">{profile?.nombre}</p>
+                    <p className="text-xs text-muted-foreground">{user.email}</p>
+                    {roles.length > 0 && (
+                      <p className="text-xs text-secondary mt-1">
+                        {roles.join(", ")}
+                      </p>
+                    )}
+                  </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleSignOut}>
+                    <LogOut className="h-4 w-4 mr-2" />
+                    Cerrar Sesión
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Button onClick={() => navigate("/auth")} size="sm">
+                Iniciar Sesión
+              </Button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main content */}
+      <main className="flex-1">
+        {children}
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t py-6 bg-muted/30">
+        <div className="container text-center text-sm text-muted-foreground">
+          <p>&copy; {new Date().getFullYear()} Torneos de Pesca. Sistema de gestión integral.</p>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+export default Layout;

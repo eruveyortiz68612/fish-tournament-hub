@@ -1,0 +1,840 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "13.0.5"
+  }
+  public: {
+    Tables: {
+      audit_log: {
+        Row: {
+          accion: string
+          actor_id: string | null
+          detalles_json: Json | null
+          entidad: string
+          entidad_id: string
+          id: string
+          timestamp: string
+        }
+        Insert: {
+          accion: string
+          actor_id?: string | null
+          detalles_json?: Json | null
+          entidad: string
+          entidad_id: string
+          id?: string
+          timestamp?: string
+        }
+        Update: {
+          accion?: string
+          actor_id?: string | null
+          detalles_json?: Json | null
+          entidad?: string
+          entidad_id?: string
+          id?: string
+          timestamp?: string
+        }
+        Relationships: []
+      }
+      capturas: {
+        Row: {
+          created_at: string
+          equipo_id: string
+          especie: string
+          estado: Database["public"]["Enums"]["estado_captura"]
+          id: string
+          juez_id: string | null
+          longitud_in: number | null
+          media_url: string | null
+          motivo_rechazo: string | null
+          peso_lb: number | null
+          puntos: number | null
+          tag: boolean | null
+          tipo: Database["public"]["Enums"]["captura_tipo"]
+          torneo_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          equipo_id: string
+          especie: string
+          estado?: Database["public"]["Enums"]["estado_captura"]
+          id?: string
+          juez_id?: string | null
+          longitud_in?: number | null
+          media_url?: string | null
+          motivo_rechazo?: string | null
+          peso_lb?: number | null
+          puntos?: number | null
+          tag?: boolean | null
+          tipo: Database["public"]["Enums"]["captura_tipo"]
+          torneo_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          equipo_id?: string
+          especie?: string
+          estado?: Database["public"]["Enums"]["estado_captura"]
+          id?: string
+          juez_id?: string | null
+          longitud_in?: number | null
+          media_url?: string | null
+          motivo_rechazo?: string | null
+          peso_lb?: number | null
+          puntos?: number | null
+          tag?: boolean | null
+          tipo?: Database["public"]["Enums"]["captura_tipo"]
+          torneo_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "capturas_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "capturas_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      conciliaciones: {
+        Row: {
+          created_at: string
+          diferencia: number
+          egresos: number
+          fecha: string
+          id: string
+          ingresos: number
+          notas: string | null
+          torneo_id: string
+        }
+        Insert: {
+          created_at?: string
+          diferencia: number
+          egresos: number
+          fecha: string
+          id?: string
+          ingresos: number
+          notas?: string | null
+          torneo_id: string
+        }
+        Update: {
+          created_at?: string
+          diferencia?: number
+          egresos?: number
+          fecha?: string
+          id?: string
+          ingresos?: number
+          notas?: string | null
+          torneo_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conciliaciones_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      equipos: {
+        Row: {
+          capitan: string
+          contacto: string
+          created_at: string
+          estado: string
+          id: string
+          nombre: string
+          permiso_num: string
+          permiso_vigencia: string
+          updated_at: string
+        }
+        Insert: {
+          capitan: string
+          contacto: string
+          created_at?: string
+          estado?: string
+          id?: string
+          nombre: string
+          permiso_num: string
+          permiso_vigencia: string
+          updated_at?: string
+        }
+        Update: {
+          capitan?: string
+          contacto?: string
+          created_at?: string
+          estado?: string
+          id?: string
+          nombre?: string
+          permiso_num?: string
+          permiso_vigencia?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      gastos: {
+        Row: {
+          categoria: string
+          comprobante_url: string | null
+          created_at: string
+          fecha: string
+          id: string
+          monto: number
+          proveedor: string
+          torneo_id: string
+        }
+        Insert: {
+          categoria: string
+          comprobante_url?: string | null
+          created_at?: string
+          fecha: string
+          id?: string
+          monto: number
+          proveedor: string
+          torneo_id: string
+        }
+        Update: {
+          categoria?: string
+          comprobante_url?: string | null
+          created_at?: string
+          fecha?: string
+          id?: string
+          monto?: number
+          proveedor?: string
+          torneo_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gastos_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ingresos: {
+        Row: {
+          created_at: string
+          fecha: string
+          id: string
+          monto: number
+          origen: string
+          referencia: string | null
+          tipo: string
+          torneo_id: string
+        }
+        Insert: {
+          created_at?: string
+          fecha?: string
+          id?: string
+          monto: number
+          origen: string
+          referencia?: string | null
+          tipo: string
+          torneo_id: string
+        }
+        Update: {
+          created_at?: string
+          fecha?: string
+          id?: string
+          monto?: number
+          origen?: string
+          referencia?: string | null
+          tipo?: string
+          torneo_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ingresos_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inscripcion_pollas: {
+        Row: {
+          aporte: number
+          created_at: string
+          estado: string
+          id: string
+          inscripcion_id: string
+          polla_id: string
+        }
+        Insert: {
+          aporte: number
+          created_at?: string
+          estado?: string
+          id?: string
+          inscripcion_id: string
+          polla_id: string
+        }
+        Update: {
+          aporte?: number
+          created_at?: string
+          estado?: string
+          id?: string
+          inscripcion_id?: string
+          polla_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inscripcion_pollas_inscripcion_id_fkey"
+            columns: ["inscripcion_id"]
+            isOneToOne: false
+            referencedRelation: "inscripciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inscripcion_pollas_polla_id_fkey"
+            columns: ["polla_id"]
+            isOneToOne: false
+            referencedRelation: "pollas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inscripciones: {
+        Row: {
+          created_at: string
+          equipo_id: string
+          estado_pago: Database["public"]["Enums"]["estado_pago"]
+          ficha_url: string | null
+          id: string
+          metodo_pago: string
+          referencia: string | null
+          torneo_id: string
+          total: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          equipo_id: string
+          estado_pago?: Database["public"]["Enums"]["estado_pago"]
+          ficha_url?: string | null
+          id?: string
+          metodo_pago: string
+          referencia?: string | null
+          torneo_id: string
+          total: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          equipo_id?: string
+          estado_pago?: Database["public"]["Enums"]["estado_pago"]
+          ficha_url?: string | null
+          id?: string
+          metodo_pago?: string
+          referencia?: string | null
+          torneo_id?: string
+          total?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inscripciones_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inscripciones_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      leaderboard_publicado: {
+        Row: {
+          captura_id: string
+          id: string
+          publicado_at: string
+        }
+        Insert: {
+          captura_id: string
+          id?: string
+          publicado_at?: string
+        }
+        Update: {
+          captura_id?: string
+          id?: string
+          publicado_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "leaderboard_publicado_captura_id_fkey"
+            columns: ["captura_id"]
+            isOneToOne: true
+            referencedRelation: "capturas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      participantes: {
+        Row: {
+          acepta_reglamento: boolean
+          created_at: string
+          equipo_id: string
+          id: string
+          nombre: string
+          rol_en_equipo: string
+        }
+        Insert: {
+          acepta_reglamento?: boolean
+          created_at?: string
+          equipo_id: string
+          id?: string
+          nombre: string
+          rol_en_equipo: string
+        }
+        Update: {
+          acepta_reglamento?: boolean
+          created_at?: string
+          equipo_id?: string
+          id?: string
+          nombre?: string
+          rol_en_equipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "participantes_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pollas: {
+        Row: {
+          activa: boolean | null
+          created_at: string
+          descripcion: string | null
+          id: string
+          monto: number
+          nombre: string
+          requiere_id: string | null
+        }
+        Insert: {
+          activa?: boolean | null
+          created_at?: string
+          descripcion?: string | null
+          id?: string
+          monto: number
+          nombre: string
+          requiere_id?: string | null
+        }
+        Update: {
+          activa?: boolean | null
+          created_at?: string
+          descripcion?: string | null
+          id?: string
+          monto?: number
+          nombre?: string
+          requiere_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pollas_requiere_id_fkey"
+            columns: ["requiere_id"]
+            isOneToOne: false
+            referencedRelation: "pollas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      posts: {
+        Row: {
+          created_at: string
+          estatus: string
+          fecha_comprometida: string
+          id: string
+          media_url: string | null
+          publicado_url: string | null
+          sponsor_id: string
+          texto: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          estatus?: string
+          fecha_comprometida: string
+          id?: string
+          media_url?: string | null
+          publicado_url?: string | null
+          sponsor_id: string
+          texto: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          estatus?: string
+          fecha_comprometida?: string
+          id?: string
+          media_url?: string | null
+          publicado_url?: string | null
+          sponsor_id?: string
+          texto?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "posts_sponsor_id_fkey"
+            columns: ["sponsor_id"]
+            isOneToOne: false
+            referencedRelation: "sponsors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      presupuestos: {
+        Row: {
+          created_at: string
+          id: string
+          monto_planeado: number
+          rubro: string
+          torneo_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          monto_planeado: number
+          rubro: string
+          torneo_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          monto_planeado?: number
+          rubro?: string
+          torneo_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "presupuestos_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          email: string
+          id: string
+          nombre: string
+          telefono: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          id?: string
+          nombre: string
+          telefono?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          id?: string
+          nombre?: string
+          telefono?: string | null
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      sponsors: {
+        Row: {
+          cobrado: number | null
+          created_at: string
+          entregables_json: Json | null
+          id: string
+          monto_comprometido: number
+          nombre: string
+          paquete: string
+          updated_at: string
+        }
+        Insert: {
+          cobrado?: number | null
+          created_at?: string
+          entregables_json?: Json | null
+          id?: string
+          monto_comprometido: number
+          nombre: string
+          paquete: string
+          updated_at?: string
+        }
+        Update: {
+          cobrado?: number | null
+          created_at?: string
+          entregables_json?: Json | null
+          id?: string
+          monto_comprometido?: number
+          nombre?: string
+          paquete?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      torneos: {
+        Row: {
+          activo: boolean | null
+          created_at: string
+          descripcion: string | null
+          fechas: string
+          id: string
+          nombre: string
+          sede: string
+          updated_at: string
+        }
+        Insert: {
+          activo?: boolean | null
+          created_at?: string
+          descripcion?: string | null
+          fechas: string
+          id?: string
+          nombre: string
+          sede: string
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean | null
+          created_at?: string
+          descripcion?: string | null
+          fechas?: string
+          id?: string
+          nombre?: string
+          sede?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
+    }
+    Enums: {
+      app_role:
+        | "ADMIN"
+        | "FINANZAS"
+        | "JUEZ"
+        | "MARKETING"
+        | "OPERACIONES"
+        | "PUBLICO"
+      captura_tipo: "LIBERACION" | "PESAJE"
+      estado_captura:
+        | "REPORTADO"
+        | "EN_BASCULA"
+        | "PESADO"
+        | "VALIDADO"
+        | "PUBLICADO"
+        | "RECHAZADO"
+      estado_pago: "EN_REVISION" | "PAGADO" | "RECHAZADO"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      app_role: [
+        "ADMIN",
+        "FINANZAS",
+        "JUEZ",
+        "MARKETING",
+        "OPERACIONES",
+        "PUBLICO",
+      ],
+      captura_tipo: ["LIBERACION", "PESAJE"],
+      estado_captura: [
+        "REPORTADO",
+        "EN_BASCULA",
+        "PESADO",
+        "VALIDADO",
+        "PUBLICADO",
+        "RECHAZADO",
+      ],
+      estado_pago: ["EN_REVISION", "PAGADO", "RECHAZADO"],
+    },
+  },
+} as const
