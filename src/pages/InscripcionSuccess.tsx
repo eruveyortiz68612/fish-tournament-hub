@@ -66,6 +66,19 @@ export default function InscripcionSuccess() {
         setTorneo(inscripcionData.torneo);
         setPollas(inscripcionData.inscripcion_pollas?.map((ip: any) => ip.polla) || []);
 
+        // Enviar email de confirmación (sin esperar para no bloquear la UI)
+        supabase.functions.invoke("enviar-confirmacion-inscripcion", {
+          body: {
+            inscripcionId,
+            email: inscripcionData.equipo.contacto,
+            equipoNombre: inscripcionData.equipo.nombre,
+            torneoNombre: inscripcionData.torneo.nombre,
+          },
+        }).catch((error) => {
+          console.error("Error enviando email:", error);
+          // No mostramos error al usuario porque el pago ya fue exitoso
+        });
+
         toast.success("¡Pago confirmado exitosamente!");
       } catch (error: any) {
         console.error("Error verificando pago:", error);
@@ -257,12 +270,19 @@ export default function InscripcionSuccess() {
 
               {/* Información adicional */}
               <div className="bg-muted/50 p-4 rounded-lg">
-                <div className="text-sm">
-                  <p className="font-medium mb-1">Descarga tu Ficha</p>
-                  <p className="text-muted-foreground">
-                    Guarda esta ficha para presentarla el día del torneo. 
-                    Puedes descargarla usando el botón de arriba.
-                  </p>
+                <div className="text-sm space-y-2">
+                  <div>
+                    <p className="font-medium mb-1">📧 Confirmación por Email</p>
+                    <p className="text-muted-foreground">
+                      Hemos enviado una confirmación a <span className="font-medium">{equipo.contacto}</span>
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-medium mb-1">📥 Descarga tu Ficha</p>
+                    <p className="text-muted-foreground">
+                      Guarda esta ficha para presentarla el día del torneo usando el botón de arriba.
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>
