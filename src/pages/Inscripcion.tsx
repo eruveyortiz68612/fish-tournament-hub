@@ -157,13 +157,15 @@ export default function Inscripcion() {
 
       if (pollasError) throw pollasError;
 
-      // 6. Crear checkout de Stripe (inscripción base + pollas)
+      // 6. Crear checkout de Stripe (inscripción base + pollas con precio)
+      const pollasConPrecio = pollas.filter(p => p.stripe_price_id);
+      
       const lineItems = [
         {
           price: torneoActivo.stripe_price_id,
           quantity: 1,
         },
-        ...pollas.map(p => ({
+        ...pollasConPrecio.map(p => ({
           price: p.stripe_price_id,
           quantity: 1,
         })),
