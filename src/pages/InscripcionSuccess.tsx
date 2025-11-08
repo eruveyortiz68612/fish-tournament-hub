@@ -4,11 +4,11 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, Download, CheckCircle2 } from "lucide-react";
+import { Loader2, Download, CheckCircle2, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
-import html2canvas from "html2canvas";
+import jsPDF from "jspdf";
 
 export default function InscripcionSuccess() {
   const [searchParams] = useSearchParams();
@@ -92,24 +92,120 @@ export default function InscripcionSuccess() {
     verificarPago();
   }, [sessionId, inscripcionId, navigate]);
 
-  const descargarFicha = async () => {
-    if (!fichaRef.current) return;
-
+  const descargarReciboPDF = () => {
     try {
-      const canvas = await html2canvas(fichaRef.current, {
-        backgroundColor: "#ffffff",
-        scale: 2,
-      });
+      const doc = new jsPDF();
+      const pageWidth = doc.internal.pageSize.getWidth();
+      let yPos = 20;
 
-      const link = document.createElement("a");
-      link.download = `ficha-inscripcion-${equipo.nombre}.png`;
-      link.href = canvas.toDataURL();
-      link.click();
-
-      toast.success("Ficha descargada exitosamente");
+      // Título
+      doc.setFontSize(24);
+      doc.setFont("helvetica", "bold");
+      doc.text("RECIBO DE INSCRIPCIÓN", pageWidth / 2, yPos, { align: "center" });
+      
+      yPos += 15;
+      
+      // ID de Inscripción
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "normal");
+      doc.text(`ID: ${inscripcion.id}`, pageWidth / 2, yPos, { align: "center" });
+      
+      yPos += 15;
+      
+      // Datos del Torneo
+      doc.setFontSize(14);
+      doc.setFont("helvetica", "bold");
+      doc.text("DATOS DEL TORNEO", 20, yPos);
+      yPos += 8;
+      
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "normal");
+      doc.text(`Torneo: ${torneo.nombre}`, 20, yPos);
+      yPos += 6;
+      doc.text(`Fechas: ${torneo.fechas}`, 20, yPos);
+      yPos += 6;
+      doc.text(`Sede: ${torneo.sede}`, 20, yPos);
+      
+      yPos += 15;
+      
+      // Datos del Equipo
+      doc.setFontSize(14);
+      doc.setFont("helvetica", "bold");
+      doc.text("DATOS DEL EQUIPO", 20, yPos);
+      yPos += 8;
+      
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "normal");
+      doc.text(`Equipo: ${equipo.nombre}`, 20, yPos);
+      yPos += 6;
+      doc.text(`Capitán: ${equipo.capitan}`, 20, yPos);
+      yPos += 6;
+      doc.text(`Contacto: ${equipo.contacto}`, 20, yPos);
+      yPos += 6;
+      doc.text(`Permiso: ${equipo.permiso_num}`, 20, yPos);
+      yPos += 6;
+      doc.text(`Vigencia: ${new Date(equipo.permiso_vigencia).toLocaleDateString("es-MX")}`, 20, yPos);
+      
+      yPos += 15;
+      
+      // Resumen de Pago
+      doc.setFontSize(14);
+      doc.setFont("helvetica", "bold");
+      doc.text("RESUMEN DE PAGO", 20, yPos);
+      yPos += 8;
+      
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "normal");
+      doc.text(`Inscripción Base:`, 20, yPos);
+      doc.text(`$${(costoInscripcion / 100).toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
+      yPos += 6;
+      
+      if (pollas.length > 0) {
+        doc.text("Pollas Seleccionadas:", 20, yPos);
+        yPos += 6;
+        
+        pollas.forEach((polla) => {
+          doc.text(`  • ${polla.nombre}`, 25, yPos);
+          doc.text(`$${polla.monto.toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
+          yPos += 6;
+        });
+      }
+      
+      yPos += 5;
+      doc.setDrawColor(0);
+      doc.line(20, yPos, pageWidth - 20, yPos);
+      yPos += 8;
+      
+      doc.setFontSize(14);
+      doc.setFont("helvetica", "bold");
+      doc.text("TOTAL PAGADO:", 20, yPos);
+      doc.text(`$${((costoInscripcion + totalPollas) / 100).toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
+      
+      yPos += 15;
+      
+      // Información de Pago
+      doc.setFontSize(11);
+      doc.setFont("helvetica", "normal");
+      doc.text(`Método de Pago: ${inscripcion.metodo_pago.toUpperCase()}`, 20, yPos);
+      yPos += 6;
+      doc.text(`Estado: ${inscripcion.estado_pago}`, 20, yPos);
+      yPos += 6;
+      doc.text(`Referencia: ${inscripcion.referencia || "N/A"}`, 20, yPos);
+      yPos += 6;
+      doc.text(`Fecha: ${new Date(inscripcion.created_at).toLocaleString("es-MX")}`, 20, yPos);
+      
+      // Footer
+      yPos = doc.internal.pageSize.getHeight() - 20;
+      doc.setFontSize(9);
+      doc.setFont("helvetica", "italic");
+      doc.text("Conserve este recibo como comprobante de pago", pageWidth / 2, yPos, { align: "center" });
+      
+      // Guardar PDF
+      doc.save(`recibo-inscripcion-${equipo.nombre}.pdf`);
+      toast.success("Recibo PDF descargado exitosamente");
     } catch (error) {
-      console.error("Error descargando ficha:", error);
-      toast.error("Error al descargar la ficha");
+      console.error("Error generando PDF:", error);
+      toast.error("Error al generar el recibo PDF");
     }
   };
 
@@ -149,10 +245,10 @@ export default function InscripcionSuccess() {
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
-              <CardTitle>Ficha de Inscripción</CardTitle>
-              <Button onClick={descargarFicha} variant="outline">
-                <Download className="mr-2 h-4 w-4" />
-                Descargar Ficha
+              <CardTitle>Resumen de Inscripción</CardTitle>
+              <Button onClick={descargarReciboPDF} variant="outline">
+                <FileText className="mr-2 h-4 w-4" />
+                Descargar Recibo PDF
               </Button>
             </div>
           </CardHeader>
@@ -211,19 +307,13 @@ export default function InscripcionSuccess() {
                     <p className="text-muted-foreground">Nombre</p>
                     <p className="font-medium">{torneo.nombre}</p>
                   </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <p className="text-muted-foreground">Fecha Inicio</p>
-                      <p className="font-medium">
-                        {new Date(torneo.fecha_inicio).toLocaleDateString("es-MX")}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-muted-foreground">Fecha Fin</p>
-                      <p className="font-medium">
-                        {new Date(torneo.fecha_fin).toLocaleDateString("es-MX")}
-                      </p>
-                    </div>
+                  <div>
+                    <p className="text-muted-foreground">Fechas</p>
+                    <p className="font-medium">{torneo.fechas}</p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Sede</p>
+                    <p className="font-medium">{torneo.sede}</p>
                   </div>
                 </div>
               </div>
@@ -268,6 +358,31 @@ export default function InscripcionSuccess() {
                 </div>
               </div>
 
+              {/* Información de Pago */}
+              <div className="bg-muted/50 p-4 rounded-lg">
+                <h3 className="font-semibold mb-3">Información de Pago</h3>
+                <div className="text-sm space-y-2">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Método de Pago:</span>
+                    <span className="font-medium uppercase">{inscripcion.metodo_pago}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Estado:</span>
+                    <span className="font-medium">{inscripcion.estado_pago}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Referencia:</span>
+                    <span className="font-medium font-mono text-xs">{inscripcion.referencia || "N/A"}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Fecha:</span>
+                    <span className="font-medium">
+                      {new Date(inscripcion.created_at).toLocaleString("es-MX")}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
               {/* Información adicional */}
               <div className="bg-muted/50 p-4 rounded-lg">
                 <div className="text-sm space-y-2">
@@ -278,9 +393,9 @@ export default function InscripcionSuccess() {
                     </p>
                   </div>
                   <div>
-                    <p className="font-medium mb-1">📥 Descarga tu Ficha</p>
+                    <p className="font-medium mb-1">📥 Descarga tu Recibo</p>
                     <p className="text-muted-foreground">
-                      Guarda esta ficha para presentarla el día del torneo usando el botón de arriba.
+                      Guarda el recibo PDF para presentarlo como comprobante de pago.
                     </p>
                   </div>
                 </div>
