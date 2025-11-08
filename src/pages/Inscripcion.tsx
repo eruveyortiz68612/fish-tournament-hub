@@ -191,13 +191,14 @@ export default function Inscripcion() {
         throw new Error("No se recibió URL de pago");
       }
 
-      // Redirigir a Stripe Checkout
+      // Redirigir a Stripe Checkout (NO desactivar loading antes de redirigir)
       console.log("Redirecting to:", checkoutData.url);
       window.location.href = checkoutData.url;
+      // No se llama a setLoading(false) aquí porque la página se va a redirigir
     } catch (error: any) {
       console.error("Error al crear inscripción:", error);
-      toast.error("Error al procesar la inscripción: " + error.message);
-      setLoading(false);
+      toast.error("Error al procesar la inscripción: " + (error.message || "Error desconocido"));
+      setLoading(false); // Solo desactivar loading si hay error
     }
   };
 
