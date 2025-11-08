@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings } from "lucide-react";
+import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users } from "lucide-react";
 import { toast } from "sonner";
 
 interface LayoutProps {
@@ -98,6 +98,10 @@ const Layout = ({ children }: LayoutProps) => {
             <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
               <FileText className="inline h-4 w-4 mr-1" />
               Inscripción
+            </Link>
+            <Link to="/equipos" className="text-sm font-medium hover:text-primary transition-colors">
+              <Users className="inline h-4 w-4 mr-1" />
+              Equipos
             </Link>
             {user && (
               <>

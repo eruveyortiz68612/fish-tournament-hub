@@ -1,0 +1,195 @@
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import Layout from "@/components/Layout";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Users, Calendar, Phone, FileCheck } from "lucide-react";
+import { toast } from "sonner";
+
+const Equipos = () => {
+  const [equipos, setEquipos] = useState<any[]>([]);
+  const [inscripciones, setInscripciones] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchEquipos();
+  }, []);
+
+  const fetchEquipos = async () => {
+    try {
+      // Fetch equipos con participantes
+      const { data: equiposData, error: equiposError } = await supabase
+        .from("equipos")
+        .select(`
+          *,
+          participantes(*)
+        `)
+        .order("created_at", { ascending: false });
+
+      if (equiposError) throw equiposError;
+
+      // Fetch inscripciones
+      const { data: inscripcionesData, error: inscripcionesError } = await supabase
+        .from("inscripciones")
+        .select("equipo_id, estado_pago, torneo_id, torneos(nombre)");
+
+      if (inscripcionesError) throw inscripcionesError;
+
+      setEquipos(equiposData || []);
+      setInscripciones(inscripcionesData || []);
+    } catch (error: any) {
+      console.error("Error al cargar equipos:", error);
+      toast.error("Error al cargar equipos");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const getEquipoInscripcion = (equipoId: string) => {
+    return inscripciones.find(i => i.equipo_id === equipoId);
+  };
+
+  if (loading) {
+    return (
+      <Layout>
+        <div className="container py-12 text-center">
+          <p className="text-muted-foreground">Cargando equipos...</p>
+        </div>
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout>
+      <div className="container py-12">
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold mb-2">Equipos Registrados</h1>
+          <p className="text-muted-foreground">
+            Todos los equipos inscritos en los torneos
+          </p>
+        </div>
+
+        {equipos.length === 0 ? (
+          <Card>
+            <CardContent className="py-12 text-center">
+              <Users className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+              <h3 className="text-xl font-semibold mb-2">No hay equipos registrados</h3>
+              <p className="text-muted-foreground">
+                Los equipos aparecerán aquí cuando se registren
+              </p>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-6">
+            {equipos.map((equipo) => {
+              const inscripcion = getEquipoInscripcion(equipo.id);
+              return (
+                <Card key={equipo.id}>
+                  <CardHeader>
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <CardTitle className="text-2xl mb-2">{equipo.nombre}</CardTitle>
+                        <div className="flex gap-2 flex-wrap">
+                          <Badge variant={equipo.estado === "activo" ? "default" : "secondary"}>
+                            {equipo.estado}
+                          </Badge>
+                          {inscripcion && (
+                            <Badge variant={inscripcion.estado_pago === "pagado" ? "default" : "outline"}>
+                              {inscripcion.estado_pago === "pagado" ? "Pagado" : "Pendiente de pago"}
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                      {inscripcion && (
+                        <div className="text-right text-sm text-muted-foreground">
+                          <p className="font-semibold">{inscripcion.torneos?.nombre}</p>
+                        </div>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-6">
+                      {/* Info del equipo */}
+                      <div className="grid md:grid-cols-3 gap-4">
+                        <div className="flex items-start space-x-3">
+                          <Users className="h-5 w-5 text-muted-foreground mt-0.5" />
+                          <div>
+                            <p className="text-sm font-medium">Capitán</p>
+                            <p className="text-sm text-muted-foreground">{equipo.capitan}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-start space-x-3">
+                          <Phone className="h-5 w-5 text-muted-foreground mt-0.5" />
+                          <div>
+                            <p className="text-sm font-medium">Contacto</p>
+                            <p className="text-sm text-muted-foreground">{equipo.contacto}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-start space-x-3">
+                          <FileCheck className="h-5 w-5 text-muted-foreground mt-0.5" />
+                          <div>
+                            <p className="text-sm font-medium">Permiso</p>
+                            <p className="text-sm text-muted-foreground">{equipo.permiso_num}</p>
+                            <p className="text-xs text-muted-foreground">
+                              Vigencia: {new Date(equipo.permiso_vigencia).toLocaleDateString()}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Participantes */}
+                      {equipo.participantes && equipo.participantes.length > 0 && (
+                        <div>
+                          <h4 className="text-sm font-semibold mb-3 flex items-center">
+                            <Users className="h-4 w-4 mr-2" />
+                            Participantes ({equipo.participantes.length})
+                          </h4>
+                          <Table>
+                            <TableHeader>
+                              <TableRow>
+                                <TableHead>Nombre</TableHead>
+                                <TableHead>Rol</TableHead>
+                                <TableHead>Reglamento</TableHead>
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {equipo.participantes.map((participante: any) => (
+                                <TableRow key={participante.id}>
+                                  <TableCell className="font-medium">{participante.nombre}</TableCell>
+                                  <TableCell>{participante.rol_en_equipo}</TableCell>
+                                  <TableCell>
+                                    {participante.acepta_reglamento ? (
+                                      <Badge variant="default" className="text-xs">Aceptado</Badge>
+                                    ) : (
+                                      <Badge variant="outline" className="text-xs">Pendiente</Badge>
+                                    )}
+                                  </TableCell>
+                                </TableRow>
+                              ))}
+                            </TableBody>
+                          </Table>
+                        </div>
+                      )}
+
+                      <div className="flex items-center text-xs text-muted-foreground">
+                        <Calendar className="h-3 w-3 mr-1" />
+                        Registrado el {new Date(equipo.created_at).toLocaleDateString('es-ES', { 
+                          year: 'numeric', 
+                          month: 'long', 
+                          day: 'numeric' 
+                        })}
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </Layout>
+  );
+};
+
+export default Equipos;

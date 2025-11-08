@@ -8,6 +8,7 @@ import Auth from "./pages/Auth";
 import Leaderboard from "./pages/Leaderboard";
 import Inscripcion from "./pages/Inscripcion";
 import InscripcionSuccess from "./pages/InscripcionSuccess";
+import Equipos from "./pages/Equipos";
 import Finanzas from "./pages/Finanzas";
 import Jueceo from "./pages/Jueceo";
 import NotFound from "./pages/NotFound";
@@ -26,6 +27,7 @@ const App = () => (
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/inscripcion" element={<Inscripcion />} />
           <Route path="/inscripcion/success" element={<InscripcionSuccess />} />
+          <Route path="/equipos" element={<Equipos />} />
           <Route path="/finanzas" element={<Finanzas />} />
           <Route path="/jueceo" element={<Jueceo />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
