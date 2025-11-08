@@ -5,9 +5,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2 } from "lucide-react";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
+import { IngresoForm } from "@/components/finanzas/IngresoForm";
+import { GastoForm } from "@/components/finanzas/GastoForm";
+import { PresupuestoForm } from "@/components/finanzas/PresupuestoForm";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const COLORS = ['hsl(var(--primary))', 'hsl(var(--secondary))', 'hsl(var(--accent))', 'hsl(var(--muted))'];
 
@@ -18,6 +32,15 @@ const Finanzas = () => {
   const [conciliaciones, setConciliaciones] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  
+  // Dialog states
+  const [ingresoDialogOpen, setIngresoDialogOpen] = useState(false);
+  const [gastoDialogOpen, setGastoDialogOpen] = useState(false);
+  const [presupuestoDialogOpen, setPresupuestoDialogOpen] = useState(false);
+  const [editingIngreso, setEditingIngreso] = useState<any>(null);
+  const [editingGasto, setEditingGasto] = useState<any>(null);
+  const [editingPresupuesto, setEditingPresupuesto] = useState<any>(null);
+  const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; type: string; id: string }>({ open: false, type: "", id: "" });
 
   useEffect(() => {
     checkAccess();
@@ -123,6 +146,49 @@ const Finanzas = () => {
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(amount);
+  };
+
+  const handleEditIngreso = (ingreso: any) => {
+    setEditingIngreso(ingreso);
+    setIngresoDialogOpen(true);
+  };
+
+  const handleEditGasto = (gasto: any) => {
+    setEditingGasto(gasto);
+    setGastoDialogOpen(true);
+  };
+
+  const handleEditPresupuesto = (presupuesto: any) => {
+    setEditingPresupuesto(presupuesto);
+    setPresupuestoDialogOpen(true);
+  };
+
+  const handleDelete = async () => {
+    const { type, id } = deleteDialog;
+    try {
+      const { error } = await supabase.from(type === "ingreso" ? "ingresos" : type === "gasto" ? "gastos" : "presupuestos").delete().eq("id", id);
+      if (error) throw error;
+      
+      toast.success(`${type === "ingreso" ? "Ingreso" : type === "gasto" ? "Gasto" : "Presupuesto"} eliminado exitosamente`);
+      fetchData();
+    } catch (error: any) {
+      toast.error(error.message || "Error al eliminar");
+    } finally {
+      setDeleteDialog({ open: false, type: "", id: "" });
+    }
+  };
+
+  const handleDialogClose = (dialogType: string) => {
+    if (dialogType === "ingreso") {
+      setIngresoDialogOpen(false);
+      setEditingIngreso(null);
+    } else if (dialogType === "gasto") {
+      setGastoDialogOpen(false);
+      setEditingGasto(null);
+    } else if (dialogType === "presupuesto") {
+      setPresupuestoDialogOpen(false);
+      setEditingPresupuesto(null);
+    }
   };
 
   if (loading) {
@@ -245,8 +311,14 @@ const Finanzas = () => {
 
           <TabsContent value="ingresos">
             <Card>
-              <CardHeader>
-                <CardTitle>Historial de Ingresos</CardTitle>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle>Historial de Ingresos</CardTitle>
+                </div>
+                <Button onClick={() => setIngresoDialogOpen(true)} size="sm">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Nuevo Ingreso
+                </Button>
               </CardHeader>
               <CardContent>
                 <Table>
@@ -257,6 +329,7 @@ const Finanzas = () => {
                       <TableHead>Origen</TableHead>
                       <TableHead>Referencia</TableHead>
                       <TableHead className="text-right">Monto</TableHead>
+                      <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -267,6 +340,16 @@ const Finanzas = () => {
                         <TableCell>{ingreso.origen}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{ingreso.referencia || "N/A"}</TableCell>
                         <TableCell className="text-right font-medium text-success">{formatCurrency(ingreso.monto)}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button variant="ghost" size="icon" onClick={() => handleEditIngreso(ingreso)}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "ingreso", id: ingreso.id })}>
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </div>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -277,8 +360,14 @@ const Finanzas = () => {
 
           <TabsContent value="gastos">
             <Card>
-              <CardHeader>
-                <CardTitle>Historial de Gastos</CardTitle>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle>Historial de Gastos</CardTitle>
+                </div>
+                <Button onClick={() => setGastoDialogOpen(true)} size="sm">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Nuevo Gasto
+                </Button>
               </CardHeader>
               <CardContent>
                 <Table>
@@ -289,6 +378,7 @@ const Finanzas = () => {
                       <TableHead>Proveedor</TableHead>
                       <TableHead>Torneo</TableHead>
                       <TableHead className="text-right">Monto</TableHead>
+                      <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -299,6 +389,16 @@ const Finanzas = () => {
                         <TableCell>{gasto.proveedor}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{getTorneoNombre(gasto.torneo_id)}</TableCell>
                         <TableCell className="text-right font-medium text-destructive">{formatCurrency(gasto.monto)}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button variant="ghost" size="icon" onClick={() => handleEditGasto(gasto)}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "gasto", id: gasto.id })}>
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </div>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -309,8 +409,14 @@ const Finanzas = () => {
 
           <TabsContent value="presupuestos">
             <Card>
-              <CardHeader>
-                <CardTitle>Presupuestos por Rubro</CardTitle>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle>Presupuestos por Rubro</CardTitle>
+                </div>
+                <Button onClick={() => setPresupuestoDialogOpen(true)} size="sm">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Nuevo Presupuesto
+                </Button>
               </CardHeader>
               <CardContent>
                 <Table>
@@ -321,6 +427,7 @@ const Finanzas = () => {
                       <TableHead className="text-right">Planeado</TableHead>
                       <TableHead className="text-right">Gastado</TableHead>
                       <TableHead className="text-right">Diferencia</TableHead>
+                      <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -338,6 +445,16 @@ const Finanzas = () => {
                           <TableCell className="text-right">{formatCurrency(gastado)}</TableCell>
                           <TableCell className={`text-right font-medium ${diferencia >= 0 ? 'text-success' : 'text-destructive'}`}>
                             {formatCurrency(diferencia)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-2">
+                              <Button variant="ghost" size="icon" onClick={() => handleEditPresupuesto(presupuesto)}>
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                              <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "presupuesto", id: presupuesto.id })}>
+                                <Trash2 className="h-4 w-4 text-destructive" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       );
@@ -382,6 +499,48 @@ const Finanzas = () => {
             </Card>
           </TabsContent>
         </Tabs>
+
+        {/* Dialogs */}
+        <IngresoForm
+          open={ingresoDialogOpen}
+          onOpenChange={() => handleDialogClose("ingreso")}
+          onSuccess={fetchData}
+          torneos={torneos}
+          ingreso={editingIngreso}
+        />
+
+        <GastoForm
+          open={gastoDialogOpen}
+          onOpenChange={() => handleDialogClose("gasto")}
+          onSuccess={fetchData}
+          torneos={torneos}
+          gasto={editingGasto}
+        />
+
+        <PresupuestoForm
+          open={presupuestoDialogOpen}
+          onOpenChange={() => handleDialogClose("presupuesto")}
+          onSuccess={fetchData}
+          torneos={torneos}
+          presupuesto={editingPresupuesto}
+        />
+
+        <AlertDialog open={deleteDialog.open} onOpenChange={(open) => !open && setDeleteDialog({ open: false, type: "", id: "" })}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Esta acción no se puede deshacer. Se eliminará permanentemente este registro.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={handleDelete} className="bg-destructive hover:bg-destructive/90">
+                Eliminar
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </Layout>
   );
