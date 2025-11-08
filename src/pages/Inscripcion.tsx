@@ -191,10 +191,21 @@ export default function Inscripcion() {
         throw new Error("No se recibió URL de pago");
       }
 
-      // Redirigir a Stripe Checkout (NO desactivar loading antes de redirigir)
-      console.log("Redirecting to:", checkoutData.url);
-      window.location.href = checkoutData.url;
-      // No se llama a setLoading(false) aquí porque la página se va a redirigir
+      // Abrir Stripe Checkout en nueva pestaña
+      console.log("Opening Stripe Checkout:", checkoutData.url);
+      const paymentWindow = window.open(checkoutData.url, '_blank');
+      
+      if (!paymentWindow) {
+        throw new Error("Por favor, permite ventanas emergentes para procesar el pago");
+      }
+      
+      toast.success("Redirigiendo a la página de pago...");
+      setLoading(false);
+      
+      // Mostrar mensaje de confirmación
+      setTimeout(() => {
+        toast.info("Completa el pago en la ventana que se abrió");
+      }, 1000);
     } catch (error: any) {
       console.error("Error al crear inscripción:", error);
       toast.error("Error al procesar la inscripción: " + (error.message || "Error desconocido"));
