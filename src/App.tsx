@@ -9,6 +9,7 @@ import Leaderboard from "./pages/Leaderboard";
 import Inscripcion from "./pages/Inscripcion";
 import InscripcionSuccess from "./pages/InscripcionSuccess";
 import Finanzas from "./pages/Finanzas";
+import Jueceo from "./pages/Jueceo";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -26,6 +27,7 @@ const App = () => (
           <Route path="/inscripcion" element={<Inscripcion />} />
           <Route path="/inscripcion/success" element={<InscripcionSuccess />} />
           <Route path="/finanzas" element={<Finanzas />} />
+          <Route path="/jueceo" element={<Jueceo />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
