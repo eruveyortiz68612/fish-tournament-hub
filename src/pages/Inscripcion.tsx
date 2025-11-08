@@ -181,16 +181,22 @@ export default function Inscripcion() {
         }
       );
 
-      if (checkoutError) throw checkoutError;
+      console.log("Checkout response:", { checkoutData, checkoutError });
+
+      if (checkoutError) {
+        throw new Error(checkoutError.message || "Error al crear checkout");
+      }
+
+      if (!checkoutData?.url) {
+        throw new Error("No se recibió URL de pago");
+      }
 
       // Redirigir a Stripe Checkout
-      if (checkoutData.url) {
-        window.location.href = checkoutData.url;
-      }
+      console.log("Redirecting to:", checkoutData.url);
+      window.location.href = checkoutData.url;
     } catch (error: any) {
       console.error("Error al crear inscripción:", error);
       toast.error("Error al procesar la inscripción: " + error.message);
-    } finally {
       setLoading(false);
     }
   };
