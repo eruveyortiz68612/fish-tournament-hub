@@ -53,10 +53,11 @@ export default function Inscripcion() {
       .from("torneos")
       .select("*")
       .eq("activo", true)
-      .single();
+      .order("created_at", { ascending: false })
+      .limit(1);
     
-    if (data) {
-      setTorneoActivo(data);
+    if (data && data.length > 0) {
+      setTorneoActivo(data[0]);
     } else {
       toast.error("No hay torneos activos en este momento");
     }
