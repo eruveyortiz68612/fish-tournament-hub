@@ -5,7 +5,8 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Users, Calendar, Phone, FileCheck, ShieldAlert } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Users, Calendar, Phone, FileCheck, ShieldAlert, Image } from "lucide-react";
 import { toast } from "sonner";
 
 const Equipos = () => {
@@ -13,6 +14,7 @@ const Equipos = () => {
   const [inscripciones, setInscripciones] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasAccess, setHasAccess] = useState(false);
+  const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -189,6 +191,29 @@ const Equipos = () => {
                         </div>
                       </div>
 
+                      {/* Foto del permiso */}
+                      {equipo.permiso_foto_url && (
+                        <div>
+                          <h4 className="text-sm font-semibold mb-3 flex items-center">
+                            <Image className="h-4 w-4 mr-2" />
+                            Foto del Permiso de Pesca
+                          </h4>
+                          <div 
+                            className="relative w-full max-w-sm cursor-pointer rounded-lg overflow-hidden border hover:opacity-80 transition-opacity"
+                            onClick={() => setSelectedImage(equipo.permiso_foto_url)}
+                          >
+                            <img
+                              src={equipo.permiso_foto_url}
+                              alt="Permiso de pesca"
+                              className="w-full h-auto"
+                            />
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-2">
+                            Haz clic en la imagen para verla en tamaño completo
+                          </p>
+                        </div>
+                      )}
+
                       {/* Participantes */}
                       {equipo.participantes && equipo.participantes.length > 0 && (
                         <div>
@@ -238,6 +263,22 @@ const Equipos = () => {
             })}
           </div>
         )}
+
+        {/* Dialog para ver la imagen en tamaño completo */}
+        <Dialog open={!!selectedImage} onOpenChange={() => setSelectedImage(null)}>
+          <DialogContent className="max-w-4xl">
+            <DialogHeader>
+              <DialogTitle>Permiso de Pesca</DialogTitle>
+            </DialogHeader>
+            {selectedImage && (
+              <img
+                src={selectedImage}
+                alt="Permiso de pesca"
+                className="w-full h-auto rounded-lg"
+              />
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </Layout>
   );
