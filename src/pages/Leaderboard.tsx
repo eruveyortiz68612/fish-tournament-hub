@@ -16,10 +16,12 @@ const Leaderboard = () => {
   const [selectedEquipo, setSelectedEquipo] = useState<any>(null);
   const [equipoCapturas, setEquipoCapturas] = useState<any[]>([]);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [userRoles, setUserRoles] = useState<string[]>([]);
 
   useEffect(() => {
     fetchTorneos();
     fetchLeaderboard();
+    fetchUserRoles();
 
     // Subscribe to realtime updates for capturas
     const capturasChannel = supabase
@@ -51,6 +53,20 @@ const Leaderboard = () => {
       .order("created_at", { ascending: false });
     
     setTorneos(data || []);
+  };
+
+  const fetchUserRoles = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      const { data } = await supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", user.id);
+      
+      if (data) {
+        setUserRoles(data.map(r => r.role));
+      }
+    }
   };
 
   const fetchLeaderboard = async () => {
@@ -122,6 +138,13 @@ const Leaderboard = () => {
   };
 
   const handleEquipoClick = async (equipo: any) => {
+    // Verificar si el usuario tiene rol ADMIN o JUEZ
+    const canViewDetails = userRoles.includes('ADMIN') || userRoles.includes('JUEZ');
+    
+    if (!canViewDetails) {
+      return; // No hacer nada si no tiene permisos
+    }
+
     setSelectedEquipo(equipo);
     
     // Fetch capturas del equipo
@@ -191,13 +214,15 @@ const Leaderboard = () => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {equipos.map((equipo: any, index: number) => (
-                        <TableRow 
-                          key={equipo.id} 
-                          className={`${index < 3 ? "bg-muted/50" : ""} cursor-pointer hover:bg-accent transition-colors`}
-                          onClick={() => handleEquipoClick(equipo)}
-                        >
-                          <TableCell className="font-medium">
+                      {equipos.map((equipo: any, index: number) => {
+                        const canViewDetails = userRoles.includes('ADMIN') || userRoles.includes('JUEZ');
+                        return (
+                          <TableRow 
+                            key={equipo.id} 
+                            className={`${index < 3 ? "bg-muted/50" : ""} ${canViewDetails ? "cursor-pointer hover:bg-accent transition-colors" : ""}`}
+                            onClick={() => handleEquipoClick(equipo)}
+                          >
+                            <TableCell className="font-medium">
                             <div className="flex items-center gap-2">
                               {getRankIcon(index)}
                               {index + 1}
@@ -217,7 +242,8 @@ const Leaderboard = () => {
                             <span className="font-bold text-primary text-lg">{equipo.puntos}</span>
                           </TableCell>
                         </TableRow>
-                      ))}
+                      );
+                      })}
                     </TableBody>
                   </Table>
                 </div>
