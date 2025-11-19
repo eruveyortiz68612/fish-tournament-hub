@@ -104,6 +104,12 @@ const Layout = ({ children }: LayoutProps) => {
               Equipos
             </Link>
             {user && (
+              <Link to="/registrar-captura" className="text-sm font-medium hover:text-primary transition-colors">
+                <Trophy className="inline h-4 w-4 mr-1" />
+                Registrar Captura
+              </Link>
+            )}
+            {user && (
               <>
                 {(hasRole("JUEZ") || hasRole("OPERACIONES") || hasRole("ADMIN")) && (
                   <Link to="/jueceo" className="text-sm font-medium hover:text-primary transition-colors">
