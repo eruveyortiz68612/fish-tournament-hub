@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Trophy, Medal, Award } from "lucide-react";
 
 const Leaderboard = () => {
-  const [capturas, setCapturas] = useState<any[]>([]);
+  const [equipos, setEquipos] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
   const [selectedTorneo, setSelectedTorneo] = useState<string>("all");
   const [loading, setLoading] = useState(true);
@@ -55,6 +55,7 @@ const Leaderboard = () => {
       .select(`
         *,
         equipo:equipo_id (
+          id,
           nombre,
           capitan
         ),
@@ -62,8 +63,7 @@ const Leaderboard = () => {
           nombre
         )
       `)
-      .in("estado", ["VALIDADO", "PUBLICADO"])
-      .order("puntos", { ascending: false });
+      .in("estado", ["VALIDADO", "PUBLICADO"]);
 
     if (selectedTorneo !== "all") {
       query = query.eq("torneo_id", selectedTorneo);
@@ -72,7 +72,32 @@ const Leaderboard = () => {
     const { data } = await query;
     
     if (data) {
-      setCapturas(data);
+      // Agrupar por equipo y sumar puntos
+      const equiposMap = new Map();
+      
+      data.forEach((captura: any) => {
+        const equipoId = captura.equipo.id;
+        
+        if (!equiposMap.has(equipoId)) {
+          equiposMap.set(equipoId, {
+            id: equipoId,
+            nombre: captura.equipo.nombre,
+            capitan: captura.equipo.capitan,
+            puntos: 0,
+            capturas: 0,
+          });
+        }
+        
+        const equipo = equiposMap.get(equipoId);
+        equipo.puntos += captura.puntos || 0;
+        equipo.capturas += 1;
+      });
+      
+      // Convertir a array y ordenar por puntos descendente
+      const equiposArray = Array.from(equiposMap.values())
+        .sort((a, b) => b.puntos - a.puntos);
+      
+      setEquipos(equiposArray);
     }
     
     setLoading(false);
@@ -129,7 +154,7 @@ const Leaderboard = () => {
                 <div className="text-center py-8">
                   <p className="text-muted-foreground">Cargando resultados...</p>
                 </div>
-              ) : capturas.length > 0 ? (
+              ) : equipos.length > 0 ? (
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
@@ -137,16 +162,13 @@ const Leaderboard = () => {
                         <TableHead className="w-[80px]">Pos.</TableHead>
                         <TableHead>Equipo</TableHead>
                         <TableHead>Capitán</TableHead>
-                        <TableHead>Especie</TableHead>
-                        <TableHead>Tipo</TableHead>
-                        <TableHead>Peso (lb)</TableHead>
-                        <TableHead>Long. (in)</TableHead>
-                        <TableHead className="text-right">Puntos</TableHead>
+                        <TableHead>Capturas</TableHead>
+                        <TableHead className="text-right">Puntos Totales</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {capturas.map((captura: any, index: number) => (
-                        <TableRow key={captura.id} className={index < 3 ? "bg-muted/50" : ""}>
+                      {equipos.map((equipo: any, index: number) => (
+                        <TableRow key={equipo.id} className={index < 3 ? "bg-muted/50" : ""}>
                           <TableCell className="font-medium">
                             <div className="flex items-center gap-2">
                               {getRankIcon(index)}
@@ -154,24 +176,17 @@ const Leaderboard = () => {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <div>
-                              <p className="font-medium">{captura.equipo?.nombre}</p>
+                            <div className="flex flex-col gap-1">
+                              <span className="font-medium">{equipo.nombre}</span>
                               {getRankBadge(index)}
                             </div>
                           </TableCell>
-                          <TableCell>{captura.equipo?.capitan}</TableCell>
+                          <TableCell>{equipo.capitan}</TableCell>
                           <TableCell>
-                            <Badge variant="outline">{captura.especie}</Badge>
+                            <Badge variant="secondary">{equipo.capturas} {equipo.capturas === 1 ? 'captura' : 'capturas'}</Badge>
                           </TableCell>
-                          <TableCell>
-                            <Badge variant={captura.tipo === "PESAJE" ? "default" : "secondary"}>
-                              {captura.tipo}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>{captura.peso_lb || "-"}</TableCell>
-                          <TableCell>{captura.longitud_in || "-"}</TableCell>
-                          <TableCell className="text-right font-bold text-lg">
-                            {captura.puntos}
+                          <TableCell className="text-right">
+                            <span className="font-bold text-primary text-lg">{equipo.puntos}</span>
                           </TableCell>
                         </TableRow>
                       ))}
