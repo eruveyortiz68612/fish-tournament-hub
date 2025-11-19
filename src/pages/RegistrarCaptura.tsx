@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Loader2, Fish } from "lucide-react";
+import { Loader2, Fish, Upload } from "lucide-react";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
@@ -25,6 +25,8 @@ export default function RegistrarCaptura() {
     tipo: "PESAJE" as "PESAJE" | "LIBERACION",
     longitud_in: "",
   });
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
     checkAuth();
@@ -96,6 +98,53 @@ export default function RegistrarCaptura() {
     }
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      // Validar tipo de archivo (imagen o video)
+      const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime'];
+      if (!validTypes.includes(file.type)) {
+        toast.error("Por favor sube una imagen (JPG, PNG, WEBP) o video (MP4, MOV)");
+        return;
+      }
+      // Validar tamaño (máximo 20MB)
+      if (file.size > 20 * 1024 * 1024) {
+        toast.error("El archivo es muy grande. Máximo 20MB");
+        return;
+      }
+      setMediaFile(file);
+    }
+  };
+
+  const uploadMedia = async (): Promise<string | null> => {
+    if (!mediaFile || !user) return null;
+
+    setUploading(true);
+    try {
+      const fileExt = mediaFile.name.split('.').pop();
+      const fileName = `${user.id}/${Date.now()}.${fileExt}`;
+      
+      const { error: uploadError, data } = await supabase.storage
+        .from('capturas')
+        .upload(fileName, mediaFile);
+
+      if (uploadError) throw uploadError;
+
+      // Obtener URL pública
+      const { data: { publicUrl } } = supabase.storage
+        .from('capturas')
+        .getPublicUrl(fileName);
+
+      return publicUrl;
+    } catch (error: any) {
+      console.error("Error al subir archivo:", error);
+      toast.error("Error al subir el archivo");
+      return null;
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -111,6 +160,17 @@ export default function RegistrarCaptura() {
 
     setLoading(true);
     try {
+      // Subir foto/video si existe
+      let mediaUrl = null;
+      if (mediaFile) {
+        mediaUrl = await uploadMedia();
+        if (!mediaUrl) {
+          toast.error("Error al subir el archivo. Intenta de nuevo.");
+          setLoading(false);
+          return;
+        }
+      }
+
       const { data, error } = await supabase
         .from("capturas")
         .insert({
@@ -122,6 +182,7 @@ export default function RegistrarCaptura() {
           tipo: formData.tipo,
           longitud_in: formData.longitud_in ? parseInt(formData.longitud_in) : null,
           estado: "REPORTADO",
+          media_url: mediaUrl,
         })
         .select()
         .single();
@@ -138,6 +199,7 @@ export default function RegistrarCaptura() {
         tipo: "PESAJE",
         longitud_in: "",
       });
+      setMediaFile(null);
       
       // Opcional: redirigir al leaderboard
       setTimeout(() => navigate("/leaderboard"), 2000);
@@ -252,6 +314,28 @@ export default function RegistrarCaptura() {
                 </Label>
               </div>
 
+              <div className="space-y-2">
+                <Label htmlFor="media">Foto o Video de la Captura</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id="media"
+                    type="file"
+                    accept="image/jpeg,image/jpg,image/png,image/webp,video/mp4,video/quicktime"
+                    onChange={handleFileChange}
+                    className="cursor-pointer"
+                  />
+                  {mediaFile && (
+                    <span className="text-sm text-muted-foreground flex items-center gap-1">
+                      <Upload className="h-4 w-4" />
+                      {mediaFile.name}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Formatos permitidos: JPG, PNG, WEBP, MP4, MOV (máx. 20MB)
+                </p>
+              </div>
+
               <div className="flex gap-4 pt-4">
                 <Button
                   type="button"
@@ -261,11 +345,11 @@ export default function RegistrarCaptura() {
                 >
                   Cancelar
                 </Button>
-                <Button type="submit" disabled={loading} className="flex-1">
-                  {loading ? (
+                <Button type="submit" disabled={loading || uploading} className="flex-1">
+                  {loading || uploading ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Registrando...
+                      {uploading ? "Subiendo archivo..." : "Registrando..."}
                     </>
                   ) : (
                     "Registrar Captura"
