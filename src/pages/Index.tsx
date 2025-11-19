@@ -11,10 +11,32 @@ import { DashboardStats } from "@/components/DashboardStats";
 const Index = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasTeam, setHasTeam] = useState(false);
+  const [checkingTeam, setCheckingTeam] = useState(true);
 
   useEffect(() => {
     fetchTorneos();
+    checkUserTeam();
   }, []);
+
+  const checkUserTeam = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: participante } = await supabase
+          .from("participantes")
+          .select("equipo_id")
+          .eq("user_id", user.id)
+          .single();
+        
+        setHasTeam(!!participante);
+      }
+    } catch (error) {
+      console.error("Error checking user team:", error);
+    } finally {
+      setCheckingTeam(false);
+    }
+  };
 
   const fetchTorneos = async () => {
     const { data } = await supabase
@@ -47,11 +69,21 @@ const Index = () => {
               Sistema completo de gestión para competencias profesionales
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
-              <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
-                <Link to="/inscripcion">
-                  Inscribir Equipo
-                </Link>
-              </Button>
+              {!checkingTeam && (
+                hasTeam ? (
+                  <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
+                    <Link to="/mi-equipo">
+                      Ver Mi Equipo
+                    </Link>
+                  </Button>
+                ) : (
+                  <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
+                    <Link to="/inscripcion">
+                      Inscribir Equipo
+                    </Link>
+                  </Button>
+                )
+              )}
               <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/30 text-white">
                 <Link to="/leaderboard">
                   Ver Leaderboard
