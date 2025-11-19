@@ -6,14 +6,13 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Users, Calendar, Phone, FileCheck, ShieldAlert, Image } from "lucide-react";
+import { Users, Calendar, Phone, FileCheck, Image } from "lucide-react";
 import { toast } from "sonner";
 
 const Equipos = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
   const [inscripciones, setInscripciones] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [hasAccess, setHasAccess] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
   const navigate = useNavigate();
 
@@ -38,16 +37,15 @@ const Equipos = () => {
       const allowedRoles = ["ADMIN", "FINANZAS", "JUEZ"];
       const userHasAccess = roles?.some(r => allowedRoles.includes(r.role));
 
-      setHasAccess(!!userHasAccess);
-      
-      if (userHasAccess) {
-        fetchEquipos();
-      } else {
-        setLoading(false);
+      if (!userHasAccess) {
+        navigate("/");
+        return;
       }
+
+      fetchEquipos();
     } catch (error) {
       console.error("Error verificando acceso:", error);
-      setLoading(false);
+      navigate("/");
     }
   };
 
@@ -90,24 +88,6 @@ const Equipos = () => {
       <Layout>
         <div className="container py-12 text-center">
           <p className="text-muted-foreground">Cargando equipos...</p>
-        </div>
-      </Layout>
-    );
-  }
-
-  if (!hasAccess) {
-    return (
-      <Layout>
-        <div className="container py-12">
-          <Card>
-            <CardContent className="py-12 text-center">
-              <ShieldAlert className="h-16 w-16 mx-auto text-destructive mb-4" />
-              <h3 className="text-xl font-semibold mb-2">Acceso Denegado</h3>
-              <p className="text-muted-foreground">
-                Solo los usuarios con roles de Administrador, Finanzas o Juez pueden ver la información completa de los equipos.
-              </p>
-            </CardContent>
-          </Card>
         </div>
       </Layout>
     );
