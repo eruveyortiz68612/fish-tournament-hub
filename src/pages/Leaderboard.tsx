@@ -17,8 +17,8 @@ const Leaderboard = () => {
     fetchTorneos();
     fetchLeaderboard();
 
-    // Subscribe to realtime updates
-    const channel = supabase
+    // Subscribe to realtime updates for leaderboard and capturas
+    const leaderboardChannel = supabase
       .channel('leaderboard-changes')
       .on(
         'postgres_changes',
@@ -33,8 +33,24 @@ const Leaderboard = () => {
       )
       .subscribe();
 
+    const capturasChannel = supabase
+      .channel('capturas-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'capturas'
+        },
+        () => {
+          fetchLeaderboard();
+        }
+      )
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(leaderboardChannel);
+      supabase.removeChannel(capturasChannel);
     };
   }, [selectedTorneo]);
 
