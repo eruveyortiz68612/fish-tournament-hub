@@ -21,6 +21,7 @@ const Layout = ({ children }: LayoutProps) => {
   const [user, setUser] = useState<any>(null);
   const [profile, setProfile] = useState<any>(null);
   const [roles, setRoles] = useState<string[]>([]);
+  const [hasInscription, setHasInscription] = useState<boolean>(false);
 
   useEffect(() => {
     // Get initial session
@@ -29,6 +30,7 @@ const Layout = ({ children }: LayoutProps) => {
       if (session?.user) {
         fetchProfile(session.user.id);
         fetchRoles(session.user.id);
+        checkInscription(session.user.id);
       }
     });
 
@@ -39,9 +41,11 @@ const Layout = ({ children }: LayoutProps) => {
         if (session?.user) {
           fetchProfile(session.user.id);
           fetchRoles(session.user.id);
+          checkInscription(session.user.id);
         } else {
           setProfile(null);
           setRoles([]);
+          setHasInscription(false);
         }
       }
     );
@@ -65,6 +69,20 @@ const Layout = ({ children }: LayoutProps) => {
       .eq("user_id", userId);
     if (data) {
       setRoles(data.map(r => r.role));
+    }
+  };
+
+  const checkInscription = async (userId: string) => {
+    const { data } = await supabase
+      .from("participantes")
+      .select("equipo_id, equipos(id, inscripciones(id))")
+      .eq("user_id", userId)
+      .maybeSingle();
+    
+    if (data && data.equipos?.inscripciones && data.equipos.inscripciones.length > 0) {
+      setHasInscription(true);
+    } else {
+      setHasInscription(false);
     }
   };
 
@@ -95,10 +113,12 @@ const Layout = ({ children }: LayoutProps) => {
               <Trophy className="inline h-4 w-4 mr-1" />
               Leaderboard
             </Link>
-            <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
-              <FileText className="inline h-4 w-4 mr-1" />
-              Inscripción
-            </Link>
+            {!hasInscription && (
+              <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
+                <FileText className="inline h-4 w-4 mr-1" />
+                Inscripción
+              </Link>
+            )}
             {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
               <Link to="/equipos" className="text-sm font-medium hover:text-primary transition-colors">
                 <Users className="inline h-4 w-4 mr-1" />
