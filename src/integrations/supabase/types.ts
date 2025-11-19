@@ -402,6 +402,7 @@ export type Database = {
           id: string
           nombre: string
           rol_en_equipo: string
+          user_id: string | null
         }
         Insert: {
           acepta_reglamento?: boolean
@@ -410,6 +411,7 @@ export type Database = {
           id?: string
           nombre: string
           rol_en_equipo: string
+          user_id?: string | null
         }
         Update: {
           acepta_reglamento?: boolean
@@ -418,6 +420,7 @@ export type Database = {
           id?: string
           nombre?: string
           rol_en_equipo?: string
+          user_id?: string | null
         }
         Relationships: [
           {

@@ -111,11 +111,13 @@ export default function Inscripcion() {
       if (equipoError) throw equipoError;
 
       // 2. Crear participantes
-      const participantesInsert = participantes.map(p => ({
+      // Vincular el primer participante (capitán) con el usuario autenticado
+      const participantesInsert = participantes.map((p, index) => ({
         equipo_id: equipo.id,
         nombre: p.nombre,
         rol_en_equipo: p.rol,
         acepta_reglamento: p.aceptaReglamento,
+        user_id: index === 0 ? user.id : null, // Vincular el primer participante con el usuario
       }));
 
       const { error: participantesError } = await supabase
