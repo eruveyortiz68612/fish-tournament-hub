@@ -99,10 +99,12 @@ const Layout = ({ children }: LayoutProps) => {
               <FileText className="inline h-4 w-4 mr-1" />
               Inscripción
             </Link>
-            <Link to="/equipos" className="text-sm font-medium hover:text-primary transition-colors">
-              <Users className="inline h-4 w-4 mr-1" />
-              Equipos
-            </Link>
+            {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
+              <Link to="/equipos" className="text-sm font-medium hover:text-primary transition-colors">
+                <Users className="inline h-4 w-4 mr-1" />
+                Equipos
+              </Link>
+            )}
             {user && (
               <Link to="/registrar-captura" className="text-sm font-medium hover:text-primary transition-colors">
                 <Trophy className="inline h-4 w-4 mr-1" />
