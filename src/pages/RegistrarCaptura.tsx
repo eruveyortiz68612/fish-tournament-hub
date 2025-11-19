@@ -43,11 +43,11 @@ export default function RegistrarCaptura() {
   };
 
   const fetchUserEquipo = async (userId: string) => {
-    // Primero buscar en participantes si el usuario está asociado
+    // Primero buscar si el usuario está directamente vinculado en participantes
     const { data: participante } = await supabase
       .from("participantes")
       .select("equipo_id, equipos(*)")
-      .eq("nombre", userId)
+      .eq("user_id", userId)
       .maybeSingle();
 
     if (participante) {
@@ -55,20 +55,30 @@ export default function RegistrarCaptura() {
       return;
     }
 
-    // Si no está como participante, buscar equipos creados recientemente
-    // (asumiendo que el usuario que se inscribió es el capitán)
-    const { data: equipos } = await supabase
-      .from("equipos")
-      .select("id")
-      .order("created_at", { ascending: false })
-      .limit(1);
+    // Si no tiene user_id, buscar por nombre del perfil
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("nombre, email")
+      .eq("user_id", userId)
+      .single();
 
-    if (equipos && equipos.length > 0) {
-      setEquipoId(equipos[0].id);
-    } else {
-      toast.error("No estás asociado a ningún equipo. Por favor inscríbete primero.");
-      navigate("/inscripcion");
+    if (profile) {
+      // Buscar participante por nombre o email
+      const { data: participanteByName } = await supabase
+        .from("participantes")
+        .select("equipo_id, equipos(*)")
+        .or(`nombre.eq.${profile.nombre},nombre.eq.${profile.email}`)
+        .maybeSingle();
+
+      if (participanteByName) {
+        setEquipoId(participanteByName.equipo_id);
+        return;
+      }
     }
+
+    // Si no encuentra ninguna asociación, mostrar error
+    toast.error("No estás asociado a ningún equipo. Por favor contacta al administrador o inscribe tu equipo.");
+    navigate("/inscripcion");
   };
 
   const fetchTorneoActivo = async () => {
