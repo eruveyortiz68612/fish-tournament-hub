@@ -142,16 +142,43 @@ const Layout = ({ children }: LayoutProps) => {
                     <span className="hidden md:inline">{profile?.nombre || "Usuario"}</span>
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuContent align="end" className="w-56 bg-background z-50">
                   <div className="px-2 py-2">
                     <p className="text-sm font-medium">{profile?.nombre}</p>
                     <p className="text-xs text-muted-foreground">{user.email}</p>
-                    {roles.length > 0 && (
-                      <p className="text-xs text-secondary mt-1">
-                        {roles.join(", ")}
-                      </p>
-                    )}
                   </div>
+                  {roles.length > 0 && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <div className="px-2 py-1">
+                        <p className="text-xs font-medium text-muted-foreground mb-1">Acceso rápido por rol:</p>
+                      </div>
+                      {roles.includes("ADMIN") && (
+                        <DropdownMenuItem onClick={() => navigate("/admin")}>
+                          <Settings className="h-4 w-4 mr-2" />
+                          <span className="text-sm">Admin</span>
+                        </DropdownMenuItem>
+                      )}
+                      {(roles.includes("JUEZ") || roles.includes("OPERACIONES") || roles.includes("ADMIN")) && (
+                        <DropdownMenuItem onClick={() => navigate("/jueceo")}>
+                          <Trophy className="h-4 w-4 mr-2" />
+                          <span className="text-sm">Jueceo</span>
+                        </DropdownMenuItem>
+                      )}
+                      {(roles.includes("FINANZAS") || roles.includes("ADMIN")) && (
+                        <DropdownMenuItem onClick={() => navigate("/finanzas")}>
+                          <DollarSign className="h-4 w-4 mr-2" />
+                          <span className="text-sm">Finanzas</span>
+                        </DropdownMenuItem>
+                      )}
+                      {(roles.includes("MARKETING") || roles.includes("ADMIN")) && (
+                        <DropdownMenuItem onClick={() => navigate("/marketing")}>
+                          <Megaphone className="h-4 w-4 mr-2" />
+                          <span className="text-sm">Marketing</span>
+                        </DropdownMenuItem>
+                      )}
+                    </>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={handleSignOut}>
                     <LogOut className="h-4 w-4 mr-2" />
