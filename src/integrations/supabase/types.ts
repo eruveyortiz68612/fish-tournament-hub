@@ -162,6 +162,7 @@ export type Database = {
           estado: string
           id: string
           nombre: string
+          permiso_foto_url: string | null
           permiso_num: string
           permiso_vigencia: string
           updated_at: string
@@ -173,6 +174,7 @@ export type Database = {
           estado?: string
           id?: string
           nombre: string
+          permiso_foto_url?: string | null
           permiso_num: string
           permiso_vigencia: string
           updated_at?: string
@@ -184,6 +186,7 @@ export type Database = {
           estado?: string
           id?: string
           nombre?: string
+          permiso_foto_url?: string | null
           permiso_num?: string
           permiso_vigencia?: string
           updated_at?: string

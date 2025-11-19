@@ -6,7 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 
 interface Equipo {
@@ -16,6 +17,7 @@ interface Equipo {
   contacto: string;
   permiso_num: string;
   permiso_vigencia: string;
+  permiso_foto_url: string | null;
   estado: string;
 }
 
@@ -44,6 +46,7 @@ const MiEquipo = () => {
   const [equipo, setEquipo] = useState<Equipo | null>(null);
   const [participantes, setParticipantes] = useState<Participante[]>([]);
   const [inscripcion, setInscripcion] = useState<Inscripcion | null>(null);
+  const [showPermisoDialog, setShowPermisoDialog] = useState(false);
 
   useEffect(() => {
     fetchMiEquipo();
@@ -195,8 +198,52 @@ const MiEquipo = () => {
                   <p className="font-medium">{new Date(equipo.permiso_vigencia).toLocaleDateString('es-MX')}</p>
                 </div>
               </div>
+              
+              {/* Foto del Permiso */}
+              {equipo.permiso_foto_url && (
+                <div className="mt-4">
+                  <Separator className="mb-4" />
+                  <div>
+                    <p className="text-sm text-muted-foreground mb-2 flex items-center gap-1">
+                      <ImageIcon className="h-4 w-4" />
+                      Foto del Permiso
+                    </p>
+                    <div 
+                      className="border-2 border-dashed rounded-lg p-2 cursor-pointer hover:border-primary transition-colors"
+                      onClick={() => setShowPermisoDialog(true)}
+                    >
+                      <img 
+                        src={equipo.permiso_foto_url} 
+                        alt="Permiso de pesca" 
+                        className="max-h-48 mx-auto object-contain rounded"
+                      />
+                      <p className="text-xs text-center text-muted-foreground mt-2">
+                        Click para ver en tamaño completo
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
             </CardContent>
           </Card>
+
+          {/* Dialog para ver foto en tamaño completo */}
+          <Dialog open={showPermisoDialog} onOpenChange={setShowPermisoDialog}>
+            <DialogContent className="max-w-4xl">
+              <DialogHeader>
+                <DialogTitle>Permiso de Pesca</DialogTitle>
+              </DialogHeader>
+              {equipo?.permiso_foto_url && (
+                <div className="w-full">
+                  <img 
+                    src={equipo.permiso_foto_url} 
+                    alt="Permiso de pesca completo" 
+                    className="w-full h-auto object-contain"
+                  />
+                </div>
+              )}
+            </DialogContent>
+          </Dialog>
 
           {/* Participantes */}
           <Card>

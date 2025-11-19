@@ -27,6 +27,7 @@ export default function Inscripcion() {
     contacto: "",
     permisoNum: "",
     permisoVigencia: "",
+    permisoFile: null as File | null,
   });
   const [participantes, setParticipantes] = useState<any[]>([]);
   const [pollasSeleccionadas, setPollasSeleccionadas] = useState<string[]>([]);
@@ -95,7 +96,31 @@ export default function Inscripcion() {
 
     setLoading(true);
     try {
-      // 1. Crear equipo
+      // 1. Subir foto del permiso si existe
+      let permisoFotoUrl = null;
+      if (equipoData.permisoFile) {
+        const fileExt = equipoData.permisoFile.name.split('.').pop();
+        const fileName = `${user.id}-${Date.now()}.${fileExt}`;
+        const filePath = `${fileName}`;
+
+        const { error: uploadError, data: uploadData } = await supabase.storage
+          .from('permisos')
+          .upload(filePath, equipoData.permisoFile);
+
+        if (uploadError) {
+          console.error("Error uploading permit photo:", uploadError);
+          throw new Error("Error al subir la foto del permiso");
+        }
+
+        // Get public URL
+        const { data: { publicUrl } } = supabase.storage
+          .from('permisos')
+          .getPublicUrl(filePath);
+        
+        permisoFotoUrl = publicUrl;
+      }
+
+      // 2. Crear equipo
       const { data: equipo, error: equipoError } = await supabase
         .from("equipos")
         .insert({
@@ -104,13 +129,14 @@ export default function Inscripcion() {
           contacto: equipoData.contacto,
           permiso_num: equipoData.permisoNum,
           permiso_vigencia: equipoData.permisoVigencia,
+          permiso_foto_url: permisoFotoUrl,
         })
         .select()
         .single();
 
       if (equipoError) throw equipoError;
 
-      // 2. Crear participantes
+      // 3. Crear participantes
       // Vincular el primer participante (capitán) con el usuario autenticado
       const participantesInsert = participantes.map((p, index) => ({
         equipo_id: equipo.id,
@@ -126,12 +152,12 @@ export default function Inscripcion() {
 
       if (participantesError) throw participantesError;
 
-      // 3. Calcular total (inscripción base + pollas)
+      // 4. Calcular total (inscripción base + pollas)
       const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
       const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
       const total = torneoActivo.costo_inscripcion + totalPollas;
 
-      // 4. Crear inscripción
+      // 5. Crear inscripción
       const { data: inscripcion, error: inscripcionError } = await supabase
         .from("inscripciones")
         .insert({
@@ -146,7 +172,7 @@ export default function Inscripcion() {
 
       if (inscripcionError) throw inscripcionError;
 
-      // 5. Crear inscripcion_pollas
+      // 6. Crear inscripcion_pollas
       const inscripcionPollasInsert = pollas.map(p => ({
         inscripcion_id: inscripcion.id,
         polla_id: p.id,
