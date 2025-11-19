@@ -17,22 +17,7 @@ const Leaderboard = () => {
     fetchTorneos();
     fetchLeaderboard();
 
-    // Subscribe to realtime updates for leaderboard and capturas
-    const leaderboardChannel = supabase
-      .channel('leaderboard-changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'leaderboard_publicado'
-        },
-        () => {
-          fetchLeaderboard();
-        }
-      )
-      .subscribe();
-
+    // Subscribe to realtime updates for capturas
     const capturasChannel = supabase
       .channel('capturas-changes')
       .on(
@@ -40,7 +25,8 @@ const Leaderboard = () => {
         {
           event: '*',
           schema: 'public',
-          table: 'capturas'
+          table: 'capturas',
+          filter: 'estado=in.(VALIDADO,PUBLICADO)'
         },
         () => {
           fetchLeaderboard();
@@ -49,7 +35,6 @@ const Leaderboard = () => {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(leaderboardChannel);
       supabase.removeChannel(capturasChannel);
     };
   }, [selectedTorneo]);
@@ -66,35 +51,28 @@ const Leaderboard = () => {
 
   const fetchLeaderboard = async () => {
     let query = supabase
-      .from("leaderboard_publicado")
+      .from("capturas")
       .select(`
         *,
-        captura:captura_id (
-          *,
-          equipo:equipo_id (
-            nombre,
-            capitan
-          ),
-          torneo:torneo_id (
-            nombre
-          )
+        equipo:equipo_id (
+          nombre,
+          capitan
+        ),
+        torneo:torneo_id (
+          nombre
         )
       `)
-      .order("publicado_at", { ascending: false });
+      .in("estado", ["VALIDADO", "PUBLICADO"])
+      .order("puntos", { ascending: false });
+
+    if (selectedTorneo !== "all") {
+      query = query.eq("torneo_id", selectedTorneo);
+    }
 
     const { data } = await query;
     
     if (data) {
-      let capturas = data.map((item: any) => item.captura);
-      
-      if (selectedTorneo !== "all") {
-        capturas = capturas.filter((c: any) => c.torneo_id === selectedTorneo);
-      }
-      
-      // Sort by points descending
-      capturas.sort((a: any, b: any) => b.puntos - a.puntos);
-      
-      setCapturas(capturas);
+      setCapturas(data);
     }
     
     setLoading(false);
