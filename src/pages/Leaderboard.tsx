@@ -6,12 +6,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Trophy, Medal, Award } from "lucide-react";
+import EquipoCapturasDialog from "@/components/leaderboard/EquipoCapturasDialog";
 
 const Leaderboard = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
   const [selectedTorneo, setSelectedTorneo] = useState<string>("all");
   const [loading, setLoading] = useState(true);
+  const [selectedEquipo, setSelectedEquipo] = useState<any>(null);
+  const [equipoCapturas, setEquipoCapturas] = useState<any[]>([]);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   useEffect(() => {
     fetchTorneos();
@@ -117,6 +121,26 @@ const Leaderboard = () => {
     return null;
   };
 
+  const handleEquipoClick = async (equipo: any) => {
+    setSelectedEquipo(equipo);
+    
+    // Fetch capturas del equipo
+    let query = supabase
+      .from("capturas")
+      .select("*")
+      .eq("equipo_id", equipo.id)
+      .in("estado", ["VALIDADO", "PUBLICADO"])
+      .order("created_at", { ascending: false });
+
+    if (selectedTorneo !== "all") {
+      query = query.eq("torneo_id", selectedTorneo);
+    }
+
+    const { data } = await query;
+    setEquipoCapturas(data || []);
+    setDialogOpen(true);
+  };
+
   return (
     <Layout>
       <div className="container py-12">
@@ -168,7 +192,11 @@ const Leaderboard = () => {
                     </TableHeader>
                     <TableBody>
                       {equipos.map((equipo: any, index: number) => (
-                        <TableRow key={equipo.id} className={index < 3 ? "bg-muted/50" : ""}>
+                        <TableRow 
+                          key={equipo.id} 
+                          className={`${index < 3 ? "bg-muted/50" : ""} cursor-pointer hover:bg-accent transition-colors`}
+                          onClick={() => handleEquipoClick(equipo)}
+                        >
                           <TableCell className="font-medium">
                             <div className="flex items-center gap-2">
                               {getRankIcon(index)}
@@ -214,6 +242,14 @@ const Leaderboard = () => {
           </div>
         </div>
       </div>
+
+      {/* Dialog de capturas del equipo */}
+      <EquipoCapturasDialog 
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        equipo={selectedEquipo}
+        capturas={equipoCapturas}
+      />
     </Layout>
   );
 };
