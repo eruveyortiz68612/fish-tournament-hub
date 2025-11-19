@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Anchor, Trophy, Users, Calendar, MapPin, Award, Waves } from "lucide-react";
+import { DashboardStats } from "@/components/DashboardStats";
 
 const Index = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
@@ -61,6 +62,17 @@ const Index = () => {
         </div>
 
         <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-background to-transparent"></div>
+      </section>
+
+      {/* Dashboard Stats Section */}
+      <section className="py-12 bg-muted/30">
+        <div className="container">
+          <div className="mb-8">
+            <h2 className="text-2xl font-bold mb-2">Estadísticas del Torneo</h2>
+            <p className="text-muted-foreground">Métricas en tiempo real de la competencia</p>
+          </div>
+          <DashboardStats />
+        </div>
       </section>
 
       {/* Features Section */}
