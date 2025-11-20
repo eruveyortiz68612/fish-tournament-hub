@@ -66,16 +66,24 @@ export default function InscripcionSuccess() {
         setTorneo(inscripcionData.torneo);
         setPollas(inscripcionData.inscripcion_pollas?.map((ip: any) => ip.polla) || []);
 
-        // Enviar email de confirmación con recibo (sin esperar para no bloquear la UI)
-        supabase.functions.invoke("enviar-confirmacion-inscripcion", {
-          body: {
-            inscripcionId,
-            email: inscripcionData.equipo.contacto,
-          },
-        }).catch((error) => {
-          console.error("Error enviando email:", error);
-          // No mostramos error al usuario porque el pago ya fue exitoso
-        });
+        // Enviar email de confirmación con recibo
+        const { data: emailData, error: emailError } = await supabase.functions.invoke(
+          "enviar-confirmacion-inscripcion",
+          {
+            body: {
+              inscripcionId,
+              email: inscripcionData.equipo.contacto,
+            },
+          }
+        );
+
+        if (emailError) {
+          console.error("Error enviando email:", emailError);
+          toast.error("El pago fue exitoso, pero hubo un problema al enviar el recibo por email. Puedes descargarlo aquí.");
+        } else {
+          console.log("Email enviado exitosamente:", emailData);
+          toast.success("¡Recibo enviado a tu correo!");
+        }
 
         toast.success("¡Pago confirmado exitosamente!");
       } catch (error: any) {
