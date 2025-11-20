@@ -23,6 +23,7 @@ const Layout = ({ children }: LayoutProps) => {
   const [roles, setRoles] = useState<string[]>([]);
   const [hasInscription, setHasInscription] = useState<boolean>(false);
   const [checkingInscription, setCheckingInscription] = useState<boolean>(true);
+  const [checkingRoles, setCheckingRoles] = useState<boolean>(true);
 
   useEffect(() => {
     // Get initial session
@@ -34,6 +35,7 @@ const Layout = ({ children }: LayoutProps) => {
         checkInscription(session.user.id);
       } else {
         setCheckingInscription(false);
+        setCheckingRoles(false);
       }
     });
 
@@ -50,6 +52,7 @@ const Layout = ({ children }: LayoutProps) => {
           setRoles([]);
           setHasInscription(false);
           setCheckingInscription(false);
+          setCheckingRoles(false);
         }
       }
     );
@@ -67,6 +70,7 @@ const Layout = ({ children }: LayoutProps) => {
   };
 
   const fetchRoles = async (userId: string) => {
+    setCheckingRoles(true);
     const { data } = await supabase
       .from("user_roles")
       .select("role")
@@ -74,6 +78,7 @@ const Layout = ({ children }: LayoutProps) => {
     if (data) {
       setRoles(data.map(r => r.role));
     }
+    setCheckingRoles(false);
   };
 
   const checkInscription = async (userId: string) => {
@@ -125,7 +130,7 @@ const Layout = ({ children }: LayoutProps) => {
                 Inscripción
               </Link>
             )}
-            {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
+            {!checkingRoles && (hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
               <Link to="/equipos" className="text-sm font-medium hover:text-primary transition-colors">
                 <Users className="inline h-4 w-4 mr-1" />
                 Equipos
@@ -137,7 +142,7 @@ const Layout = ({ children }: LayoutProps) => {
                 Registrar Captura
               </Link>
             )}
-            {user && (
+            {!checkingRoles && user && (
               <>
                 {(hasRole("JUEZ") || hasRole("OPERACIONES") || hasRole("ADMIN")) && (
                   <Link to="/jueceo" className="text-sm font-medium hover:text-primary transition-colors">
@@ -181,7 +186,7 @@ const Layout = ({ children }: LayoutProps) => {
                     <p className="text-sm font-medium">{profile?.nombre}</p>
                     <p className="text-xs text-muted-foreground">{user.email}</p>
                   </div>
-                  {roles.length > 0 && (
+                  {roles.length > 0 && !checkingRoles && (
                     <>
                       <DropdownMenuSeparator />
                       <div className="px-2 py-1">
