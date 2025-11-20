@@ -61,18 +61,21 @@ const MiEquipo = () => {
         return;
       }
 
-      // Find participante record for this user
-      const { data: participante } = await supabase
+      // Find participante record for this user (most recent)
+      const { data: participantes } = await supabase
         .from("participantes")
-        .select("equipo_id")
+        .select("equipo_id, created_at")
         .eq("user_id", user.id)
-        .single();
+        .order("created_at", { ascending: false });
 
-      if (!participante) {
+      if (!participantes || participantes.length === 0) {
         toast.error("No tienes un equipo registrado");
         navigate("/");
         return;
       }
+
+      // Get the most recent equipo
+      const participante = participantes[0];
 
       // Get equipo data
       const { data: equipoData } = await supabase
