@@ -12,21 +12,13 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  // Usar service role key para no requerir autenticación de usuario
   const supabaseClient = createClient(
     Deno.env.get("SUPABASE_URL") ?? "",
-    Deno.env.get("SUPABASE_ANON_KEY") ?? ""
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
   );
 
   try {
-    const authHeader = req.headers.get("Authorization")!;
-    const token = authHeader.replace("Bearer ", "");
-    const { data } = await supabaseClient.auth.getUser(token);
-    const user = data.user;
-
-    if (!user) {
-      throw new Error("Usuario no autenticado");
-    }
-
     const { sessionId, inscripcionId } = await req.json();
 
     if (!sessionId || !inscripcionId) {
@@ -48,7 +40,7 @@ serve(async (req) => {
     const { error: updateError } = await supabaseClient
       .from("inscripciones")
       .update({
-        estado_pago: "pagado",
+        estado_pago: "PAGADO",
         referencia: session.payment_intent as string,
         updated_at: new Date().toISOString(),
       })
