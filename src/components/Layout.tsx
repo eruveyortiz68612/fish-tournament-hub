@@ -22,6 +22,7 @@ const Layout = ({ children }: LayoutProps) => {
   const [profile, setProfile] = useState<any>(null);
   const [roles, setRoles] = useState<string[]>([]);
   const [hasInscription, setHasInscription] = useState<boolean>(false);
+  const [checkingInscription, setCheckingInscription] = useState<boolean>(true);
 
   useEffect(() => {
     // Get initial session
@@ -31,6 +32,8 @@ const Layout = ({ children }: LayoutProps) => {
         fetchProfile(session.user.id);
         fetchRoles(session.user.id);
         checkInscription(session.user.id);
+      } else {
+        setCheckingInscription(false);
       }
     });
 
@@ -46,6 +49,7 @@ const Layout = ({ children }: LayoutProps) => {
           setProfile(null);
           setRoles([]);
           setHasInscription(false);
+          setCheckingInscription(false);
         }
       }
     );
@@ -73,6 +77,7 @@ const Layout = ({ children }: LayoutProps) => {
   };
 
   const checkInscription = async (userId: string) => {
+    setCheckingInscription(true);
     const { data } = await supabase
       .from("participantes")
       .select("equipo_id, equipos(id, inscripciones(id))")
@@ -84,6 +89,7 @@ const Layout = ({ children }: LayoutProps) => {
     } else {
       setHasInscription(false);
     }
+    setCheckingInscription(false);
   };
 
   const handleSignOut = async () => {
@@ -113,7 +119,7 @@ const Layout = ({ children }: LayoutProps) => {
               <Trophy className="inline h-4 w-4 mr-1" />
               Leaderboard
             </Link>
-            {!hasInscription && (
+            {!checkingInscription && !hasInscription && (
               <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
                 <FileText className="inline h-4 w-4 mr-1" />
                 Inscripción
