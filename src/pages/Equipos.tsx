@@ -6,7 +6,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Users, Calendar, Phone, FileCheck, Image } from "lucide-react";
+import { Separator } from "@/components/ui/separator";
+import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign } from "lucide-react";
 import { toast } from "sonner";
 
 const Equipos = () => {
@@ -65,7 +66,11 @@ const Equipos = () => {
       // Fetch inscripciones
       const { data: inscripcionesData, error: inscripcionesError } = await supabase
         .from("inscripciones")
-        .select("equipo_id, estado_pago, torneo_id, torneos(nombre)");
+        .select(`
+          *,
+          torneos(nombre),
+          inscripcion_pollas(*, pollas(*))
+        `);
 
       if (inscripcionesError) throw inscripcionesError;
 
@@ -192,6 +197,91 @@ const Equipos = () => {
                             Haz clic en la imagen para verla en tamaño completo
                           </p>
                         </div>
+                      )}
+
+                      {/* Información de inscripción */}
+                      {inscripcion && (
+                        <>
+                          <Separator />
+                          <div>
+                            <h4 className="text-sm font-semibold mb-3 flex items-center">
+                              <Receipt className="h-4 w-4 mr-2" />
+                              Información de Inscripción
+                            </h4>
+                            <div className="grid md:grid-cols-3 gap-4">
+                              <div className="flex items-start space-x-3">
+                                <DollarSign className="h-5 w-5 text-muted-foreground mt-0.5" />
+                                <div>
+                                  <p className="text-sm font-medium">Total</p>
+                                  <p className="text-sm text-muted-foreground">${inscripcion.total.toLocaleString()}</p>
+                                </div>
+                              </div>
+                              <div className="flex items-start space-x-3">
+                                <CreditCard className="h-5 w-5 text-muted-foreground mt-0.5" />
+                                <div>
+                                  <p className="text-sm font-medium">Método de Pago</p>
+                                  <p className="text-sm text-muted-foreground">{inscripcion.metodo_pago}</p>
+                                </div>
+                              </div>
+                              {inscripcion.referencia && (
+                                <div className="flex items-start space-x-3">
+                                  <FileCheck className="h-5 w-5 text-muted-foreground mt-0.5" />
+                                  <div>
+                                    <p className="text-sm font-medium">Referencia</p>
+                                    <p className="text-sm text-muted-foreground">{inscripcion.referencia}</p>
+                                  </div>
+                                </div>
+                              )}
+                              <div className="flex items-start space-x-3">
+                                <Calendar className="h-5 w-5 text-muted-foreground mt-0.5" />
+                                <div>
+                                  <p className="text-sm font-medium">Fecha de Inscripción</p>
+                                  <p className="text-sm text-muted-foreground">
+                                    {new Date(inscripcion.created_at).toLocaleDateString('es-ES', {
+                                      year: 'numeric',
+                                      month: 'long',
+                                      day: 'numeric'
+                                    })}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Pollas seleccionadas */}
+                            {inscripcion.inscripcion_pollas && inscripcion.inscripcion_pollas.length > 0 && (
+                              <div className="mt-4">
+                                <p className="text-sm font-medium mb-2">Pollas Seleccionadas:</p>
+                                <div className="flex gap-2 flex-wrap">
+                                  {inscripcion.inscripcion_pollas.map((ip: any) => (
+                                    <Badge key={ip.id} variant="secondary">
+                                      {ip.pollas?.nombre} - ${ip.aporte.toLocaleString()}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Ficha de pago */}
+                            {inscripcion.ficha_url && (
+                              <div className="mt-4">
+                                <p className="text-sm font-medium mb-2">Ficha de Pago:</p>
+                                <div 
+                                  className="relative w-full max-w-sm cursor-pointer rounded-lg overflow-hidden border hover:opacity-80 transition-opacity"
+                                  onClick={() => setSelectedImage(inscripcion.ficha_url)}
+                                >
+                                  <img
+                                    src={inscripcion.ficha_url}
+                                    alt="Ficha de pago"
+                                    className="w-full h-auto"
+                                  />
+                                </div>
+                                <p className="text-xs text-muted-foreground mt-2">
+                                  Haz clic en la imagen para verla en tamaño completo
+                                </p>
+                              </div>
+                            )}
+                          </div>
+                        </>
                       )}
 
                       {/* Participantes */}
