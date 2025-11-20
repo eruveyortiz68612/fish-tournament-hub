@@ -66,13 +66,11 @@ export default function InscripcionSuccess() {
         setTorneo(inscripcionData.torneo);
         setPollas(inscripcionData.inscripcion_pollas?.map((ip: any) => ip.polla) || []);
 
-        // Enviar email de confirmación (sin esperar para no bloquear la UI)
+        // Enviar email de confirmación con recibo (sin esperar para no bloquear la UI)
         supabase.functions.invoke("enviar-confirmacion-inscripcion", {
           body: {
             inscripcionId,
             email: inscripcionData.equipo.contacto,
-            equipoNombre: inscripcionData.equipo.nombre,
-            torneoNombre: inscripcionData.torneo.nombre,
           },
         }).catch((error) => {
           console.error("Error enviando email:", error);
