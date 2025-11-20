@@ -153,8 +153,13 @@ export default function RegistrarCaptura() {
       return;
     }
 
-    if (!formData.especie || !formData.peso_lb) {
+    if (!formData.especie) {
       toast.error("Por favor completa todos los campos requeridos");
+      return;
+    }
+
+    if (formData.tipo === "PESAJE" && !formData.peso_lb) {
+      toast.error("El peso es requerido para capturas de tipo PESAJE");
       return;
     }
 
@@ -177,7 +182,7 @@ export default function RegistrarCaptura() {
           equipo_id: equipoId,
           torneo_id: torneoActivo.id,
           especie: formData.especie,
-          peso_lb: parseInt(formData.peso_lb),
+          peso_lb: formData.peso_lb ? parseInt(formData.peso_lb) : null,
           tag: formData.tag,
           tipo: formData.tipo,
           longitud_in: formData.longitud_in ? parseInt(formData.longitud_in) : null,
@@ -274,32 +279,36 @@ export default function RegistrarCaptura() {
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="peso">Peso (libras) *</Label>
-                <Input
-                  id="peso"
-                  type="number"
-                  placeholder="Ej: 50"
-                  value={formData.peso_lb}
-                  onChange={(e) =>
-                    setFormData({ ...formData, peso_lb: e.target.value })
-                  }
-                  required
-                />
-              </div>
+              {formData.tipo === "PESAJE" && (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="peso">Peso (libras) *</Label>
+                    <Input
+                      id="peso"
+                      type="number"
+                      placeholder="Ej: 50"
+                      value={formData.peso_lb}
+                      onChange={(e) =>
+                        setFormData({ ...formData, peso_lb: e.target.value })
+                      }
+                      required
+                    />
+                  </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="longitud">Longitud (pulgadas)</Label>
-                <Input
-                  id="longitud"
-                  type="number"
-                  placeholder="Ej: 48"
-                  value={formData.longitud_in}
-                  onChange={(e) =>
-                    setFormData({ ...formData, longitud_in: e.target.value })
-                  }
-                />
-              </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="longitud">Longitud (pulgadas)</Label>
+                    <Input
+                      id="longitud"
+                      type="number"
+                      placeholder="Ej: 48"
+                      value={formData.longitud_in}
+                      onChange={(e) =>
+                        setFormData({ ...formData, longitud_in: e.target.value })
+                      }
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="flex items-center space-x-2">
                 <Checkbox
