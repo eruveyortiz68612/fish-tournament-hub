@@ -61,10 +61,20 @@ const MiEquipo = () => {
         return;
       }
 
-      // Find participante record for this user (most recent)
+      // Find participante record for this user with PAGADO inscription
       const { data: participantes } = await supabase
         .from("participantes")
-        .select("equipo_id, created_at")
+        .select(`
+          equipo_id,
+          created_at,
+          equipos (
+            id,
+            inscripciones (
+              id,
+              estado_pago
+            )
+          )
+        `)
         .eq("user_id", user.id)
         .order("created_at", { ascending: false });
 
@@ -74,8 +84,20 @@ const MiEquipo = () => {
         return;
       }
 
-      // Get the most recent equipo
-      const participante = participantes[0];
+      // Filter to only equipos with PAGADO inscriptions
+      const participantesConPago = participantes.filter(p => {
+        const equipos = p.equipos as any;
+        return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
+      });
+
+      if (participantesConPago.length === 0) {
+        toast.error("No tienes inscripciones pagadas");
+        navigate("/");
+        return;
+      }
+
+      // Get the most recent equipo with paid inscription
+      const participante = participantesConPago[0];
 
       // Get equipo data
       const { data: equipoData } = await supabase
