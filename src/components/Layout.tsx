@@ -85,15 +85,16 @@ const Layout = ({ children }: LayoutProps) => {
     setCheckingInscription(true);
     const { data } = await supabase
       .from("participantes")
-      .select("equipo_id, equipos(id, inscripciones(id))")
-      .eq("user_id", userId)
-      .maybeSingle();
+      .select("equipo_id, equipos(id, inscripciones(id, estado_pago))")
+      .eq("user_id", userId);
     
-    if (data && data.equipos?.inscripciones && data.equipos.inscripciones.length > 0) {
-      setHasInscription(true);
-    } else {
-      setHasInscription(false);
-    }
+    // Check if user has any team with PAGADO inscription
+    const hasPaidInscription = data?.some(p => {
+      const equipos = p.equipos as any;
+      return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
+    });
+    
+    setHasInscription(!!hasPaidInscription);
     setCheckingInscription(false);
   };
 
