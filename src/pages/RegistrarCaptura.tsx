@@ -45,41 +45,37 @@ export default function RegistrarCaptura() {
   };
 
   const fetchUserEquipo = async (userId: string) => {
-    // Primero buscar si el usuario está directamente vinculado en participantes
-    const { data: participante } = await supabase
+    // Buscar participantes con inscripciones pagadas
+    const { data: participantes } = await supabase
       .from("participantes")
-      .select("equipo_id, equipos(*)")
-      .eq("user_id", userId)
-      .maybeSingle();
+      .select(`
+        equipo_id,
+        equipos (
+          id,
+          inscripciones (
+            id,
+            estado_pago
+          )
+        )
+      `)
+      .eq("user_id", userId);
 
-    if (participante) {
-      setEquipoId(participante.equipo_id);
-      return;
-    }
+    if (participantes && participantes.length > 0) {
+      // Filtrar solo equipos con inscripciones PAGADAS
+      const participantesConPago = participantes.filter(p => {
+        const equipos = p.equipos as any;
+        return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
+      });
 
-    // Si no tiene user_id, buscar por nombre del perfil
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("nombre, email")
-      .eq("user_id", userId)
-      .single();
-
-    if (profile) {
-      // Buscar participante por nombre o email
-      const { data: participanteByName } = await supabase
-        .from("participantes")
-        .select("equipo_id, equipos(*)")
-        .or(`nombre.eq.${profile.nombre},nombre.eq.${profile.email}`)
-        .maybeSingle();
-
-      if (participanteByName) {
-        setEquipoId(participanteByName.equipo_id);
+      if (participantesConPago.length > 0) {
+        // Usar el equipo más reciente con inscripción pagada
+        setEquipoId(participantesConPago[0].equipo_id);
         return;
       }
     }
 
-    // Si no encuentra ninguna asociación, mostrar error
-    toast.error("No estás asociado a ningún equipo. Por favor contacta al administrador o inscribe tu equipo.");
+    // Si no encuentra ninguna asociación con inscripción pagada
+    toast.error("No tienes un equipo con inscripción pagada. Por favor completa tu inscripción.");
     navigate("/inscripcion");
   };
 
