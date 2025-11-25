@@ -34,6 +34,12 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
   const [loading, setLoading] = useState(false);
   const [imageDialogOpen, setImageDialogOpen] = useState(false);
 
+  // Detectar si el medio es un video
+  const isVideo = (url: string) => {
+    const videoExtensions = ['.mp4', '.mov', '.avi', '.webm'];
+    return videoExtensions.some(ext => url.toLowerCase().includes(ext));
+  };
+
   // Calcular puntos según las reglas
   const calcularPuntos = () => {
     if (captura.tipo === "LIBERACION") {
@@ -161,15 +167,24 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
         </CardHeader>
 
         <CardContent className="pt-6 space-y-4">
-          {/* Imagen */}
+          {/* Imagen o Video */}
           {captura.media_url && (
             <div className="relative aspect-video bg-muted rounded-lg overflow-hidden">
-              <img
-                src={captura.media_url}
-                alt="Captura"
-                className="w-full h-full object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                onClick={() => setImageDialogOpen(true)}
-              />
+              {isVideo(captura.media_url) ? (
+                <video
+                  src={captura.media_url}
+                  className="w-full h-full object-cover cursor-pointer"
+                  controls
+                  onClick={() => setImageDialogOpen(true)}
+                />
+              ) : (
+                <img
+                  src={captura.media_url}
+                  alt="Captura"
+                  className="w-full h-full object-cover cursor-pointer hover:opacity-90 transition-opacity"
+                  onClick={() => setImageDialogOpen(true)}
+                />
+              )}
               <Button
                 variant="secondary"
                 size="sm"
@@ -177,7 +192,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
                 onClick={() => setImageDialogOpen(true)}
               >
                 <Eye className="h-4 w-4 mr-2" />
-                Ver imagen
+                {isVideo(captura.media_url) ? "Ver video" : "Ver imagen"}
               </Button>
             </div>
           )}
@@ -314,19 +329,30 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
         </DialogContent>
       </Dialog>
 
-      {/* Dialog de imagen completa */}
+      {/* Dialog de medio completo */}
       <Dialog open={imageDialogOpen} onOpenChange={setImageDialogOpen}>
         <DialogContent className="max-w-4xl">
           <DialogHeader>
-            <DialogTitle>Imagen de la Captura</DialogTitle>
+            <DialogTitle>
+              {captura.media_url && isVideo(captura.media_url) ? "Video de la Captura" : "Imagen de la Captura"}
+            </DialogTitle>
           </DialogHeader>
           {captura.media_url && (
             <div className="w-full">
-              <img
-                src={captura.media_url}
-                alt="Captura completa"
-                className="w-full h-auto rounded-lg"
-              />
+              {isVideo(captura.media_url) ? (
+                <video
+                  src={captura.media_url}
+                  controls
+                  className="w-full h-auto rounded-lg"
+                  autoPlay
+                />
+              ) : (
+                <img
+                  src={captura.media_url}
+                  alt="Captura completa"
+                  className="w-full h-auto rounded-lg"
+                />
+              )}
             </div>
           )}
         </DialogContent>
