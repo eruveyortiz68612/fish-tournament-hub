@@ -23,13 +23,27 @@ const Index = () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const { data: participante } = await supabase
+        const { data: participantes } = await supabase
           .from("participantes")
-          .select("equipo_id")
-          .eq("user_id", user.id)
-          .single();
+          .select(`
+            equipo_id,
+            equipos (
+              id,
+              inscripciones (
+                id,
+                estado_pago
+              )
+            )
+          `)
+          .eq("user_id", user.id);
         
-        setHasTeam(!!participante);
+        // Check if user has any team with PAGADO inscription
+        const hasTeamWithPaidInscription = participantes?.some(p => {
+          const equipos = p.equipos as any;
+          return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
+        });
+        
+        setHasTeam(!!hasTeamWithPaidInscription);
       }
     } catch (error) {
       console.error("Error checking user team:", error);
