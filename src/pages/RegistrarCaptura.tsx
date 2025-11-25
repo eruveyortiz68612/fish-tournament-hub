@@ -103,9 +103,9 @@ export default function RegistrarCaptura() {
         toast.error("Por favor sube una imagen (JPG, PNG, WEBP) o video (MP4, MOV)");
         return;
       }
-      // Validar tamaño (máximo 200MB)
-      if (file.size > 200 * 1024 * 1024) {
-        toast.error("El archivo es muy grande. Máximo 200MB");
+      // Validar tamaño (máximo 1GB)
+      if (file.size > 1024 * 1024 * 1024) {
+        toast.error("El archivo es muy grande. Máximo 1GB");
         return;
       }
       setMediaFile(file);
@@ -337,7 +337,7 @@ export default function RegistrarCaptura() {
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Formatos permitidos: JPG, PNG, WEBP, MP4, MOV (máx. 200MB)
+                  Formatos permitidos: JPG, PNG, WEBP, MP4, MOV (máx. 1GB)
                 </p>
               </div>
 
