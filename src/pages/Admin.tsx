@@ -7,8 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Shield, Trash2, Plus } from "lucide-react";
+import { Users, Shield, Trash2, Plus, Trophy, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 type AppRole = 'ADMIN' | 'JUEZ' | 'FINANZAS' | 'MARKETING' | 'OPERACIONES' | 'PUBLICO';
 
@@ -34,6 +35,9 @@ const Admin = () => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [newRoleUserId, setNewRoleUserId] = useState<string>("");
   const [newRole, setNewRole] = useState<AppRole>("JUEZ");
+  const [torneos, setTorneos] = useState<any[]>([]);
+  const [selectedTorneo, setSelectedTorneo] = useState<string | null>(null);
+  const [alertDialogOpen, setAlertDialogOpen] = useState(false);
 
   const availableRoles: AppRole[] = ['ADMIN', 'JUEZ', 'FINANZAS', 'MARKETING', 'OPERACIONES', 'PUBLICO'];
 
@@ -74,16 +78,19 @@ const Admin = () => {
 
   const fetchData = async () => {
     try {
-      const [profilesRes, rolesRes] = await Promise.all([
+      const [profilesRes, rolesRes, torneosRes] = await Promise.all([
         supabase.from("profiles").select("*").order("created_at", { ascending: false }),
-        supabase.from("user_roles").select("*")
+        supabase.from("user_roles").select("*"),
+        supabase.from("torneos").select("*").order("created_at", { ascending: false })
       ]);
 
       if (profilesRes.error) throw profilesRes.error;
       if (rolesRes.error) throw rolesRes.error;
+      if (torneosRes.error) throw torneosRes.error;
 
       setProfiles(profilesRes.data || []);
       setUserRoles(rolesRes.data || []);
+      setTorneos(torneosRes.data || []);
     } catch (error: any) {
       console.error("Error al cargar datos:", error);
       toast.error("Error al cargar datos");
@@ -136,6 +143,32 @@ const Admin = () => {
       case 'ADMIN': return 'default';
       case 'JUEZ': return 'secondary';
       default: return 'outline';
+    }
+  };
+
+  const handleFinalizarTorneo = (torneoId: string) => {
+    setSelectedTorneo(torneoId);
+    setAlertDialogOpen(true);
+  };
+
+  const finalizarTorneo = async () => {
+    if (!selectedTorneo) return;
+
+    try {
+      const { error } = await supabase
+        .from("torneos")
+        .update({ finalizado: true })
+        .eq("id", selectedTorneo);
+
+      if (error) throw error;
+
+      toast.success("Torneo finalizado exitosamente");
+      fetchData();
+      setAlertDialogOpen(false);
+      setSelectedTorneo(null);
+    } catch (error: any) {
+      console.error("Error al finalizar torneo:", error);
+      toast.error("Error al finalizar el torneo");
     }
   };
 
@@ -259,7 +292,87 @@ const Admin = () => {
             </Table>
           </CardContent>
         </Card>
+
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Trophy className="h-5 w-5" />
+              Gestión de Torneos ({torneos.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Torneo</TableHead>
+                  <TableHead>Sede</TableHead>
+                  <TableHead>Fechas</TableHead>
+                  <TableHead>Estado</TableHead>
+                  <TableHead>Acciones</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {torneos.map((torneo) => (
+                  <TableRow key={torneo.id}>
+                    <TableCell className="font-medium">{torneo.nombre}</TableCell>
+                    <TableCell>{torneo.sede}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">{torneo.fechas}</TableCell>
+                    <TableCell>
+                      <div className="flex gap-2">
+                        <Badge variant={torneo.activo ? "default" : "secondary"}>
+                          {torneo.activo ? "Activo" : "Inactivo"}
+                        </Badge>
+                        {torneo.finalizado && (
+                          <Badge variant="outline" className="border-destructive text-destructive">
+                            Finalizado
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {!torneo.finalizado ? (
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={() => handleFinalizarTorneo(torneo.id)}
+                        >
+                          <AlertTriangle className="h-4 w-4 mr-2" />
+                          Finalizar Torneo
+                        </Button>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">Torneo cerrado</span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
       </div>
+
+      <AlertDialog open={alertDialogOpen} onOpenChange={setAlertDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Finalizar Torneo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción cerrará permanentemente el torneo. No se podrán:
+              <ul className="list-disc list-inside mt-2 space-y-1">
+                <li>Registrar nuevas capturas</li>
+                <li>Editar o validar capturas existentes</li>
+                <li>Modificar el leaderboard</li>
+              </ul>
+              <p className="mt-3 font-semibold">Esta acción no se puede deshacer.</p>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={finalizarTorneo} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Finalizar Torneo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Layout>
   );
 };

@@ -84,6 +84,7 @@ export default function RegistrarCaptura() {
       .from("torneos")
       .select("*")
       .eq("activo", true)
+      .eq("finalizado", false)
       .order("created_at", { ascending: false })
       .limit(1);
     
@@ -213,9 +214,9 @@ export default function RegistrarCaptura() {
         <div className="container mx-auto px-4 py-8">
           <Card>
             <CardHeader>
-              <CardTitle>No hay torneos activos</CardTitle>
+              <CardTitle>No hay torneos disponibles</CardTitle>
               <CardDescription>
-                Actualmente no hay torneos en curso. Vuelve más tarde.
+                Actualmente no hay torneos activos aceptando capturas. Los torneos finalizados no permiten nuevos registros.
               </CardDescription>
             </CardHeader>
           </Card>
