@@ -17,6 +17,8 @@ const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
   motivo_rechazo: z.string().max(500, "Máximo 500 caracteres").optional(),
   puntos: z.number().min(0, "Los puntos no pueden ser negativos").max(10000, "Puntos máximo excedido"),
+  peso_lb: z.number().min(0, "El peso no puede ser negativo").optional().nullable(),
+  longitud_in: z.number().min(0, "La longitud no puede ser negativa").optional().nullable(),
 });
 
 type ReviewFormData = z.infer<typeof reviewSchema>;
@@ -78,6 +80,8 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
       estado: "PUBLICADO",
       motivo_rechazo: "",
       puntos: calcularPuntos(),
+      peso_lb: captura.peso_lb,
+      longitud_in: captura.longitud_in,
     },
   });
 
@@ -104,6 +108,12 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
 
       if (data.estado === "RECHAZADO" && data.motivo_rechazo) {
         updateData.motivo_rechazo = data.motivo_rechazo;
+      }
+
+      // Actualizar peso y longitud si se proporcionaron (solo para PESAJE)
+      if (captura.tipo === "PESAJE") {
+        updateData.peso_lb = data.peso_lb;
+        updateData.longitud_in = data.longitud_in;
       }
 
       const { error } = await supabase
@@ -278,23 +288,67 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               {action === "PUBLICADO" ? (
-                <FormField
-                  control={form.control}
-                  name="puntos"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Puntos</FormLabel>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          {...field}
-                          onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
+                <>
+                  {captura.tipo === "PESAJE" && (
+                    <>
+                      <FormField
+                        control={form.control}
+                        name="peso_lb"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Peso (libras) *</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                placeholder="Ingresa el peso"
+                                {...field}
+                                value={field.value || ""}
+                                onChange={(e) => field.onChange(parseInt(e.target.value) || null)}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="longitud_in"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Longitud (pulgadas)</FormLabel>
+                            <FormControl>
+                              <Input
+                                type="number"
+                                placeholder="Ingresa la longitud"
+                                {...field}
+                                value={field.value || ""}
+                                onChange={(e) => field.onChange(parseInt(e.target.value) || null)}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </>
                   )}
-                />
+                  <FormField
+                    control={form.control}
+                    name="puntos"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Puntos</FormLabel>
+                        <FormControl>
+                          <Input
+                            type="number"
+                            {...field}
+                            onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </>
               ) : (
                 <FormField
                   control={form.control}

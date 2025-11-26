@@ -154,11 +154,6 @@ export default function RegistrarCaptura() {
       return;
     }
 
-    if (formData.tipo === "PESAJE" && !formData.peso_lb) {
-      toast.error("El peso es requerido para capturas de tipo PESAJE");
-      return;
-    }
-
     setLoading(true);
     try {
       // Subir foto/video si existe
@@ -178,10 +173,10 @@ export default function RegistrarCaptura() {
           equipo_id: equipoId,
           torneo_id: torneoActivo.id,
           especie: formData.especie,
-          peso_lb: formData.peso_lb ? parseInt(formData.peso_lb) : null,
+          peso_lb: formData.tipo === "PESAJE" ? null : (formData.peso_lb ? parseInt(formData.peso_lb) : null),
           tag: formData.tag,
           tipo: formData.tipo,
-          longitud_in: formData.longitud_in ? parseInt(formData.longitud_in) : null,
+          longitud_in: formData.tipo === "PESAJE" ? null : (formData.longitud_in ? parseInt(formData.longitud_in) : null),
           estado: "REPORTADO",
           media_url: mediaUrl,
         })
@@ -275,10 +270,10 @@ export default function RegistrarCaptura() {
                 />
               </div>
 
-              {formData.tipo === "PESAJE" && (
+              {formData.tipo === "LIBERACION" && (
                 <>
                   <div className="space-y-2">
-                    <Label htmlFor="peso">Peso (libras) *</Label>
+                    <Label htmlFor="peso">Peso (libras)</Label>
                     <Input
                       id="peso"
                       type="number"
@@ -287,7 +282,6 @@ export default function RegistrarCaptura() {
                       onChange={(e) =>
                         setFormData({ ...formData, peso_lb: e.target.value })
                       }
-                      required
                     />
                   </div>
 
@@ -304,6 +298,14 @@ export default function RegistrarCaptura() {
                     />
                   </div>
                 </>
+              )}
+
+              {formData.tipo === "PESAJE" && (
+                <div className="p-3 bg-muted rounded-lg">
+                  <p className="text-sm text-muted-foreground">
+                    El peso y la longitud serán registrados por los jueces durante la validación.
+                  </p>
+                </div>
               )}
 
               <div className="flex items-center space-x-2">
