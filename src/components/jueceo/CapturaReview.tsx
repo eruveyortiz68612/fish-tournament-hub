@@ -30,6 +30,8 @@ interface CapturaReviewProps {
   onSuccess: () => void;
 }
 
+const isTorneoFinalizado = (torneo: any) => torneo?.finalizado === true;
+
 export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaReviewProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [action, setAction] = useState<"PUBLICADO" | "RECHAZADO">("PUBLICADO");
@@ -249,24 +251,32 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
           </div>
 
           {/* Botones de acción */}
-          <div className="flex gap-2 pt-4">
-            <Button
-              className="flex-1"
-              variant="default"
-              onClick={() => handleOpenDialog("PUBLICADO")}
-            >
-              <Check className="h-4 w-4 mr-2" />
-              Aprobar
-            </Button>
-            <Button
-              className="flex-1"
-              variant="destructive"
-              onClick={() => handleOpenDialog("RECHAZADO")}
-            >
-              <X className="h-4 w-4 mr-2" />
-              Rechazar
-            </Button>
-          </div>
+          {isTorneoFinalizado(torneo) ? (
+            <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg">
+              <p className="text-sm text-destructive font-medium text-center">
+                Torneo finalizado - No se pueden validar más capturas
+              </p>
+            </div>
+          ) : (
+            <div className="flex gap-2 pt-4">
+              <Button
+                className="flex-1"
+                variant="default"
+                onClick={() => handleOpenDialog("PUBLICADO")}
+              >
+                <Check className="h-4 w-4 mr-2" />
+                Aprobar
+              </Button>
+              <Button
+                className="flex-1"
+                variant="destructive"
+                onClick={() => handleOpenDialog("RECHAZADO")}
+              >
+                <X className="h-4 w-4 mr-2" />
+                Rechazar
+              </Button>
+            </div>
+          )}
         </CardContent>
       </Card>
 

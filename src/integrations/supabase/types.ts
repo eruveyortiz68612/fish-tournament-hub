@@ -622,6 +622,7 @@ export type Database = {
           created_at: string
           descripcion: string | null
           fechas: string
+          finalizado: boolean | null
           id: string
           nombre: string
           sede: string
@@ -634,6 +635,7 @@ export type Database = {
           created_at?: string
           descripcion?: string | null
           fechas: string
+          finalizado?: boolean | null
           id?: string
           nombre: string
           sede: string
@@ -646,6 +648,7 @@ export type Database = {
           created_at?: string
           descripcion?: string | null
           fechas?: string
+          finalizado?: boolean | null
           id?: string
           nombre?: string
           sede?: string
