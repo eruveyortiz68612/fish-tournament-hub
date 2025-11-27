@@ -43,6 +43,7 @@ const Admin = () => {
   const [selectedTorneo, setSelectedTorneo] = useState<string | null>(null);
   const [alertDialogOpen, setAlertDialogOpen] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [pollas, setPollas] = useState<any[]>([]);
   const [newTorneo, setNewTorneo] = useState({
     nombre: "",
     sede: "",
@@ -90,19 +91,22 @@ const Admin = () => {
 
   const fetchData = async () => {
     try {
-      const [profilesRes, rolesRes, torneosRes] = await Promise.all([
+      const [profilesRes, rolesRes, torneosRes, pollasRes] = await Promise.all([
         supabase.from("profiles").select("*").order("created_at", { ascending: false }),
         supabase.from("user_roles").select("*"),
-        supabase.from("torneos").select("*").order("created_at", { ascending: false })
+        supabase.from("torneos").select("*").order("created_at", { ascending: false }),
+        supabase.from("pollas").select("*").order("created_at", { ascending: true })
       ]);
 
       if (profilesRes.error) throw profilesRes.error;
       if (rolesRes.error) throw rolesRes.error;
       if (torneosRes.error) throw torneosRes.error;
+      if (pollasRes.error) throw pollasRes.error;
 
       setProfiles(profilesRes.data || []);
       setUserRoles(rolesRes.data || []);
       setTorneos(torneosRes.data || []);
+      setPollas(pollasRes.data || []);
     } catch (error: any) {
       console.error("Error al cargar datos:", error);
       toast.error("Error al cargar datos");
@@ -191,6 +195,17 @@ const Admin = () => {
     }
 
     try {
+      // Primero actualizar los montos de las pollas
+      const updatePromises = pollas.map(polla => 
+        supabase
+          .from("pollas")
+          .update({ monto: polla.monto })
+          .eq("id", polla.id)
+      );
+
+      await Promise.all(updatePromises);
+
+      // Luego crear el torneo
       const { error } = await supabase
         .from("torneos")
         .insert({
@@ -203,7 +218,7 @@ const Admin = () => {
 
       if (error) throw error;
 
-      toast.success("Torneo creado exitosamente");
+      toast.success("Torneo creado exitosamente y costos de pollas actualizados");
       fetchData();
       setCreateDialogOpen(false);
       setNewTorneo({
@@ -217,6 +232,12 @@ const Admin = () => {
       console.error("Error al crear torneo:", error);
       toast.error("Error al crear el torneo");
     }
+  };
+
+  const updatePollaMonto = (pollaId: string, newMonto: number) => {
+    setPollas(pollas.map(p => 
+      p.id === pollaId ? { ...p, monto: newMonto } : p
+    ));
   };
 
   if (loading || !isAdmin) {
@@ -407,6 +428,30 @@ const Admin = () => {
                         onChange={(e) => setNewTorneo({...newTorneo, costo_inscripcion: parseInt(e.target.value) || 0})}
                         placeholder="2000"
                       />
+                    </div>
+                    
+                    <div className="border-t pt-4">
+                      <Label className="text-base font-semibold mb-3 block">Costos de Pollas</Label>
+                      <div className="grid gap-3">
+                        {pollas.map((polla) => (
+                          <div key={polla.id} className="grid gap-2">
+                            <Label htmlFor={`polla-${polla.id}`} className="text-sm font-normal">
+                              {polla.nombre}
+                            </Label>
+                            <Input
+                              id={`polla-${polla.id}`}
+                              type="number"
+                              value={polla.monto}
+                              onChange={(e) => updatePollaMonto(polla.id, parseInt(e.target.value) || 0)}
+                              placeholder="Monto en centavos"
+                              className="text-sm"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                              = ${(polla.monto / 100).toFixed(2)} MXN
+                            </p>
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   </div>
                   <DialogFooter>
