@@ -9,7 +9,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 
 const gastoSchema = z.object({
   categoria: z.string().min(1, "La categoría es requerida").max(50, "Máximo 50 caracteres"),
@@ -31,6 +31,8 @@ interface GastoFormProps {
 
 export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: GastoFormProps) {
   const [loading, setLoading] = useState(false);
+  const [comprobante, setComprobante] = useState<File | null>(null);
+  const [comprobanteUrl, setComprobanteUrl] = useState<string | null>(gasto?.comprobante_url || null);
 
   const form = useForm<GastoFormData>({
     resolver: zodResolver(gastoSchema),
@@ -49,9 +51,45 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: Gas
     },
   });
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        toast.error("El archivo no puede ser mayor a 5MB");
+        return;
+      }
+      setComprobante(file);
+    }
+  };
+
+  const uploadComprobante = async () => {
+    if (!comprobante) return null;
+
+    const fileExt = comprobante.name.split('.').pop();
+    const fileName = `${Math.random()}.${fileExt}`;
+    const filePath = `${fileName}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('comprobantes')
+      .upload(filePath, comprobante);
+
+    if (uploadError) throw uploadError;
+
+    const { data: { publicUrl } } = supabase.storage
+      .from('comprobantes')
+      .getPublicUrl(filePath);
+
+    return publicUrl;
+  };
+
   const onSubmit = async (data: GastoFormData) => {
     setLoading(true);
     try {
+      let comprobanteUrlFinal = comprobanteUrl;
+      if (comprobante) {
+        comprobanteUrlFinal = await uploadComprobante();
+      }
+
       if (gasto) {
         const { error } = await supabase
           .from("gastos")
@@ -61,6 +99,7 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: Gas
             monto: data.monto,
             torneo_id: data.torneo_id,
             fecha: data.fecha,
+            comprobante_url: comprobanteUrlFinal,
           })
           .eq("id", gasto.id);
 
@@ -75,6 +114,7 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: Gas
             monto: data.monto,
             torneo_id: data.torneo_id,
             fecha: data.fecha,
+            comprobante_url: comprobanteUrlFinal,
           });
 
         if (error) throw error;
@@ -84,6 +124,8 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: Gas
       onSuccess();
       onOpenChange(false);
       form.reset();
+      setComprobante(null);
+      setComprobanteUrl(null);
     } catch (error: any) {
       console.error("Error al guardar gasto:", error);
       toast.error(error.message || "Error al guardar el gasto");
@@ -201,6 +243,46 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: Gas
                 </FormItem>
               )}
             />
+
+            <div className="space-y-2">
+              <FormLabel>Comprobante (Opcional)</FormLabel>
+              <div className="flex items-center gap-2">
+                <Input
+                  type="file"
+                  accept="image/*,.pdf"
+                  onChange={handleFileChange}
+                  className="flex-1"
+                />
+                {(comprobante || comprobanteUrl) && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setComprobante(null);
+                      setComprobanteUrl(null);
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+              {comprobante && (
+                <p className="text-sm text-muted-foreground">
+                  Archivo seleccionado: {comprobante.name}
+                </p>
+              )}
+              {comprobanteUrl && !comprobante && (
+                <a 
+                  href={comprobanteUrl} 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="text-sm text-primary hover:underline"
+                >
+                  Ver comprobante actual
+                </a>
+              )}
+            </div>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>

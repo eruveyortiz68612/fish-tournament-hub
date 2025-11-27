@@ -236,6 +236,7 @@ export type Database = {
       }
       ingresos: {
         Row: {
+          comprobante_url: string | null
           created_at: string
           fecha: string
           id: string
@@ -246,6 +247,7 @@ export type Database = {
           torneo_id: string
         }
         Insert: {
+          comprobante_url?: string | null
           created_at?: string
           fecha?: string
           id?: string
@@ -256,6 +258,7 @@ export type Database = {
           torneo_id: string
         }
         Update: {
+          comprobante_url?: string | null
           created_at?: string
           fecha?: string
           id?: string
@@ -393,6 +396,65 @@ export type Database = {
             columns: ["captura_id"]
             isOneToOne: true
             referencedRelation: "capturas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      pagos: {
+        Row: {
+          beneficiario: string
+          comprobante_url: string | null
+          concepto: string
+          created_at: string
+          created_by: string
+          cuenta_destino: string | null
+          estado: string
+          fecha_ejecutado: string | null
+          fecha_programada: string
+          id: string
+          monto: number
+          notas: string | null
+          referencia: string | null
+          torneo_id: string | null
+        }
+        Insert: {
+          beneficiario: string
+          comprobante_url?: string | null
+          concepto: string
+          created_at?: string
+          created_by: string
+          cuenta_destino?: string | null
+          estado?: string
+          fecha_ejecutado?: string | null
+          fecha_programada: string
+          id?: string
+          monto: number
+          notas?: string | null
+          referencia?: string | null
+          torneo_id?: string | null
+        }
+        Update: {
+          beneficiario?: string
+          comprobante_url?: string | null
+          concepto?: string
+          created_at?: string
+          created_by?: string
+          cuenta_destino?: string | null
+          estado?: string
+          fecha_ejecutado?: string | null
+          fecha_programada?: string
+          id?: string
+          monto?: number
+          notas?: string | null
+          referencia?: string | null
+          torneo_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "pagos_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
             referencedColumns: ["id"]
           },
         ]
