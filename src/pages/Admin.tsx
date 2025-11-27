@@ -10,6 +10,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Users, Shield, Trash2, Plus, Trophy, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 
 type AppRole = 'ADMIN' | 'JUEZ' | 'FINANZAS' | 'MARKETING' | 'OPERACIONES' | 'PUBLICO';
 
@@ -38,6 +42,14 @@ const Admin = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
   const [selectedTorneo, setSelectedTorneo] = useState<string | null>(null);
   const [alertDialogOpen, setAlertDialogOpen] = useState(false);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [newTorneo, setNewTorneo] = useState({
+    nombre: "",
+    sede: "",
+    fechas: "",
+    descripcion: "",
+    costo_inscripcion: 2000
+  });
 
   const availableRoles: AppRole[] = ['ADMIN', 'JUEZ', 'FINANZAS', 'MARKETING', 'OPERACIONES', 'PUBLICO'];
 
@@ -172,6 +184,41 @@ const Admin = () => {
     }
   };
 
+  const createTorneo = async () => {
+    if (!newTorneo.nombre || !newTorneo.sede || !newTorneo.fechas) {
+      toast.error("Por favor completa todos los campos obligatorios");
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from("torneos")
+        .insert({
+          nombre: newTorneo.nombre,
+          sede: newTorneo.sede,
+          fechas: newTorneo.fechas,
+          descripcion: newTorneo.descripcion || null,
+          costo_inscripcion: newTorneo.costo_inscripcion
+        });
+
+      if (error) throw error;
+
+      toast.success("Torneo creado exitosamente");
+      fetchData();
+      setCreateDialogOpen(false);
+      setNewTorneo({
+        nombre: "",
+        sede: "",
+        fechas: "",
+        descripcion: "",
+        costo_inscripcion: 2000
+      });
+    } catch (error: any) {
+      console.error("Error al crear torneo:", error);
+      toast.error("Error al crear el torneo");
+    }
+  };
+
   if (loading || !isAdmin) {
     return (
       <Layout>
@@ -295,10 +342,84 @@ const Admin = () => {
 
         <Card className="mt-6">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Trophy className="h-5 w-5" />
-              Gestión de Torneos ({torneos.length})
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <Trophy className="h-5 w-5" />
+                Gestión de Torneos ({torneos.length})
+              </CardTitle>
+              <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button>
+                    <Plus className="h-4 w-4 mr-2" />
+                    Crear Torneo
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-[500px]">
+                  <DialogHeader>
+                    <DialogTitle>Crear Nuevo Torneo</DialogTitle>
+                    <DialogDescription>
+                      Ingresa los detalles del nuevo torneo
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="grid gap-4 py-4">
+                    <div className="grid gap-2">
+                      <Label htmlFor="nombre">Nombre del Torneo *</Label>
+                      <Input
+                        id="nombre"
+                        value={newTorneo.nombre}
+                        onChange={(e) => setNewTorneo({...newTorneo, nombre: e.target.value})}
+                        placeholder="Ej: Torneo de Pesca 2025"
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="sede">Sede *</Label>
+                      <Input
+                        id="sede"
+                        value={newTorneo.sede}
+                        onChange={(e) => setNewTorneo({...newTorneo, sede: e.target.value})}
+                        placeholder="Ej: Marina Los Cabos"
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="fechas">Fechas *</Label>
+                      <Input
+                        id="fechas"
+                        value={newTorneo.fechas}
+                        onChange={(e) => setNewTorneo({...newTorneo, fechas: e.target.value})}
+                        placeholder="Ej: 15-17 de Marzo, 2025"
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="descripcion">Descripción</Label>
+                      <Textarea
+                        id="descripcion"
+                        value={newTorneo.descripcion}
+                        onChange={(e) => setNewTorneo({...newTorneo, descripcion: e.target.value})}
+                        placeholder="Descripción opcional del torneo"
+                      />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor="costo">Costo de Inscripción ($MXN)</Label>
+                      <Input
+                        id="costo"
+                        type="number"
+                        value={newTorneo.costo_inscripcion}
+                        onChange={(e) => setNewTorneo({...newTorneo, costo_inscripcion: parseInt(e.target.value) || 0})}
+                        placeholder="2000"
+                      />
+                    </div>
+                  </div>
+                  <DialogFooter>
+                    <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>
+                      Cancelar
+                    </Button>
+                    <Button onClick={createTorneo}>
+                      Crear Torneo
+                    </Button>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
+            </div>
           </CardHeader>
           <CardContent>
             <Table>
