@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import { IngresoForm } from "@/components/finanzas/IngresoForm";
 import { GastoForm } from "@/components/finanzas/GastoForm";
 import { PresupuestoForm } from "@/components/finanzas/PresupuestoForm";
+import { PagoForm } from "@/components/finanzas/PagoForm";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -30,6 +31,7 @@ const Finanzas = () => {
   const [gastos, setGastos] = useState<any[]>([]);
   const [presupuestos, setPresupuestos] = useState<any[]>([]);
   const [conciliaciones, setConciliaciones] = useState<any[]>([]);
+  const [pagos, setPagos] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   
@@ -37,9 +39,11 @@ const Finanzas = () => {
   const [ingresoDialogOpen, setIngresoDialogOpen] = useState(false);
   const [gastoDialogOpen, setGastoDialogOpen] = useState(false);
   const [presupuestoDialogOpen, setPresupuestoDialogOpen] = useState(false);
+  const [pagoDialogOpen, setPagoDialogOpen] = useState(false);
   const [editingIngreso, setEditingIngreso] = useState<any>(null);
   const [editingGasto, setEditingGasto] = useState<any>(null);
   const [editingPresupuesto, setEditingPresupuesto] = useState<any>(null);
+  const [editingPago, setEditingPago] = useState<any>(null);
   const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; type: string; id: string }>({ open: false, type: "", id: "" });
 
   useEffect(() => {
@@ -68,11 +72,12 @@ const Finanzas = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [ingresosData, gastosData, presupuestosData, conciliacionesData, torneosData] = await Promise.all([
+      const [ingresosData, gastosData, presupuestosData, conciliacionesData, pagosData, torneosData] = await Promise.all([
         supabase.from("ingresos").select("*").order("fecha", { ascending: false }),
         supabase.from("gastos").select("*").order("fecha", { ascending: false }),
         supabase.from("presupuestos").select("*"),
         supabase.from("conciliaciones").select("*").order("fecha", { ascending: false }),
+        supabase.from("pagos").select("*").order("fecha_programada", { ascending: false }),
         supabase.from("torneos").select("id, nombre")
       ]);
 
@@ -80,6 +85,7 @@ const Finanzas = () => {
       setGastos(gastosData.data || []);
       setPresupuestos(presupuestosData.data || []);
       setConciliaciones(conciliacionesData.data || []);
+      setPagos(pagosData.data || []);
       setTorneos(torneosData.data || []);
     } catch (error) {
       toast.error("Error al cargar datos financieros");
@@ -163,13 +169,22 @@ const Finanzas = () => {
     setPresupuestoDialogOpen(true);
   };
 
+  const handleEditPago = (pago: any) => {
+    setEditingPago(pago);
+    setPagoDialogOpen(true);
+  };
+
   const handleDelete = async () => {
     const { type, id } = deleteDialog;
     try {
-      const { error } = await supabase.from(type === "ingreso" ? "ingresos" : type === "gasto" ? "gastos" : "presupuestos").delete().eq("id", id);
+      const tableName = type === "ingreso" ? "ingresos" : 
+                        type === "gasto" ? "gastos" : 
+                        type === "pago" ? "pagos" :
+                        "presupuestos";
+      const { error } = await supabase.from(tableName).delete().eq("id", id);
       if (error) throw error;
       
-      toast.success(`${type === "ingreso" ? "Ingreso" : type === "gasto" ? "Gasto" : "Presupuesto"} eliminado exitosamente`);
+      toast.success(`${type === "ingreso" ? "Ingreso" : type === "gasto" ? "Gasto" : type === "pago" ? "Pago" : "Presupuesto"} eliminado exitosamente`);
       fetchData();
     } catch (error: any) {
       toast.error(error.message || "Error al eliminar");
@@ -188,6 +203,9 @@ const Finanzas = () => {
     } else if (dialogType === "presupuesto") {
       setPresupuestoDialogOpen(false);
       setEditingPresupuesto(null);
+    } else if (dialogType === "pago") {
+      setPagoDialogOpen(false);
+      setEditingPago(null);
     }
   };
 
@@ -305,6 +323,7 @@ const Finanzas = () => {
           <TabsList>
             <TabsTrigger value="ingresos">Ingresos</TabsTrigger>
             <TabsTrigger value="gastos">Gastos</TabsTrigger>
+            <TabsTrigger value="pagos">Pagos</TabsTrigger>
             <TabsTrigger value="presupuestos">Presupuestos</TabsTrigger>
             <TabsTrigger value="conciliaciones">Conciliaciones</TabsTrigger>
           </TabsList>
@@ -328,6 +347,7 @@ const Finanzas = () => {
                       <TableHead>Tipo</TableHead>
                       <TableHead>Origen</TableHead>
                       <TableHead>Referencia</TableHead>
+                      <TableHead>Comprobante</TableHead>
                       <TableHead className="text-right">Monto</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
@@ -339,6 +359,15 @@ const Finanzas = () => {
                         <TableCell><Badge variant="outline">{ingreso.tipo}</Badge></TableCell>
                         <TableCell>{ingreso.origen}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{ingreso.referencia || "N/A"}</TableCell>
+                        <TableCell>
+                          {ingreso.comprobante_url ? (
+                            <a href={ingreso.comprobante_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline text-sm">
+                              Ver
+                            </a>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">N/A</span>
+                          )}
+                        </TableCell>
                         <TableCell className="text-right font-medium text-success">{formatCurrency(ingreso.monto)}</TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-2">
@@ -377,6 +406,7 @@ const Finanzas = () => {
                       <TableHead>Categoría</TableHead>
                       <TableHead>Proveedor</TableHead>
                       <TableHead>Torneo</TableHead>
+                      <TableHead>Comprobante</TableHead>
                       <TableHead className="text-right">Monto</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
@@ -388,6 +418,15 @@ const Finanzas = () => {
                         <TableCell><Badge>{gasto.categoria}</Badge></TableCell>
                         <TableCell>{gasto.proveedor}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{getTorneoNombre(gasto.torneo_id)}</TableCell>
+                        <TableCell>
+                          {gasto.comprobante_url ? (
+                            <a href={gasto.comprobante_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline text-sm">
+                              Ver
+                            </a>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">N/A</span>
+                          )}
+                        </TableCell>
                         <TableCell className="text-right font-medium text-destructive">{formatCurrency(gasto.monto)}</TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-2">
@@ -395,6 +434,74 @@ const Finanzas = () => {
                               <Pencil className="h-4 w-4" />
                             </Button>
                             <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "gasto", id: gasto.id })}>
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="pagos">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle>Gestión de Pagos</CardTitle>
+                  <CardDescription>Registra y da seguimiento a pagos programados</CardDescription>
+                </div>
+                <Button onClick={() => setPagoDialogOpen(true)} size="sm">
+                  <Plus className="h-4 w-4 mr-2" />
+                  Nuevo Pago
+                </Button>
+              </CardHeader>
+              <CardContent>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Fecha Prog.</TableHead>
+                      <TableHead>Concepto</TableHead>
+                      <TableHead>Beneficiario</TableHead>
+                      <TableHead>Estado</TableHead>
+                      <TableHead>Comprobante</TableHead>
+                      <TableHead className="text-right">Monto</TableHead>
+                      <TableHead className="text-right">Acciones</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pagos.slice(0, 20).map((pago) => (
+                      <TableRow key={pago.id}>
+                        <TableCell>{new Date(pago.fecha_programada).toLocaleDateString('es-ES')}</TableCell>
+                        <TableCell className="font-medium">{pago.concepto}</TableCell>
+                        <TableCell>{pago.beneficiario}</TableCell>
+                        <TableCell>
+                          <Badge variant={
+                            pago.estado === 'EJECUTADO' ? 'default' : 
+                            pago.estado === 'PENDIENTE' ? 'secondary' : 
+                            'destructive'
+                          }>
+                            {pago.estado}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          {pago.comprobante_url ? (
+                            <a href={pago.comprobante_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline text-sm">
+                              Ver
+                            </a>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">N/A</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right font-medium">{formatCurrency(pago.monto)}</TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button variant="ghost" size="icon" onClick={() => handleEditPago(pago)}>
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                            <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "pago", id: pago.id })}>
                               <Trash2 className="h-4 w-4 text-destructive" />
                             </Button>
                           </div>
@@ -523,6 +630,14 @@ const Finanzas = () => {
           onSuccess={fetchData}
           torneos={torneos}
           presupuesto={editingPresupuesto}
+        />
+
+        <PagoForm
+          open={pagoDialogOpen}
+          onOpenChange={() => handleDialogClose("pago")}
+          onSuccess={fetchData}
+          torneos={torneos}
+          pago={editingPago}
         />
 
         <AlertDialog open={deleteDialog.open} onOpenChange={(open) => !open && setDeleteDialog({ open: false, type: "", id: "" })}>
