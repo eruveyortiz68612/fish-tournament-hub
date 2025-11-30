@@ -29,11 +29,11 @@ interface PagoFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
-  torneos: Array<{ id: string; nombre: string }>;
+  torneoActivo: any;
   pago?: any;
 }
 
-export function PagoForm({ open, onOpenChange, onSuccess, torneos, pago }: PagoFormProps) {
+export function PagoForm({ open, onOpenChange, onSuccess, torneoActivo, pago }: PagoFormProps) {
   const [loading, setLoading] = useState(false);
   const [comprobante, setComprobante] = useState<File | null>(null);
   const [comprobanteUrl, setComprobanteUrl] = useState<string | null>(pago?.comprobante_url || null);
@@ -46,7 +46,7 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneos, pago }: PagoF
       beneficiario: pago.beneficiario || "",
       cuenta_destino: pago.cuenta_destino || "",
       referencia: pago.referencia || "",
-      torneo_id: pago.torneo_id || "",
+      torneo_id: pago.torneo_id || torneoActivo?.id || "",
       fecha_programada: pago.fecha_programada || new Date().toISOString().split('T')[0],
       notas: pago.notas || "",
     } : {
@@ -55,7 +55,7 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneos, pago }: PagoF
       beneficiario: "",
       cuenta_destino: "",
       referencia: "",
-      torneo_id: "",
+      torneo_id: torneoActivo?.id || "",
       fecha_programada: new Date().toISOString().split('T')[0],
       notas: "",
     },
@@ -258,30 +258,12 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneos, pago }: PagoF
               )}
             />
 
-            <FormField
-              control={form.control}
-              name="torneo_id"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Torneo</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecciona un torneo" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {torneos.map((torneo) => (
-                        <SelectItem key={torneo.id} value={torneo.id}>
-                          {torneo.nombre}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <div className="rounded-md bg-muted p-3">
+              <div className="text-sm font-medium">Torneo</div>
+              <div className="text-sm text-muted-foreground mt-1">
+                {torneoActivo?.nombre || "No hay torneo activo"}
+              </div>
+            </div>
 
             <FormField
               control={form.control}

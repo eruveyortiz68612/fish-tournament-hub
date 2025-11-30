@@ -33,6 +33,7 @@ const Finanzas = () => {
   const [conciliaciones, setConciliaciones] = useState<any[]>([]);
   const [pagos, setPagos] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
+  const [torneoActivo, setTorneoActivo] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   
   // Dialog states
@@ -78,7 +79,7 @@ const Finanzas = () => {
         supabase.from("presupuestos").select("*"),
         supabase.from("conciliaciones").select("*").order("fecha", { ascending: false }),
         supabase.from("pagos").select("*").order("fecha_programada", { ascending: false }),
-        supabase.from("torneos").select("id, nombre")
+        supabase.from("torneos").select("id, nombre, activo")
       ]);
 
       setIngresos(ingresosData.data || []);
@@ -87,6 +88,10 @@ const Finanzas = () => {
       setConciliaciones(conciliacionesData.data || []);
       setPagos(pagosData.data || []);
       setTorneos(torneosData.data || []);
+      
+      // Set active torneo
+      const activo = torneosData.data?.find(t => t.activo === true);
+      setTorneoActivo(activo || null);
     } catch (error) {
       toast.error("Error al cargar datos financieros");
     } finally {
@@ -127,27 +132,31 @@ const Finanzas = () => {
     monto
   }));
 
-  // Ingresos vs Gastos por mes
-  const ingresosVsGastosPorMes = () => {
-    const meses: Record<string, { mes: string, ingresos: number, gastos: number }> = {};
+  // Ingresos vs Gastos por torneo
+  const ingresosVsGastosPorTorneo = () => {
+    const porTorneo: Record<string, { torneo: string, ingresos: number, gastos: number }> = {};
+    
+    torneos.forEach(torneo => {
+      porTorneo[torneo.id] = { 
+        torneo: torneo.nombre, 
+        ingresos: 0, 
+        gastos: 0 
+      };
+    });
     
     ingresos.forEach(ing => {
-      const mes = new Date(ing.fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'short' });
-      if (!meses[mes]) meses[mes] = { mes, ingresos: 0, gastos: 0 };
-      meses[mes].ingresos += ing.monto;
+      if (porTorneo[ing.torneo_id]) {
+        porTorneo[ing.torneo_id].ingresos += ing.monto;
+      }
     });
 
     gastos.forEach(gasto => {
-      const mes = new Date(gasto.fecha).toLocaleDateString('es-ES', { year: 'numeric', month: 'short' });
-      if (!meses[mes]) meses[mes] = { mes, ingresos: 0, gastos: 0 };
-      meses[mes].gastos += gasto.monto;
+      if (porTorneo[gasto.torneo_id]) {
+        porTorneo[gasto.torneo_id].gastos += gasto.monto;
+      }
     });
 
-    return Object.values(meses).sort((a, b) => {
-      const dateA = new Date(a.mes);
-      const dateB = new Date(b.mes);
-      return dateA.getTime() - dateB.getTime();
-    });
+    return Object.values(porTorneo).filter(t => t.ingresos > 0 || t.gastos > 0);
   };
 
   const formatCurrency = (amount: number) => {
@@ -271,14 +280,14 @@ const Finanzas = () => {
         <div className="grid gap-4 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Ingresos vs Gastos por Mes</CardTitle>
-              <CardDescription>Comparación mensual de flujo de efectivo</CardDescription>
+              <CardTitle>Ingresos vs Gastos por Torneo</CardTitle>
+              <CardDescription>Comparación de flujo de efectivo por torneo</CardDescription>
             </CardHeader>
             <CardContent>
               <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={ingresosVsGastosPorMes()}>
+                <BarChart data={ingresosVsGastosPorTorneo()}>
                   <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="mes" />
+                  <XAxis dataKey="torneo" />
                   <YAxis />
                   <Tooltip formatter={(value) => formatCurrency(value as number)} />
                   <Legend />
@@ -612,7 +621,7 @@ const Finanzas = () => {
           open={ingresoDialogOpen}
           onOpenChange={() => handleDialogClose("ingreso")}
           onSuccess={fetchData}
-          torneos={torneos}
+          torneoActivo={torneoActivo}
           ingreso={editingIngreso}
         />
 
@@ -620,7 +629,7 @@ const Finanzas = () => {
           open={gastoDialogOpen}
           onOpenChange={() => handleDialogClose("gasto")}
           onSuccess={fetchData}
-          torneos={torneos}
+          torneoActivo={torneoActivo}
           gasto={editingGasto}
         />
 
@@ -628,7 +637,7 @@ const Finanzas = () => {
           open={presupuestoDialogOpen}
           onOpenChange={() => handleDialogClose("presupuesto")}
           onSuccess={fetchData}
-          torneos={torneos}
+          torneoActivo={torneoActivo}
           presupuesto={editingPresupuesto}
         />
 
@@ -636,7 +645,7 @@ const Finanzas = () => {
           open={pagoDialogOpen}
           onOpenChange={() => handleDialogClose("pago")}
           onSuccess={fetchData}
-          torneos={torneos}
+          torneoActivo={torneoActivo}
           pago={editingPago}
         />
 
