@@ -156,7 +156,7 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneos, pago }: PagoF
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} modal={false}>
       <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{pago ? "Editar" : "Registrar"} Pago</DialogTitle>

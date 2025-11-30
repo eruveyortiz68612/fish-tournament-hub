@@ -135,8 +135,8 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: Gas
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+    <Dialog open={open} onOpenChange={onOpenChange} modal={false}>
+      <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{gasto ? "Editar" : "Registrar"} Gasto</DialogTitle>
           <DialogDescription>

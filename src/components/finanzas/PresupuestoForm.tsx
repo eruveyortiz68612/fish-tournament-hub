@@ -83,8 +83,8 @@ export function PresupuestoForm({ open, onOpenChange, onSuccess, torneos, presup
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[500px]">
+    <Dialog open={open} onOpenChange={onOpenChange} modal={false}>
+      <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{presupuesto ? "Editar" : "Crear"} Presupuesto</DialogTitle>
           <DialogDescription>
