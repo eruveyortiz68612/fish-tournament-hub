@@ -23,11 +23,11 @@ interface PresupuestoFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
-  torneos: Array<{ id: string; nombre: string }>;
+  torneoActivo: any;
   presupuesto?: any;
 }
 
-export function PresupuestoForm({ open, onOpenChange, onSuccess, torneos, presupuesto }: PresupuestoFormProps) {
+export function PresupuestoForm({ open, onOpenChange, onSuccess, torneoActivo, presupuesto }: PresupuestoFormProps) {
   const [loading, setLoading] = useState(false);
 
   const form = useForm<PresupuestoFormData>({
@@ -35,11 +35,11 @@ export function PresupuestoForm({ open, onOpenChange, onSuccess, torneos, presup
     defaultValues: presupuesto ? {
       rubro: presupuesto.rubro || "",
       monto_planeado: presupuesto.monto_planeado || 0,
-      torneo_id: presupuesto.torneo_id || "",
+      torneo_id: presupuesto.torneo_id || torneoActivo?.id || "",
     } : {
       rubro: "Operación",
       monto_planeado: 0,
-      torneo_id: "",
+      torneo_id: torneoActivo?.id || "",
     },
   });
 
@@ -139,30 +139,12 @@ export function PresupuestoForm({ open, onOpenChange, onSuccess, torneos, presup
               )}
             />
 
-            <FormField
-              control={form.control}
-              name="torneo_id"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Torneo</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecciona un torneo" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {torneos.map((torneo) => (
-                        <SelectItem key={torneo.id} value={torneo.id}>
-                          {torneo.nombre}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <div className="rounded-md bg-muted p-3">
+              <div className="text-sm font-medium">Torneo</div>
+              <div className="text-sm text-muted-foreground mt-1">
+                {torneoActivo?.nombre || "No hay torneo activo"}
+              </div>
+            </div>
 
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>

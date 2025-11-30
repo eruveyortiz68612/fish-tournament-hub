@@ -25,11 +25,11 @@ interface GastoFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
-  torneos: Array<{ id: string; nombre: string }>;
+  torneoActivo: any;
   gasto?: any;
 }
 
-export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: GastoFormProps) {
+export function GastoForm({ open, onOpenChange, onSuccess, torneoActivo, gasto }: GastoFormProps) {
   const [loading, setLoading] = useState(false);
   const [comprobante, setComprobante] = useState<File | null>(null);
   const [comprobanteUrl, setComprobanteUrl] = useState<string | null>(gasto?.comprobante_url || null);
@@ -40,13 +40,13 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: Gas
       categoria: gasto.categoria || "",
       proveedor: gasto.proveedor || "",
       monto: gasto.monto || 0,
-      torneo_id: gasto.torneo_id || "",
+      torneo_id: gasto.torneo_id || torneoActivo?.id || "",
       fecha: gasto.fecha ? new Date(gasto.fecha).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
     } : {
       categoria: "Operación",
       proveedor: "",
       monto: 0,
-      torneo_id: "",
+      torneo_id: torneoActivo?.id || "",
       fecha: new Date().toISOString().split('T')[0],
     },
   });
@@ -205,30 +205,12 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneos, gasto }: Gas
               )}
             />
 
-            <FormField
-              control={form.control}
-              name="torneo_id"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Torneo</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecciona un torneo" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {torneos.map((torneo) => (
-                        <SelectItem key={torneo.id} value={torneo.id}>
-                          {torneo.nombre}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            <div className="rounded-md bg-muted p-3">
+              <div className="text-sm font-medium">Torneo</div>
+              <div className="text-sm text-muted-foreground mt-1">
+                {torneoActivo?.nombre || "No hay torneo activo"}
+              </div>
+            </div>
 
             <FormField
               control={form.control}
