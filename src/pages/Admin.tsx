@@ -49,7 +49,13 @@ const Admin = () => {
     sede: "",
     fechas: "",
     descripcion: "",
-    costo_inscripcion: 2000
+    costo_inscripcion: 2000,
+    fecha_inicio_dia: "",
+    fecha_inicio_mes: "",
+    fecha_inicio_anio: "",
+    fecha_fin_dia: "",
+    fecha_fin_mes: "",
+    fecha_fin_anio: ""
   });
 
   const availableRoles: AppRole[] = ['ADMIN', 'JUEZ', 'FINANZAS', 'MARKETING', 'OPERACIONES', 'PUBLICO'];
@@ -189,10 +195,22 @@ const Admin = () => {
   };
 
   const createTorneo = async () => {
-    if (!newTorneo.nombre || !newTorneo.sede || !newTorneo.fechas) {
+    if (!newTorneo.nombre || !newTorneo.sede) {
       toast.error("Por favor completa todos los campos obligatorios");
       return;
     }
+
+    // Validar y construir la cadena de fechas
+    const fechaInicio = `${newTorneo.fecha_inicio_dia}/${newTorneo.fecha_inicio_mes}/${newTorneo.fecha_inicio_anio}`;
+    const fechaFin = `${newTorneo.fecha_fin_dia}/${newTorneo.fecha_fin_mes}/${newTorneo.fecha_fin_anio}`;
+    
+    if (!newTorneo.fecha_inicio_dia || !newTorneo.fecha_inicio_mes || !newTorneo.fecha_inicio_anio ||
+        !newTorneo.fecha_fin_dia || !newTorneo.fecha_fin_mes || !newTorneo.fecha_fin_anio) {
+      toast.error("Por favor completa todas las fechas");
+      return;
+    }
+
+    const fechasFormateadas = `${fechaInicio} - ${fechaFin}`;
 
     try {
       // Primero actualizar los montos de las pollas
@@ -211,7 +229,7 @@ const Admin = () => {
         .insert({
           nombre: newTorneo.nombre,
           sede: newTorneo.sede,
-          fechas: newTorneo.fechas,
+          fechas: fechasFormateadas,
           descripcion: newTorneo.descripcion || null,
           costo_inscripcion: newTorneo.costo_inscripcion
         });
@@ -226,7 +244,13 @@ const Admin = () => {
         sede: "",
         fechas: "",
         descripcion: "",
-        costo_inscripcion: 2000
+        costo_inscripcion: 2000,
+        fecha_inicio_dia: "",
+        fecha_inicio_mes: "",
+        fecha_inicio_anio: "",
+        fecha_fin_dia: "",
+        fecha_fin_mes: "",
+        fecha_fin_anio: ""
       });
     } catch (error: any) {
       console.error("Error al crear torneo:", error);
@@ -401,14 +425,92 @@ const Admin = () => {
                         placeholder="Ej: Marina Los Cabos"
                       />
                     </div>
-                    <div className="grid gap-2">
-                      <Label htmlFor="fechas">Fechas *</Label>
-                      <Input
-                        id="fechas"
-                        value={newTorneo.fechas}
-                        onChange={(e) => setNewTorneo({...newTorneo, fechas: e.target.value})}
-                        placeholder="Ej: 15-17 de Marzo, 2025"
-                      />
+                    <div className="grid gap-4">
+                      <Label className="text-base font-medium">Fechas del Torneo *</Label>
+                      
+                      <div className="grid gap-3">
+                        <Label className="text-sm">Fecha de Inicio</Label>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <Label htmlFor="inicio-dia" className="text-xs text-muted-foreground">Día</Label>
+                            <Input
+                              id="inicio-dia"
+                              type="number"
+                              min="1"
+                              max="31"
+                              value={newTorneo.fecha_inicio_dia}
+                              onChange={(e) => setNewTorneo({...newTorneo, fecha_inicio_dia: e.target.value})}
+                              placeholder="15"
+                            />
+                          </div>
+                          <div>
+                            <Label htmlFor="inicio-mes" className="text-xs text-muted-foreground">Mes</Label>
+                            <Input
+                              id="inicio-mes"
+                              type="number"
+                              min="1"
+                              max="12"
+                              value={newTorneo.fecha_inicio_mes}
+                              onChange={(e) => setNewTorneo({...newTorneo, fecha_inicio_mes: e.target.value})}
+                              placeholder="3"
+                            />
+                          </div>
+                          <div>
+                            <Label htmlFor="inicio-anio" className="text-xs text-muted-foreground">Año</Label>
+                            <Input
+                              id="inicio-anio"
+                              type="number"
+                              min="2024"
+                              max="2100"
+                              value={newTorneo.fecha_inicio_anio}
+                              onChange={(e) => setNewTorneo({...newTorneo, fecha_inicio_anio: e.target.value})}
+                              placeholder="2025"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid gap-3">
+                        <Label className="text-sm">Fecha de Fin</Label>
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <Label htmlFor="fin-dia" className="text-xs text-muted-foreground">Día</Label>
+                            <Input
+                              id="fin-dia"
+                              type="number"
+                              min="1"
+                              max="31"
+                              value={newTorneo.fecha_fin_dia}
+                              onChange={(e) => setNewTorneo({...newTorneo, fecha_fin_dia: e.target.value})}
+                              placeholder="17"
+                            />
+                          </div>
+                          <div>
+                            <Label htmlFor="fin-mes" className="text-xs text-muted-foreground">Mes</Label>
+                            <Input
+                              id="fin-mes"
+                              type="number"
+                              min="1"
+                              max="12"
+                              value={newTorneo.fecha_fin_mes}
+                              onChange={(e) => setNewTorneo({...newTorneo, fecha_fin_mes: e.target.value})}
+                              placeholder="3"
+                            />
+                          </div>
+                          <div>
+                            <Label htmlFor="fin-anio" className="text-xs text-muted-foreground">Año</Label>
+                            <Input
+                              id="fin-anio"
+                              type="number"
+                              min="2024"
+                              max="2100"
+                              value={newTorneo.fecha_fin_anio}
+                              onChange={(e) => setNewTorneo({...newTorneo, fecha_fin_anio: e.target.value})}
+                              placeholder="2025"
+                            />
+                          </div>
+                        </div>
+                      </div>
                     </div>
                     <div className="grid gap-2">
                       <Label htmlFor="descripcion">Descripción</Label>
