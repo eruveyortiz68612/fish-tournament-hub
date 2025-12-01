@@ -42,6 +42,7 @@ const Admin = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
   const [selectedTorneo, setSelectedTorneo] = useState<string | null>(null);
   const [alertDialogOpen, setAlertDialogOpen] = useState(false);
+  const [cerrarCapturasDialogOpen, setCerrarCapturasDialogOpen] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [pollas, setPollas] = useState<any[]>([]);
   const [newTorneo, setNewTorneo] = useState({
@@ -173,6 +174,11 @@ const Admin = () => {
     setAlertDialogOpen(true);
   };
 
+  const handleCerrarCapturas = (torneoId: string) => {
+    setSelectedTorneo(torneoId);
+    setCerrarCapturasDialogOpen(true);
+  };
+
   const finalizarTorneo = async () => {
     if (!selectedTorneo) return;
 
@@ -191,6 +197,30 @@ const Admin = () => {
     } catch (error: any) {
       console.error("Error al finalizar torneo:", error);
       toast.error("Error al finalizar el torneo");
+    }
+  };
+
+  const toggleCerrarCapturas = async () => {
+    if (!selectedTorneo) return;
+
+    try {
+      const torneo = torneos.find(t => t.id === selectedTorneo);
+      if (!torneo) return;
+
+      const { error } = await supabase
+        .from("torneos")
+        .update({ cerrado_capturas: !torneo.cerrado_capturas })
+        .eq("id", selectedTorneo);
+
+      if (error) throw error;
+
+      toast.success(torneo.cerrado_capturas ? "Registro de capturas abierto" : "Registro de capturas cerrado");
+      fetchData();
+      setCerrarCapturasDialogOpen(false);
+      setSelectedTorneo(null);
+    } catch (error: any) {
+      console.error("Error al cambiar estado de capturas:", error);
+      toast.error("Error al cambiar el estado");
     }
   };
 
@@ -586,27 +616,43 @@ const Admin = () => {
                     <TableCell>{torneo.sede}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{torneo.fechas}</TableCell>
                     <TableCell>
-                      <div className="flex gap-2">
-                        <Badge variant={torneo.activo ? "default" : "secondary"}>
-                          {torneo.activo ? "Activo" : "Inactivo"}
-                        </Badge>
-                        {torneo.finalizado && (
-                          <Badge variant="outline" className="border-destructive text-destructive">
-                            Finalizado
+                      <div className="flex flex-col gap-2">
+                        <div className="flex gap-2">
+                          <Badge variant={torneo.activo ? "default" : "secondary"}>
+                            {torneo.activo ? "Activo" : "Inactivo"}
+                          </Badge>
+                          {torneo.finalizado && (
+                            <Badge variant="outline" className="border-destructive text-destructive">
+                              Finalizado
+                            </Badge>
+                          )}
+                        </div>
+                        {torneo.cerrado_capturas && !torneo.finalizado && (
+                          <Badge variant="outline" className="border-orange-500 text-orange-500">
+                            Capturas Cerradas
                           </Badge>
                         )}
                       </div>
                     </TableCell>
                     <TableCell>
                       {!torneo.finalizado ? (
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={() => handleFinalizarTorneo(torneo.id)}
-                        >
-                          <AlertTriangle className="h-4 w-4 mr-2" />
-                          Finalizar Torneo
-                        </Button>
+                        <div className="flex flex-col gap-2">
+                          <Button
+                            variant={torneo.cerrado_capturas ? "default" : "secondary"}
+                            size="sm"
+                            onClick={() => handleCerrarCapturas(torneo.id)}
+                          >
+                            {torneo.cerrado_capturas ? "Abrir Capturas" : "Cerrar Capturas"}
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => handleFinalizarTorneo(torneo.id)}
+                          >
+                            <AlertTriangle className="h-4 w-4 mr-2" />
+                            Finalizar Torneo
+                          </Button>
+                        </div>
                       ) : (
                         <span className="text-sm text-muted-foreground">Torneo cerrado</span>
                       )}
@@ -637,6 +683,40 @@ const Admin = () => {
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction onClick={finalizarTorneo} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
               Finalizar Torneo
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={cerrarCapturasDialogOpen} onOpenChange={setCerrarCapturasDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {selectedTorneo && torneos.find(t => t.id === selectedTorneo)?.cerrado_capturas 
+                ? "¿Abrir Registro de Capturas?" 
+                : "¿Cerrar Registro de Capturas?"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {selectedTorneo && torneos.find(t => t.id === selectedTorneo)?.cerrado_capturas ? (
+                <>
+                  <p>Esto permitirá que los equipos vuelvan a registrar capturas.</p>
+                  <p className="mt-2">Los jueces deberán validar las nuevas capturas registradas.</p>
+                </>
+              ) : (
+                <>
+                  <p>Esto evitará que se registren nuevas capturas.</p>
+                  <p className="mt-2">Los jueces podrán revisar y validar las capturas existentes antes de finalizar el torneo.</p>
+                  <p className="mt-2 font-semibold">Puedes revertir esta acción si es necesario.</p>
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={toggleCerrarCapturas}>
+              {selectedTorneo && torneos.find(t => t.id === selectedTorneo)?.cerrado_capturas 
+                ? "Abrir Capturas" 
+                : "Cerrar Capturas"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
