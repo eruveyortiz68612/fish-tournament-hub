@@ -387,16 +387,34 @@ const Finanzas = () => {
 
         {/* Tabs con tablas */}
         <Tabs defaultValue="ingresos" className="space-y-4">
-          <TabsList className="grid grid-cols-4 lg:grid-cols-8 w-full">
-            <TabsTrigger value="ingresos">Ingresos</TabsTrigger>
-            <TabsTrigger value="gastos">Gastos</TabsTrigger>
-            <TabsTrigger value="pagos">Pagos</TabsTrigger>
-            <TabsTrigger value="presupuestos">Presupuestos</TabsTrigger>
-            <TabsTrigger value="cuentas_pagar">Ctas. por Pagar</TabsTrigger>
-            <TabsTrigger value="cuentas_cobrar">Ctas. por Cobrar</TabsTrigger>
-            <TabsTrigger value="gastos_comprobar">Gastos s/Comp.</TabsTrigger>
-            <TabsTrigger value="conciliaciones">Conciliaciones</TabsTrigger>
-          </TabsList>
+          <div className="overflow-x-auto pb-2">
+            <TabsList className="inline-flex w-auto min-w-full h-auto flex-wrap gap-2 bg-transparent p-0">
+              <TabsTrigger value="ingresos" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Ingresos
+              </TabsTrigger>
+              <TabsTrigger value="gastos" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Gastos
+              </TabsTrigger>
+              <TabsTrigger value="pagos" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Pagos
+              </TabsTrigger>
+              <TabsTrigger value="presupuestos" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Presupuestos
+              </TabsTrigger>
+              <TabsTrigger value="cuentas_pagar" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Cuentas por Pagar
+              </TabsTrigger>
+              <TabsTrigger value="cuentas_cobrar" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Cuentas por Cobrar
+              </TabsTrigger>
+              <TabsTrigger value="gastos_comprobar" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Gastos por Comprobar
+              </TabsTrigger>
+              <TabsTrigger value="conciliaciones" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Conciliaciones
+              </TabsTrigger>
+            </TabsList>
+          </div>
 
           <TabsContent value="ingresos">
             <Card>
