@@ -15,10 +15,19 @@ import { Check, X, Eye, Fish, Calendar, Award, Ruler, Weight } from "lucide-reac
 
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
-  motivo_rechazo: z.string().max(500, "Máximo 500 caracteres").optional(),
+  motivo_rechazo: z.string().min(1, "El motivo del rechazo es obligatorio").max(500, "Máximo 500 caracteres"),
   puntos: z.number().min(0, "Los puntos no pueden ser negativos").max(10000, "Puntos máximo excedido"),
   peso_lb: z.number().min(0, "El peso no puede ser negativo").optional().nullable(),
   longitud_in: z.number().min(0, "La longitud no puede ser negativa").optional().nullable(),
+}).refine((data) => {
+  // Solo validar motivo_rechazo si el estado es RECHAZADO
+  if (data.estado === "RECHAZADO") {
+    return data.motivo_rechazo && data.motivo_rechazo.trim().length > 0;
+  }
+  return true;
+}, {
+  message: "Debes proporcionar un motivo del rechazo",
+  path: ["motivo_rechazo"],
 });
 
 type ReviewFormData = z.infer<typeof reviewSchema>;
@@ -89,11 +98,19 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
 
   const handleOpenDialog = (accion: "PUBLICADO" | "RECHAZADO") => {
     setAction(accion);
-    form.setValue("estado", accion);
-    if (accion === "PUBLICADO") {
-      form.setValue("puntos", calcularPuntos());
-    }
+    form.reset({
+      estado: accion,
+      motivo_rechazo: "",
+      puntos: accion === "PUBLICADO" ? calcularPuntos() : 0,
+      peso_lb: captura.peso_lb,
+      longitud_in: captura.longitud_in,
+    });
     setDialogOpen(true);
+  };
+
+  const handleCloseDialog = () => {
+    setDialogOpen(false);
+    form.reset();
   };
 
   const onSubmit = async (data: ReviewFormData) => {
@@ -139,8 +156,8 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
       }
 
       toast.success(`Captura ${data.estado === "PUBLICADO" ? "aprobada" : "rechazada"} exitosamente`);
+      handleCloseDialog();
       onSuccess();
-      setDialogOpen(false);
     } catch (error: any) {
       console.error("Error al revisar captura:", error);
       toast.error(error.message || "Error al procesar la captura");
@@ -281,7 +298,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
       </Card>
 
       {/* Dialog de revisión */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+      <Dialog open={dialogOpen} onOpenChange={handleCloseDialog}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
@@ -365,10 +382,10 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
                   name="motivo_rechazo"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Motivo del Rechazo</FormLabel>
+                      <FormLabel>Motivo del Rechazo *</FormLabel>
                       <FormControl>
                         <Textarea
-                          placeholder="Explica por qué se rechaza esta captura..."
+                          placeholder="Explica por qué se rechaza esta captura (obligatorio)..."
                           {...field}
                           maxLength={500}
                           rows={4}
@@ -381,7 +398,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
               )}
 
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setDialogOpen(false)} disabled={loading}>
+                <Button type="button" variant="outline" onClick={handleCloseDialog} disabled={loading}>
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={loading} variant={action === "PUBLICADO" ? "default" : "destructive"}>
