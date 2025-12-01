@@ -85,13 +85,14 @@ export default function RegistrarCaptura() {
       .select("*")
       .eq("activo", true)
       .eq("finalizado", false)
+      .eq("cerrado_capturas", false)
       .order("created_at", { ascending: false })
       .limit(1);
     
     if (data && data.length > 0) {
       setTorneoActivo(data[0]);
     } else {
-      toast.error("No hay torneos activos en este momento");
+      toast.error("No hay torneos aceptando capturas en este momento");
     }
   };
 
@@ -216,7 +217,7 @@ export default function RegistrarCaptura() {
             <CardHeader>
               <CardTitle>No hay torneos disponibles</CardTitle>
               <CardDescription>
-                Actualmente no hay torneos activos aceptando capturas. Los torneos finalizados no permiten nuevos registros.
+                Actualmente no hay torneos aceptando nuevas capturas. El registro puede estar cerrado para revisión de jueces o el torneo puede estar finalizado.
               </CardDescription>
             </CardHeader>
           </Card>
