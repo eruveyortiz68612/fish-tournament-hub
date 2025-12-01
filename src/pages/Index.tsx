@@ -216,7 +216,7 @@ const Index = () => {
                         <Link to="/leaderboard">Ver Resultados</Link>
                       </Button>
                       <Button asChild variant="outline" className="flex-1">
-                        <Link to="/equipos">Ver Equipos</Link>
+                        <Link to={`/equipos?torneo=${torneo.id}`}>Ver Equipos</Link>
                       </Button>
                     </div>
                   </CardContent>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,9 @@ const Equipos = () => {
   const [inscripciones, setInscripciones] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [torneoNombre, setTorneoNombre] = useState<string>("");
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   useEffect(() => {
     checkAccess();
@@ -52,30 +54,62 @@ const Equipos = () => {
 
   const fetchEquipos = async () => {
     try {
-      // Fetch equipos con participantes
-      const { data: equiposData, error: equiposError } = await supabase
-        .from("equipos")
-        .select(`
-          *,
-          participantes(*)
-        `)
-        .order("created_at", { ascending: false });
-
-      if (equiposError) throw equiposError;
-
-      // Fetch inscripciones
-      const { data: inscripcionesData, error: inscripcionesError } = await supabase
+      const torneoId = searchParams.get("torneo");
+      
+      // Fetch inscripciones primero (con o sin filtro de torneo)
+      let inscripcionesQuery = supabase
         .from("inscripciones")
         .select(`
           *,
           torneos(nombre),
           inscripcion_pollas(*, pollas(*))
         `);
-
+      
+      if (torneoId) {
+        inscripcionesQuery = inscripcionesQuery.eq("torneo_id", torneoId);
+      }
+      
+      const { data: inscripcionesData, error: inscripcionesError } = await inscripcionesQuery;
       if (inscripcionesError) throw inscripcionesError;
+
+      // Obtener los IDs de equipos de las inscripciones filtradas
+      const equipoIds = inscripcionesData?.map(i => i.equipo_id) || [];
+      
+      // Si hay filtro de torneo y no hay equipos, no hacer query
+      if (torneoId && equipoIds.length === 0) {
+        setEquipos([]);
+        setInscripciones([]);
+        if (inscripcionesData && inscripcionesData[0]?.torneos?.nombre) {
+          setTorneoNombre(inscripcionesData[0].torneos.nombre);
+        }
+        setLoading(false);
+        return;
+      }
+
+      // Fetch equipos con participantes
+      let equiposQuery = supabase
+        .from("equipos")
+        .select(`
+          *,
+          participantes(*)
+        `)
+        .order("created_at", { ascending: false });
+      
+      // Si hay filtro de torneo, filtrar por equipos con inscripción en ese torneo
+      if (torneoId && equipoIds.length > 0) {
+        equiposQuery = equiposQuery.in("id", equipoIds);
+      }
+
+      const { data: equiposData, error: equiposError } = await equiposQuery;
+      if (equiposError) throw equiposError;
 
       setEquipos(equiposData || []);
       setInscripciones(inscripcionesData || []);
+      
+      // Guardar el nombre del torneo si hay filtro
+      if (torneoId && inscripcionesData && inscripcionesData[0]?.torneos?.nombre) {
+        setTorneoNombre(inscripcionesData[0].torneos.nombre);
+      }
     } catch (error: any) {
       console.error("Error al cargar equipos:", error);
       toast.error("Error al cargar equipos");
@@ -104,7 +138,7 @@ const Equipos = () => {
         <div className="mb-8">
           <h1 className="text-4xl font-bold mb-2">Equipos Registrados</h1>
           <p className="text-muted-foreground">
-            Todos los equipos inscritos en los torneos
+            {torneoNombre ? `Equipos inscritos en ${torneoNombre}` : "Todos los equipos inscritos en los torneos"}
           </p>
         </div>
 
