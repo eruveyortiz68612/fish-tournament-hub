@@ -154,6 +154,62 @@ export type Database = {
           },
         ]
       }
+      cuentas_por_cobrar: {
+        Row: {
+          comprobante_url: string | null
+          concepto: string
+          created_at: string
+          created_by: string
+          deudor: string
+          estado: string
+          fecha_cobrado: string | null
+          fecha_programada: string
+          id: string
+          monto: number
+          notas: string | null
+          referencia: string | null
+          torneo_id: string
+        }
+        Insert: {
+          comprobante_url?: string | null
+          concepto: string
+          created_at?: string
+          created_by: string
+          deudor: string
+          estado?: string
+          fecha_cobrado?: string | null
+          fecha_programada: string
+          id?: string
+          monto: number
+          notas?: string | null
+          referencia?: string | null
+          torneo_id: string
+        }
+        Update: {
+          comprobante_url?: string | null
+          concepto?: string
+          created_at?: string
+          created_by?: string
+          deudor?: string
+          estado?: string
+          fecha_cobrado?: string | null
+          fecha_programada?: string
+          id?: string
+          monto?: number
+          notas?: string | null
+          referencia?: string | null
+          torneo_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cuentas_por_cobrar_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       equipos: {
         Row: {
           capitan: string
