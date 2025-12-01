@@ -57,10 +57,18 @@ const Index = () => {
       .from("torneos")
       .select("*")
       .eq("activo", true)
+      .eq("finalizado", false)
       .order("created_at", { ascending: false });
     
     setTorneos(data || []);
     setLoading(false);
+  };
+
+  const scrollToTorneos = () => {
+    document.getElementById("torneos-activos")?.scrollIntoView({ 
+      behavior: "smooth", 
+      block: "start" 
+    });
   };
 
   return (
@@ -91,10 +99,8 @@ const Index = () => {
                     </Link>
                   </Button>
                 ) : (
-                  <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
-                    <Link to="/inscripcion">
-                      Inscribir Equipo
-                    </Link>
+                  <Button size="lg" onClick={scrollToTorneos} variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
+                    Inscribir Equipo
                   </Button>
                 )
               )}
@@ -164,7 +170,7 @@ const Index = () => {
       </section>
 
       {/* Active Tournaments */}
-      <section className="py-16 bg-muted/30">
+      <section id="torneos-activos" className="py-16 bg-muted/30">
         <div className="container">
           <div className="text-center mb-12">
             <h2 className="text-3xl md:text-4xl font-bold mb-4">Torneos Activos</h2>
