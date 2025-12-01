@@ -1,23 +1,24 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
-import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy } from "lucide-react";
 import { toast } from "sonner";
 
 const Equipos = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
   const [inscripciones, setInscripciones] = useState<any[]>([]);
+  const [torneos, setTorneos] = useState<any[]>([]);
+  const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [torneoNombre, setTorneoNombre] = useState<string>("");
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
 
   useEffect(() => {
     checkAccess();
@@ -45,16 +46,37 @@ const Equipos = () => {
         return;
       }
 
-      fetchEquipos();
+      await fetchTorneos();
+      fetchEquipos("todos");
     } catch (error) {
       console.error("Error verificando acceso:", error);
       navigate("/");
     }
   };
 
-  const fetchEquipos = async () => {
+  const handleTorneoChange = (value: string) => {
+    setSelectedTorneoId(value);
+    fetchEquipos(value);
+  };
+
+  const fetchTorneos = async () => {
     try {
-      const torneoId = searchParams.get("torneo");
+      const { data, error } = await supabase
+        .from("torneos")
+        .select("id, nombre, activo, finalizado")
+        .order("created_at", { ascending: false });
+      
+      if (error) throw error;
+      setTorneos(data || []);
+    } catch (error: any) {
+      console.error("Error al cargar torneos:", error);
+      toast.error("Error al cargar torneos");
+    }
+  };
+
+  const fetchEquipos = async (torneoId?: string) => {
+    try {
+      setLoading(true);
       
       // Fetch inscripciones primero (con o sin filtro de torneo)
       let inscripcionesQuery = supabase
@@ -65,7 +87,7 @@ const Equipos = () => {
           inscripcion_pollas(*, pollas(*))
         `);
       
-      if (torneoId) {
+      if (torneoId && torneoId !== "todos") {
         inscripcionesQuery = inscripcionesQuery.eq("torneo_id", torneoId);
       }
       
@@ -76,12 +98,9 @@ const Equipos = () => {
       const equipoIds = inscripcionesData?.map(i => i.equipo_id) || [];
       
       // Si hay filtro de torneo y no hay equipos, no hacer query
-      if (torneoId && equipoIds.length === 0) {
+      if (torneoId && torneoId !== "todos" && equipoIds.length === 0) {
         setEquipos([]);
         setInscripciones([]);
-        if (inscripcionesData && inscripcionesData[0]?.torneos?.nombre) {
-          setTorneoNombre(inscripcionesData[0].torneos.nombre);
-        }
         setLoading(false);
         return;
       }
@@ -96,7 +115,7 @@ const Equipos = () => {
         .order("created_at", { ascending: false });
       
       // Si hay filtro de torneo, filtrar por equipos con inscripción en ese torneo
-      if (torneoId && equipoIds.length > 0) {
+      if (torneoId && torneoId !== "todos" && equipoIds.length > 0) {
         equiposQuery = equiposQuery.in("id", equipoIds);
       }
 
@@ -105,11 +124,6 @@ const Equipos = () => {
 
       setEquipos(equiposData || []);
       setInscripciones(inscripcionesData || []);
-      
-      // Guardar el nombre del torneo si hay filtro
-      if (torneoId && inscripcionesData && inscripcionesData[0]?.torneos?.nombre) {
-        setTorneoNombre(inscripcionesData[0].torneos.nombre);
-      }
     } catch (error: any) {
       console.error("Error al cargar equipos:", error);
       toast.error("Error al cargar equipos");
@@ -136,10 +150,40 @@ const Equipos = () => {
     <Layout>
       <div className="container py-12">
         <div className="mb-8">
-          <h1 className="text-4xl font-bold mb-2">Equipos Registrados</h1>
-          <p className="text-muted-foreground">
-            {torneoNombre ? `Equipos inscritos en ${torneoNombre}` : "Todos los equipos inscritos en los torneos"}
-          </p>
+          <h1 className="text-4xl font-bold mb-4">Equipos Registrados</h1>
+          
+          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+            <p className="text-muted-foreground">
+              Selecciona un torneo para ver los equipos inscritos
+            </p>
+            
+            <div className="w-full sm:w-auto sm:min-w-[300px]">
+              <Select value={selectedTorneoId} onValueChange={handleTorneoChange}>
+                <SelectTrigger className="w-full">
+                  <div className="flex items-center gap-2">
+                    <Trophy className="h-4 w-4" />
+                    <SelectValue placeholder="Selecciona un torneo" />
+                  </div>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Todos los Torneos</SelectItem>
+                  {torneos.map((torneo) => (
+                    <SelectItem key={torneo.id} value={torneo.id}>
+                      <div className="flex items-center gap-2">
+                        <span>{torneo.nombre}</span>
+                        {torneo.finalizado && (
+                          <Badge variant="secondary" className="text-xs">Finalizado</Badge>
+                        )}
+                        {!torneo.finalizado && torneo.activo && (
+                          <Badge variant="default" className="text-xs">Activo</Badge>
+                        )}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </div>
 
         {equipos.length === 0 ? (
