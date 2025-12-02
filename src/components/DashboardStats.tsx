@@ -8,6 +8,7 @@ interface Stats {
   capturasTotales: number;
   capturasPendientes: number;
   capturasValidadas: number;
+  torneoNombre: string;
 }
 
 export const DashboardStats = () => {
@@ -16,6 +17,7 @@ export const DashboardStats = () => {
     capturasTotales: 0,
     capturasPendientes: 0,
     capturasValidadas: 0,
+    torneoNombre: "",
   });
   const [loading, setLoading] = useState(true);
 
@@ -52,34 +54,61 @@ export const DashboardStats = () => {
 
   const fetchStats = async () => {
     try {
-      // Obtener equipos inscritos
-      const { count: equiposCount } = await supabase
-        .from("equipos")
-        .select("*", { count: "exact", head: true })
-        .eq("estado", "activo");
+      // Obtener el torneo activo
+      const { data: torneoActivo } = await supabase
+        .from("torneos")
+        .select("id, nombre")
+        .eq("activo", true)
+        .eq("finalizado", false)
+        .maybeSingle();
 
-      // Obtener capturas totales
+      if (!torneoActivo) {
+        setStats({
+          equiposInscritos: 0,
+          capturasTotales: 0,
+          capturasPendientes: 0,
+          capturasValidadas: 0,
+          torneoNombre: "No hay torneo activo",
+        });
+        setLoading(false);
+        return;
+      }
+
+      // Obtener equipos inscritos en el torneo activo
+      const { data: inscripciones } = await supabase
+        .from("inscripciones")
+        .select("equipo_id")
+        .eq("torneo_id", torneoActivo.id)
+        .eq("estado_pago", "PAGADO");
+
+      const equiposCount = inscripciones?.length || 0;
+
+      // Obtener capturas totales del torneo activo
       const { count: capturasTotal } = await supabase
         .from("capturas")
-        .select("*", { count: "exact", head: true });
+        .select("*", { count: "exact", head: true })
+        .eq("torneo_id", torneoActivo.id);
 
-      // Obtener capturas pendientes (reportadas o en báscula)
+      // Obtener capturas pendientes del torneo activo
       const { count: capturasPendientes } = await supabase
         .from("capturas")
         .select("*", { count: "exact", head: true })
+        .eq("torneo_id", torneoActivo.id)
         .in("estado", ["REPORTADO", "EN_BASCULA"]);
 
-      // Obtener capturas validadas
+      // Obtener capturas validadas del torneo activo
       const { count: capturasValidadas } = await supabase
         .from("capturas")
         .select("*", { count: "exact", head: true })
+        .eq("torneo_id", torneoActivo.id)
         .in("estado", ["VALIDADO", "PUBLICADO"]);
 
       setStats({
-        equiposInscritos: equiposCount || 0,
+        equiposInscritos: equiposCount,
         capturasTotales: capturasTotal || 0,
         capturasPendientes: capturasPendientes || 0,
         capturasValidadas: capturasValidadas || 0,
+        torneoNombre: torneoActivo.nombre,
       });
     } catch (error) {
       console.error("Error fetching stats:", error);
@@ -142,23 +171,31 @@ export const DashboardStats = () => {
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-      {statCards.map((stat) => (
-        <Card key={stat.title} className="hover:shadow-lg transition-shadow">
-          <CardHeader className="flex flex-row items-center justify-between pb-3">
-            <CardTitle className="text-sm font-medium text-muted-foreground">
-              {stat.title}
-            </CardTitle>
-            <div className={`p-2 rounded-full ${stat.bgColor}`}>
-              <stat.icon className={`h-4 w-4 ${stat.color}`} />
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold mb-1">{stat.value}</div>
-            <p className="text-xs text-muted-foreground">{stat.description}</p>
-          </CardContent>
-        </Card>
-      ))}
+    <div className="space-y-4">
+      {stats.torneoNombre && (
+        <div className="flex items-center gap-2">
+          <Trophy className="h-5 w-5 text-primary" />
+          <h3 className="text-lg font-semibold">Estadísticas: {stats.torneoNombre}</h3>
+        </div>
+      )}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        {statCards.map((stat) => (
+          <Card key={stat.title} className="hover:shadow-lg transition-shadow">
+            <CardHeader className="flex flex-row items-center justify-between pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground">
+                {stat.title}
+              </CardTitle>
+              <div className={`p-2 rounded-full ${stat.bgColor}`}>
+                <stat.icon className={`h-4 w-4 ${stat.color}`} />
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="text-3xl font-bold mb-1">{stat.value}</div>
+              <p className="text-xs text-muted-foreground">{stat.description}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
     </div>
   );
 };
