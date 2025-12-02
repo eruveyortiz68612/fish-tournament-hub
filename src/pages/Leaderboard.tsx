@@ -11,7 +11,7 @@ import EquipoCapturasDialog from "@/components/leaderboard/EquipoCapturasDialog"
 const Leaderboard = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
-  const [selectedTorneo, setSelectedTorneo] = useState<string>("all");
+  const [selectedTorneo, setSelectedTorneo] = useState<string>("");
   const [loading, setLoading] = useState(true);
   const [selectedEquipo, setSelectedEquipo] = useState<any>(null);
   const [equipoCapturas, setEquipoCapturas] = useState<any[]>([]);
@@ -53,6 +53,11 @@ const Leaderboard = () => {
       .order("created_at", { ascending: false });
     
     setTorneos(data || []);
+    
+    // Seleccionar el primer torneo activo por defecto si no hay selección
+    if (data && data.length > 0 && !selectedTorneo) {
+      setSelectedTorneo(data[0].id);
+    }
   };
 
   const fetchUserRoles = async () => {
@@ -70,6 +75,11 @@ const Leaderboard = () => {
   };
 
   const fetchLeaderboard = async () => {
+    if (!selectedTorneo) {
+      setLoading(false);
+      return;
+    }
+
     let query = supabase
       .from("capturas")
       .select(`
@@ -83,11 +93,8 @@ const Leaderboard = () => {
           nombre
         )
       `)
-      .in("estado", ["VALIDADO", "PUBLICADO"]);
-
-    if (selectedTorneo !== "all") {
-      query = query.eq("torneo_id", selectedTorneo);
-    }
+      .in("estado", ["VALIDADO", "PUBLICADO"])
+      .eq("torneo_id", selectedTorneo);
 
     const { data } = await query;
     
@@ -148,18 +155,13 @@ const Leaderboard = () => {
     setSelectedEquipo(equipo);
     
     // Fetch capturas del equipo
-    let query = supabase
+    const { data } = await supabase
       .from("capturas")
       .select("*")
       .eq("equipo_id", equipo.id)
+      .eq("torneo_id", selectedTorneo)
       .in("estado", ["VALIDADO", "PUBLICADO"])
       .order("created_at", { ascending: false });
-
-    if (selectedTorneo !== "all") {
-      query = query.eq("torneo_id", selectedTorneo);
-    }
-
-    const { data } = await query;
     setEquipoCapturas(data || []);
     setDialogOpen(true);
   };
@@ -179,7 +181,6 @@ const Leaderboard = () => {
                 <SelectValue placeholder="Seleccionar torneo" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todos los torneos</SelectItem>
                 {torneos.map((torneo) => (
                   <SelectItem key={torneo.id} value={torneo.id}>
                     {torneo.nombre}
