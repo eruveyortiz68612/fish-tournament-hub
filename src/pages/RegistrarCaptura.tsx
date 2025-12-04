@@ -45,7 +45,22 @@ export default function RegistrarCaptura() {
   };
 
   const fetchUserEquipo = async (userId: string) => {
-    // Buscar participantes con inscripciones pagadas
+    // Primero obtener el torneo activo
+    const { data: torneoData } = await supabase
+      .from("torneos")
+      .select("id")
+      .eq("activo", true)
+      .eq("finalizado", false)
+      .limit(1)
+      .single();
+
+    if (!torneoData) {
+      toast.error("No hay un torneo activo en este momento.");
+      navigate("/inscripcion");
+      return;
+    }
+
+    // Buscar participantes con inscripciones pagadas para el torneo ACTIVO
     const { data: participantes } = await supabase
       .from("participantes")
       .select(`
@@ -54,28 +69,31 @@ export default function RegistrarCaptura() {
           id,
           inscripciones (
             id,
-            estado_pago
+            estado_pago,
+            torneo_id
           )
         )
       `)
       .eq("user_id", userId);
 
     if (participantes && participantes.length > 0) {
-      // Filtrar solo equipos con inscripciones PAGADAS
+      // Filtrar solo equipos con inscripciones PAGADAS del torneo ACTIVO
       const participantesConPago = participantes.filter(p => {
         const equipos = p.equipos as any;
-        return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
+        return equipos?.inscripciones?.some((i: any) => 
+          i.estado_pago === "PAGADO" && i.torneo_id === torneoData.id
+        );
       });
 
       if (participantesConPago.length > 0) {
-        // Usar el equipo más reciente con inscripción pagada
+        // Usar el equipo más reciente con inscripción pagada del torneo activo
         setEquipoId(participantesConPago[0].equipo_id);
         return;
       }
     }
 
-    // Si no encuentra ninguna asociación con inscripción pagada
-    toast.error("No tienes un equipo con inscripción pagada. Por favor completa tu inscripción.");
+    // Si no encuentra ninguna asociación con inscripción pagada para el torneo activo
+    toast.error("No tienes un equipo inscrito en el torneo actual. Por favor completa tu inscripción.");
     navigate("/inscripcion");
   };
 
