@@ -37,6 +37,7 @@ interface Inscripcion {
     nombre: string;
     fechas: string;
     sede: string;
+    finalizado: boolean;
   };
 }
 
@@ -47,6 +48,7 @@ const MiEquipo = () => {
   const [participantes, setParticipantes] = useState<Participante[]>([]);
   const [inscripcion, setInscripcion] = useState<Inscripcion | null>(null);
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
+  const [torneoFinalizado, setTorneoFinalizado] = useState(false);
 
   useEffect(() => {
     fetchMiEquipo();
@@ -128,16 +130,24 @@ const MiEquipo = () => {
           torneos (
             nombre,
             fechas,
-            sede
+            sede,
+            finalizado
           )
         `)
         .eq("equipo_id", participante.equipo_id)
         .single();
 
       if (inscripcionData) {
+        const torneo = inscripcionData.torneos as any;
+        if (torneo?.finalizado) {
+          setTorneoFinalizado(true);
+          toast.error("El torneo ha finalizado. No puedes acceder a tu equipo.");
+          navigate("/leaderboard");
+          return;
+        }
         setInscripcion({
           ...inscripcionData,
-          torneo: inscripcionData.torneos as any
+          torneo: torneo
         });
       }
 
