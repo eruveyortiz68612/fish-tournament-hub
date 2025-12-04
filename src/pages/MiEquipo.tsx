@@ -141,8 +141,8 @@ const MiEquipo = () => {
         const torneo = inscripcionData.torneos as any;
         if (torneo?.finalizado) {
           setTorneoFinalizado(true);
-          toast.error("El torneo ha finalizado. No puedes acceder a tu equipo.");
-          navigate("/leaderboard");
+          toast.info("El torneo ha finalizado. Inscríbete al nuevo torneo.");
+          navigate("/inscripcion");
           return;
         }
         setInscripcion({
