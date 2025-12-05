@@ -1,1 +1,13 @@
 project_id = "bckylcmrcnejpnqezcwr"
+
+[functions.create-checkout]
+verify_jwt = true
+
+[functions.verificar-pago]
+verify_jwt = false
+
+[functions.enviar-confirmacion-inscripcion]
+verify_jwt = false
+
+[functions.create-stripe-price]
+verify_jwt = true
