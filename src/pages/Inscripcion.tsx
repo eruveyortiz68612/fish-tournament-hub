@@ -186,6 +186,11 @@ export default function Inscripcion() {
       if (pollasError) throw pollasError;
 
       // 6. Crear checkout de Stripe (inscripción base + pollas con precio)
+      // Validar que el torneo tenga un stripe_price_id configurado
+      if (!torneoActivo.stripe_price_id) {
+        throw new Error("El torneo no tiene un precio de Stripe configurado. Contacta al administrador.");
+      }
+
       const pollasConPrecio = pollas.filter(p => p.stripe_price_id);
       
       const lineItems = [
