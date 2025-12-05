@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Shield, Trash2, Plus, Trophy, AlertTriangle } from "lucide-react";
+import { Users, Shield, Trash2, Plus, Trophy, AlertTriangle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -45,6 +45,7 @@ const Admin = () => {
   const [cerrarCapturasDialogOpen, setCerrarCapturasDialogOpen] = useState(false);
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [pollas, setPollas] = useState<any[]>([]);
+  const [creatingTorneo, setCreatingTorneo] = useState(false);
   const [newTorneo, setNewTorneo] = useState({
     nombre: "",
     sede: "",
@@ -224,6 +225,26 @@ const Admin = () => {
     }
   };
 
+  const createStripePrice = async (productName: string, amount: number, description?: string): Promise<string | null> => {
+    try {
+      const { data, error } = await supabase.functions.invoke('create-stripe-price', {
+        body: {
+          productName,
+          amount,
+          description
+        }
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+
+      return data.priceId;
+    } catch (error) {
+      console.error("Error al crear precio en Stripe:", error);
+      throw error;
+    }
+  };
+
   const createTorneo = async () => {
     if (!newTorneo.nombre || !newTorneo.sede) {
       toast.error("Por favor completa todos los campos obligatorios");
@@ -242,18 +263,45 @@ const Admin = () => {
 
     const fechasFormateadas = `${fechaInicio} - ${fechaFin}`;
 
+    setCreatingTorneo(true);
+
     try {
-      // Primero actualizar los montos de las pollas
-      const updatePromises = pollas.map(polla => 
-        supabase
-          .from("pollas")
-          .update({ monto: polla.monto })
-          .eq("id", polla.id)
+      // 1. Crear precio de Stripe para el torneo
+      toast.info("Creando precio en Stripe para el torneo...");
+      const torneoAmountCents = newTorneo.costo_inscripcion * 100; // Convert MXN to centavos
+      const torneoPriceId = await createStripePrice(
+        `Inscripción - ${newTorneo.nombre}`,
+        torneoAmountCents,
+        `Inscripción al torneo ${newTorneo.nombre} en ${newTorneo.sede}`
       );
 
-      await Promise.all(updatePromises);
+      if (!torneoPriceId) {
+        throw new Error("No se pudo crear el precio del torneo en Stripe");
+      }
 
-      // Luego crear el torneo
+      // 2. Crear precios de Stripe para las pollas que cambiaron
+      toast.info("Actualizando precios de pollas en Stripe...");
+      const pollaUpdatePromises = pollas.map(async (polla) => {
+        // Create new Stripe price for polla
+        const pollaPriceId = await createStripePrice(
+          `Polla - ${polla.nombre}`,
+          polla.monto, // Already in centavos
+          polla.descripcion || `Polla ${polla.nombre}`
+        );
+
+        // Update polla in database with new price
+        return supabase
+          .from("pollas")
+          .update({ 
+            monto: polla.monto,
+            stripe_price_id: pollaPriceId 
+          })
+          .eq("id", polla.id);
+      });
+
+      await Promise.all(pollaUpdatePromises);
+
+      // 3. Crear el torneo con el stripe_price_id
       const { error } = await supabase
         .from("torneos")
         .insert({
@@ -261,12 +309,13 @@ const Admin = () => {
           sede: newTorneo.sede,
           fechas: fechasFormateadas,
           descripcion: newTorneo.descripcion || null,
-          costo_inscripcion: newTorneo.costo_inscripcion
+          costo_inscripcion: newTorneo.costo_inscripcion,
+          stripe_price_id: torneoPriceId
         });
 
       if (error) throw error;
 
-      toast.success("Torneo creado exitosamente y costos de pollas actualizados");
+      toast.success("Torneo creado exitosamente con precios de Stripe configurados");
       fetchData();
       setCreateDialogOpen(false);
       setNewTorneo({
@@ -284,7 +333,9 @@ const Admin = () => {
       });
     } catch (error: any) {
       console.error("Error al crear torneo:", error);
-      toast.error("Error al crear el torneo");
+      toast.error(error.message || "Error al crear el torneo");
+    } finally {
+      setCreatingTorneo(false);
     }
   };
 
@@ -433,7 +484,7 @@ const Admin = () => {
                   <DialogHeader>
                     <DialogTitle>Crear Nuevo Torneo</DialogTitle>
                     <DialogDescription>
-                      Ingresa los detalles del nuevo torneo
+                      Ingresa los detalles del nuevo torneo. Los precios de Stripe se crearán automáticamente.
                     </DialogDescription>
                   </DialogHeader>
                   <div className="grid gap-4 py-4">
@@ -444,6 +495,7 @@ const Admin = () => {
                         value={newTorneo.nombre}
                         onChange={(e) => setNewTorneo({...newTorneo, nombre: e.target.value})}
                         placeholder="Ej: Torneo de Pesca 2025"
+                        disabled={creatingTorneo}
                       />
                     </div>
                     <div className="grid gap-2">
@@ -453,6 +505,7 @@ const Admin = () => {
                         value={newTorneo.sede}
                         onChange={(e) => setNewTorneo({...newTorneo, sede: e.target.value})}
                         placeholder="Ej: Marina Los Cabos"
+                        disabled={creatingTorneo}
                       />
                     </div>
                     <div className="grid gap-4">
@@ -471,6 +524,7 @@ const Admin = () => {
                               value={newTorneo.fecha_inicio_dia}
                               onChange={(e) => setNewTorneo({...newTorneo, fecha_inicio_dia: e.target.value})}
                               placeholder="15"
+                              disabled={creatingTorneo}
                             />
                           </div>
                           <div>
@@ -483,6 +537,7 @@ const Admin = () => {
                               value={newTorneo.fecha_inicio_mes}
                               onChange={(e) => setNewTorneo({...newTorneo, fecha_inicio_mes: e.target.value})}
                               placeholder="3"
+                              disabled={creatingTorneo}
                             />
                           </div>
                           <div>
@@ -495,6 +550,7 @@ const Admin = () => {
                               value={newTorneo.fecha_inicio_anio}
                               onChange={(e) => setNewTorneo({...newTorneo, fecha_inicio_anio: e.target.value})}
                               placeholder="2025"
+                              disabled={creatingTorneo}
                             />
                           </div>
                         </div>
@@ -513,6 +569,7 @@ const Admin = () => {
                               value={newTorneo.fecha_fin_dia}
                               onChange={(e) => setNewTorneo({...newTorneo, fecha_fin_dia: e.target.value})}
                               placeholder="17"
+                              disabled={creatingTorneo}
                             />
                           </div>
                           <div>
@@ -525,6 +582,7 @@ const Admin = () => {
                               value={newTorneo.fecha_fin_mes}
                               onChange={(e) => setNewTorneo({...newTorneo, fecha_fin_mes: e.target.value})}
                               placeholder="3"
+                              disabled={creatingTorneo}
                             />
                           </div>
                           <div>
@@ -537,6 +595,7 @@ const Admin = () => {
                               value={newTorneo.fecha_fin_anio}
                               onChange={(e) => setNewTorneo({...newTorneo, fecha_fin_anio: e.target.value})}
                               placeholder="2025"
+                              disabled={creatingTorneo}
                             />
                           </div>
                         </div>
@@ -549,6 +608,7 @@ const Admin = () => {
                         value={newTorneo.descripcion}
                         onChange={(e) => setNewTorneo({...newTorneo, descripcion: e.target.value})}
                         placeholder="Descripción opcional del torneo"
+                        disabled={creatingTorneo}
                       />
                     </div>
                     <div className="grid gap-2">
@@ -559,11 +619,12 @@ const Admin = () => {
                         value={newTorneo.costo_inscripcion}
                         onChange={(e) => setNewTorneo({...newTorneo, costo_inscripcion: parseInt(e.target.value) || 0})}
                         placeholder="2000"
+                        disabled={creatingTorneo}
                       />
                     </div>
                     
                     <div className="border-t pt-4">
-                      <Label className="text-base font-semibold mb-3 block">Costos de Pollas</Label>
+                      <Label className="text-base font-semibold mb-3 block">Costos de Pollas (en centavos)</Label>
                       <div className="grid gap-3">
                         {pollas.map((polla) => (
                           <div key={polla.id} className="grid gap-2">
@@ -577,6 +638,7 @@ const Admin = () => {
                               onChange={(e) => updatePollaMonto(polla.id, parseInt(e.target.value) || 0)}
                               placeholder="Monto en centavos"
                               className="text-sm"
+                              disabled={creatingTorneo}
                             />
                             <p className="text-xs text-muted-foreground">
                               = ${(polla.monto / 100).toFixed(2)} MXN
@@ -587,11 +649,18 @@ const Admin = () => {
                     </div>
                   </div>
                   <DialogFooter>
-                    <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>
+                    <Button variant="outline" onClick={() => setCreateDialogOpen(false)} disabled={creatingTorneo}>
                       Cancelar
                     </Button>
-                    <Button onClick={createTorneo}>
-                      Crear Torneo
+                    <Button onClick={createTorneo} disabled={creatingTorneo}>
+                      {creatingTorneo ? (
+                        <>
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                          Creando...
+                        </>
+                      ) : (
+                        "Crear Torneo"
+                      )}
                     </Button>
                   </DialogFooter>
                 </DialogContent>
@@ -630,6 +699,15 @@ const Admin = () => {
                         {torneo.cerrado_capturas && !torneo.finalizado && (
                           <Badge variant="outline" className="border-orange-500 text-orange-500">
                             Capturas Cerradas
+                          </Badge>
+                        )}
+                        {torneo.stripe_price_id ? (
+                          <Badge variant="outline" className="border-green-500 text-green-500 text-xs">
+                            Stripe ✓
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="border-yellow-500 text-yellow-500 text-xs">
+                            Sin Stripe
                           </Badge>
                         )}
                       </div>
