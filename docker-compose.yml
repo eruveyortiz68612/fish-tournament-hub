@@ -1,0 +1,99 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: treasury-db
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres123}
+      POSTGRES_DB: ${DB_NAME:-treasury_holding}
+    ports:
+      - "5434:5432" # Changed to 5434 to avoid conflict
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/migrations:/docker-entrypoint-initdb.d
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - treasury-network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: treasury-backend
+    environment:
+      ALLOWED_ORIGINS: 'http://localhost:3000,http://localhost:3005'
+      NODE_ENV: development
+      DB_HOST: postgres
+      DB_PORT: 5432 # Internal port inside Docker network
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres123}
+      DB_NAME: ${DB_NAME:-treasury_holding}
+      JWT_SECRET: ${JWT_SECRET:-super-secret-treasury-jwt-key-2024}
+      UPLOAD_DIR: /app/uploads
+      PORT: 3001 # Internal port
+    ports:
+      - "3002:3001" # Changed to 3002 to avoid conflict
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+      - uploads_data:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - treasury-network
+
+  # Frontend (Next.js)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: treasury-frontend
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:3002/api # Point to external backend port
+    ports:
+      - "3005:3000" # Changed to 3005 to avoid conflict
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - backend
+    restart: unless-stopped
+    networks:
+      - treasury-network
+
+  # pgAdmin (Optional - Database GUI)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: treasury-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@treasury.local
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "5055:80" # Changed to 5055 just in case
+    restart: unless-stopped
+    networks:
+      - treasury-network
+    profiles:
+      - tools
+
+volumes:
+  postgres_data:
+    driver: local
+  uploads_data:
+    driver: local
+
+networks:
+  treasury-network:
+    driver: bridge
