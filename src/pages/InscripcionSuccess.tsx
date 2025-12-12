@@ -264,7 +264,7 @@ export default function InscripcionSuccess() {
               <div className="flex justify-center">
                 <div className="p-4 bg-white rounded-lg shadow-sm">
                   <QRCodeSVG
-                    value={`${window.location.origin}/verificar-inscripcion/${inscripcion.id}`}
+                    value={`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generar-recibo-pdf?id=${inscripcion.id}`}
                     size={200}
                     level="H"
                     includeMargin
