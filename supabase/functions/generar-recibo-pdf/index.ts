@@ -75,19 +75,19 @@ serve(async (req: Request) => {
     };
 
     // Title
-    drawText("RECIBO DE INSCRIPCIÓN", 180, y, 20, true);
+    drawText("RECIBO DE INSCRIPCION", 180, y, 20, true);
     y -= 30;
 
     // Tournament name
-    drawText(`🎣 ${torneo?.nombre || "Torneo de Pesca"}`, leftMargin, y, 16, true);
+    drawText(torneo?.nombre || "Torneo de Pesca", leftMargin, y, 16, true);
     y -= 20;
-    drawText(`${torneo?.sede || ""} • ${torneo?.fechas || ""}`, leftMargin, y, 11);
+    drawText(`${torneo?.sede || ""} - ${torneo?.fechas || ""}`, leftMargin, y, 11);
     y -= 30;
 
     // Status badge
     const estadoPago = inscripcion.estado_pago;
-    const statusText = estadoPago === "PAGADO" ? "✓ PAGADO" : 
-                       estadoPago === "RECHAZADO" ? "✗ RECHAZADO" : "⏳ EN REVISIÓN";
+    const statusText = estadoPago === "PAGADO" ? "[PAGADO]" : 
+                       estadoPago === "RECHAZADO" ? "[RECHAZADO]" : "[EN REVISION]";
     drawText(`Estado: ${statusText}`, leftMargin, y, 14, true);
     y -= 35;
 
@@ -101,12 +101,12 @@ serve(async (req: Request) => {
     y -= 25;
 
     // Team info section
-    drawText("INFORMACIÓN DEL EQUIPO", leftMargin, y, 13, true);
+    drawText("INFORMACION DEL EQUIPO", leftMargin, y, 13, true);
     y -= 20;
 
     drawText(`Nombre del Equipo: ${equipo?.nombre || "N/A"}`, leftMargin, y, 11);
     y -= 16;
-    drawText(`Capitán: ${equipo?.capitan || "N/A"}`, leftMargin, y, 11);
+    drawText(`Capitan: ${equipo?.capitan || "N/A"}`, leftMargin, y, 11);
     y -= 16;
     drawText(`Contacto: ${equipo?.contacto || "N/A"}`, leftMargin, y, 11);
     y -= 16;
@@ -128,7 +128,7 @@ serve(async (req: Request) => {
 
     if (participantes && participantes.length > 0) {
       for (const p of participantes) {
-        drawText(`• ${p.nombre} - ${p.rol_en_equipo}`, leftMargin + 10, y, 11);
+        drawText(`- ${p.nombre} - ${p.rol_en_equipo}`, leftMargin + 10, y, 11);
         y -= 16;
       }
     } else {
@@ -151,7 +151,7 @@ serve(async (req: Request) => {
     y -= 20;
 
     const costoInscripcion = torneo?.costo_inscripcion || 0;
-    drawText(`Inscripción Base:`, leftMargin, y, 11);
+    drawText("Inscripcion Base:", leftMargin, y, 11);
     drawText(`$${costoInscripcion.toLocaleString()} MXN`, 400, y, 11);
     y -= 16;
 
@@ -190,11 +190,11 @@ serve(async (req: Request) => {
     });
     y -= 25;
 
-    drawText("INFORMACIÓN DE PAGO", leftMargin, y, 13, true);
+    drawText("INFORMACION DE PAGO", leftMargin, y, 13, true);
     y -= 20;
 
     const metodoPago = inscripcion.metodo_pago === "stripe" ? "Tarjeta (Stripe)" : "Transferencia";
-    drawText(`Método de Pago: ${metodoPago}`, leftMargin, y, 11);
+    drawText(`Metodo de Pago: ${metodoPago}`, leftMargin, y, 11);
     y -= 16;
     drawText(`Referencia: ${inscripcion.referencia || "N/A"}`, leftMargin, y, 11);
     y -= 16;
