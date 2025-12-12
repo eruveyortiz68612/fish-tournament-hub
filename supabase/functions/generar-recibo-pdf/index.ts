@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { PDFDocument, rgb, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -36,6 +37,7 @@ serve(async (req: Request) => {
       .single();
 
     if (inscError || !inscripcion) {
+      console.error("Error fetching inscripcion:", inscError);
       return new Response("Inscripción no encontrada", { status: 404, headers: corsHeaders });
     }
 
@@ -49,237 +51,185 @@ serve(async (req: Request) => {
     const torneo = inscripcion.torneos;
     const pollas = inscripcion.inscripcion_pollas || [];
 
-    // Generate HTML for PDF
-    const estadoPagoColor = inscripcion.estado_pago === "PAGADO" ? "#22c55e" : 
-                            inscripcion.estado_pago === "RECHAZADO" ? "#ef4444" : "#f59e0b";
-    const estadoPagoText = inscripcion.estado_pago === "PAGADO" ? "✓ PAGADO" :
-                           inscripcion.estado_pago === "RECHAZADO" ? "✗ RECHAZADO" : "⏳ EN REVISIÓN";
+    // Create PDF document
+    const pdfDoc = await PDFDocument.create();
+    const page = pdfDoc.addPage([595, 842]); // A4 size
+    const { height } = page.getSize();
 
-    const participantesHTML = (participantes || []).map((p: any) => `
-      <tr>
-        <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${p.nombre}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${p.rol_en_equipo}</td>
-      </tr>
-    `).join("");
+    const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+    const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
-    const pollasHTML = pollas.map((ip: any) => `
-      <tr>
-        <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${ip.pollas?.nombre || "Polla"}</td>
-        <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">$${ip.aporte.toLocaleString()}</td>
-      </tr>
-    `).join("");
+    let y = height - 50;
+    const leftMargin = 50;
+    const rightMargin = 545;
 
-    const html = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>Recibo de Inscripción - ${equipo?.nombre}</title>
-  <style>
-    body {
-      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-      margin: 0;
-      padding: 40px;
-      background: #f3f4f6;
+    // Helper function to draw text
+    const drawText = (text: string, x: number, yPos: number, size: number = 12, isBold: boolean = false) => {
+      page.drawText(text, {
+        x,
+        y: yPos,
+        size,
+        font: isBold ? fontBold : font,
+        color: rgb(0, 0, 0),
+      });
+    };
+
+    // Title
+    drawText("RECIBO DE INSCRIPCIÓN", 180, y, 20, true);
+    y -= 30;
+
+    // Tournament name
+    drawText(`🎣 ${torneo?.nombre || "Torneo de Pesca"}`, leftMargin, y, 16, true);
+    y -= 20;
+    drawText(`${torneo?.sede || ""} • ${torneo?.fechas || ""}`, leftMargin, y, 11);
+    y -= 30;
+
+    // Status badge
+    const estadoPago = inscripcion.estado_pago;
+    const statusText = estadoPago === "PAGADO" ? "✓ PAGADO" : 
+                       estadoPago === "RECHAZADO" ? "✗ RECHAZADO" : "⏳ EN REVISIÓN";
+    drawText(`Estado: ${statusText}`, leftMargin, y, 14, true);
+    y -= 35;
+
+    // Separator line
+    page.drawLine({
+      start: { x: leftMargin, y },
+      end: { x: rightMargin, y },
+      thickness: 1,
+      color: rgb(0.8, 0.8, 0.8),
+    });
+    y -= 25;
+
+    // Team info section
+    drawText("INFORMACIÓN DEL EQUIPO", leftMargin, y, 13, true);
+    y -= 20;
+
+    drawText(`Nombre del Equipo: ${equipo?.nombre || "N/A"}`, leftMargin, y, 11);
+    y -= 16;
+    drawText(`Capitán: ${equipo?.capitan || "N/A"}`, leftMargin, y, 11);
+    y -= 16;
+    drawText(`Contacto: ${equipo?.contacto || "N/A"}`, leftMargin, y, 11);
+    y -= 16;
+    drawText(`Permiso #: ${equipo?.permiso_num || "N/A"}`, leftMargin, y, 11);
+    y -= 30;
+
+    // Separator line
+    page.drawLine({
+      start: { x: leftMargin, y },
+      end: { x: rightMargin, y },
+      thickness: 1,
+      color: rgb(0.8, 0.8, 0.8),
+    });
+    y -= 25;
+
+    // Participants section
+    drawText("PARTICIPANTES", leftMargin, y, 13, true);
+    y -= 20;
+
+    if (participantes && participantes.length > 0) {
+      for (const p of participantes) {
+        drawText(`• ${p.nombre} - ${p.rol_en_equipo}`, leftMargin + 10, y, 11);
+        y -= 16;
+      }
+    } else {
+      drawText("No hay participantes registrados", leftMargin + 10, y, 11);
+      y -= 16;
     }
-    .container {
-      max-width: 600px;
-      margin: 0 auto;
-      background: white;
-      border-radius: 16px;
-      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-      overflow: hidden;
+    y -= 15;
+
+    // Separator line
+    page.drawLine({
+      start: { x: leftMargin, y },
+      end: { x: rightMargin, y },
+      thickness: 1,
+      color: rgb(0.8, 0.8, 0.8),
+    });
+    y -= 25;
+
+    // Payment breakdown section
+    drawText("DESGLOSE DE PAGO", leftMargin, y, 13, true);
+    y -= 20;
+
+    const costoInscripcion = torneo?.costo_inscripcion || 0;
+    drawText(`Inscripción Base:`, leftMargin, y, 11);
+    drawText(`$${costoInscripcion.toLocaleString()} MXN`, 400, y, 11);
+    y -= 16;
+
+    let totalPollas = 0;
+    if (pollas.length > 0) {
+      for (const ip of pollas) {
+        const pollaName = ip.pollas?.nombre || "Polla";
+        const pollaAmount = ip.aporte || 0;
+        totalPollas += pollaAmount;
+        drawText(`${pollaName}:`, leftMargin, y, 11);
+        drawText(`$${pollaAmount.toLocaleString()} MXN`, 400, y, 11);
+        y -= 16;
+      }
     }
-    .header {
-      background: linear-gradient(135deg, #1e40af, #3b82f6);
-      color: white;
-      padding: 30px;
-      text-align: center;
-    }
-    .header h1 {
-      margin: 0 0 8px 0;
-      font-size: 24px;
-    }
-    .header p {
-      margin: 0;
-      opacity: 0.9;
-    }
-    .status-badge {
-      display: inline-block;
-      padding: 8px 20px;
-      border-radius: 20px;
-      font-weight: bold;
-      margin-top: 16px;
-      background: ${estadoPagoColor};
-      color: white;
-    }
-    .content {
-      padding: 30px;
-    }
-    .section {
-      margin-bottom: 24px;
-    }
-    .section-title {
-      font-size: 14px;
-      color: #6b7280;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      margin-bottom: 12px;
-      border-bottom: 2px solid #e5e7eb;
-      padding-bottom: 8px;
-    }
-    .info-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-    }
-    .info-item {
-      background: #f9fafb;
-      padding: 12px;
-      border-radius: 8px;
-    }
-    .info-label {
-      font-size: 12px;
-      color: #6b7280;
-      margin-bottom: 4px;
-    }
-    .info-value {
-      font-weight: 600;
-      color: #111827;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    th {
-      text-align: left;
-      padding: 8px;
-      background: #f9fafb;
-      font-weight: 600;
-      color: #374151;
-    }
-    .total-section {
-      background: #f0f9ff;
-      padding: 20px;
-      border-radius: 8px;
-      text-align: center;
-    }
-    .total-amount {
-      font-size: 32px;
-      font-weight: bold;
-      color: #1e40af;
-    }
-    .footer {
-      text-align: center;
-      padding: 20px;
-      background: #f9fafb;
-      color: #6b7280;
-      font-size: 12px;
-    }
-    .folio {
-      font-family: monospace;
-      background: #e5e7eb;
-      padding: 4px 8px;
-      border-radius: 4px;
-    }
-  </style>
-</head>
-<body>
-  <div class="container">
-    <div class="header">
-      <h1>🎣 ${torneo?.nombre || "Torneo de Pesca"}</h1>
-      <p>${torneo?.sede} • ${torneo?.fechas}</p>
-      <div class="status-badge">${estadoPagoText}</div>
-    </div>
+    y -= 10;
+
+    // Total line
+    page.drawLine({
+      start: { x: leftMargin, y },
+      end: { x: rightMargin, y },
+      thickness: 2,
+      color: rgb(0, 0, 0),
+    });
+    y -= 20;
+
+    drawText("TOTAL:", leftMargin, y, 14, true);
+    drawText(`$${inscripcion.total.toLocaleString()} MXN`, 380, y, 14, true);
+    y -= 35;
+
+    // Payment info section
+    page.drawLine({
+      start: { x: leftMargin, y },
+      end: { x: rightMargin, y },
+      thickness: 1,
+      color: rgb(0.8, 0.8, 0.8),
+    });
+    y -= 25;
+
+    drawText("INFORMACIÓN DE PAGO", leftMargin, y, 13, true);
+    y -= 20;
+
+    const metodoPago = inscripcion.metodo_pago === "stripe" ? "Tarjeta (Stripe)" : "Transferencia";
+    drawText(`Método de Pago: ${metodoPago}`, leftMargin, y, 11);
+    y -= 16;
+    drawText(`Referencia: ${inscripcion.referencia || "N/A"}`, leftMargin, y, 11);
+    y -= 16;
     
-    <div class="content">
-      <div class="section">
-        <div class="section-title">Información del Equipo</div>
-        <div class="info-grid">
-          <div class="info-item">
-            <div class="info-label">Nombre del Equipo</div>
-            <div class="info-value">${equipo?.nombre}</div>
-          </div>
-          <div class="info-item">
-            <div class="info-label">Capitán</div>
-            <div class="info-value">${equipo?.capitan}</div>
-          </div>
-          <div class="info-item">
-            <div class="info-label">Contacto</div>
-            <div class="info-value">${equipo?.contacto}</div>
-          </div>
-          <div class="info-item">
-            <div class="info-label">Permiso #</div>
-            <div class="info-value">${equipo?.permiso_num}</div>
-          </div>
-        </div>
-      </div>
+    const fechaRegistro = new Date(inscripcion.created_at).toLocaleString("es-MX", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+    drawText(`Fecha de Registro: ${fechaRegistro}`, leftMargin, y, 11);
+    y -= 30;
 
-      <div class="section">
-        <div class="section-title">Participantes</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Nombre</th>
-              <th>Rol</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${participantesHTML}
-          </tbody>
-        </table>
-      </div>
+    // Folio
+    const folio = inscripcion.id.slice(0, 8).toUpperCase();
+    drawText(`Folio: ${folio}`, leftMargin, y, 10);
+    y -= 40;
 
-      <div class="section">
-        <div class="section-title">Desglose de Pago</div>
-        <table>
-          <thead>
-            <tr>
-              <th>Concepto</th>
-              <th style="text-align: right;">Monto</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">Inscripción Base</td>
-              <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">$${(torneo?.costo_inscripcion || 0).toLocaleString()}</td>
-            </tr>
-            ${pollasHTML}
-          </tbody>
-        </table>
-      </div>
+    // Footer
+    drawText("Conserve este recibo como comprobante de pago", 160, y, 9);
 
-      <div class="total-section">
-        <div style="color: #6b7280; margin-bottom: 8px;">Total a Pagar</div>
-        <div class="total-amount">$${inscripcion.total.toLocaleString()} MXN</div>
-        <div style="margin-top: 8px; color: #6b7280;">
-          Método: ${inscripcion.metodo_pago === "stripe" ? "Tarjeta (Stripe)" : "Transferencia"}
-          ${inscripcion.referencia ? ` • Ref: ${inscripcion.referencia}` : ""}
-        </div>
-      </div>
-    </div>
+    // Generate PDF bytes
+    const pdfBytes = await pdfDoc.save();
 
-    <div class="footer">
-      <div style="margin-bottom: 8px;">
-        <span class="folio">Folio: ${inscripcion.id.slice(0, 8).toUpperCase()}</span>
-      </div>
-      <div>Fecha de registro: ${new Date(inscripcion.created_at).toLocaleDateString("es-MX", { 
-        year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit"
-      })}</div>
-    </div>
-  </div>
-</body>
-</html>
-    `;
-
-    return new Response(html, {
+    return new Response(new Uint8Array(pdfBytes).buffer, {
       headers: {
         ...corsHeaders,
-        "Content-Type": "text/html; charset=utf-8",
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="recibo-${folio}.pdf"`,
       },
     });
-  } catch (error) {
-    console.error("Error generating receipt:", error);
-    return new Response("Error al generar recibo", { status: 500, headers: corsHeaders });
+  } catch (error: unknown) {
+    console.error("Error generating PDF:", error);
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido";
+    return new Response(`Error al generar recibo: ${errorMessage}`, { status: 500, headers: corsHeaders });
   }
 });
