@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users } from "lucide-react";
+import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle } from "lucide-react";
 import { toast } from "sonner";
 
 interface LayoutProps {
@@ -124,6 +124,10 @@ const Layout = ({ children }: LayoutProps) => {
             <Link to="/leaderboard" className="text-sm font-medium hover:text-primary transition-colors">
               <Trophy className="inline h-4 w-4 mr-1" />
               Leaderboard
+            </Link>
+            <Link to="/ayuda" className="text-sm font-medium hover:text-primary transition-colors">
+              <HelpCircle className="inline h-4 w-4 mr-1" />
+              Ayuda
             </Link>
             {!checkingInscription && !hasInscription && (
               <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">

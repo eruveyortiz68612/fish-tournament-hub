@@ -15,6 +15,7 @@ import Equipos from "./pages/Equipos";
 import Finanzas from "./pages/Finanzas";
 import Jueceo from "./pages/Jueceo";
 import Admin from "./pages/Admin";
+import Ayuda from "./pages/Ayuda";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -38,6 +39,7 @@ const App = () => (
           <Route path="/finanzas" element={<Finanzas />} />
           <Route path="/jueceo" element={<Jueceo />} />
           <Route path="/admin" element={<Admin />} />
+          <Route path="/ayuda" element={<Ayuda />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
