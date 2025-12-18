@@ -58,6 +58,19 @@ export function ResumenEjecutivo() {
   const [lastWhatsAppError, setLastWhatsAppError] = useState<{ code?: string | number | null; message?: string | null } | null>(null);
   const [checkingWhatsAppStatus, setCheckingWhatsAppStatus] = useState(false);
 
+  const normalizeWhatsAppTo = (input: string): string | null => {
+    const raw = input.trim();
+    if (!raw) return null;
+
+    const noPrefix = raw.startsWith("whatsapp:") ? raw.slice("whatsapp:".length) : raw;
+    const cleaned = noPrefix.replace(/[^\d+]/g, "");
+    const withPlus = cleaned.startsWith("+") ? cleaned : `+${cleaned}`;
+
+    // E.164: + and 10-15 digits
+    if (!/^\+\d{10,15}$/.test(withPlus)) return null;
+    return withPlus;
+  };
+
   const fetchResumen = async () => {
     setLoadingResumen(true);
     try {
@@ -155,9 +168,15 @@ export function ResumenEjecutivo() {
       if (status === 'delivered') {
         toast.success(`Entregado (SID: ${messageSid})`);
       } else if (status === 'failed' || status === 'undelivered') {
-        toast.error(
-          `No entregado (${status}). ${errorCode ? `Código: ${errorCode}. ` : ''}${errorMessage ?? ''}`.trim()
-        );
+        if (Number(errorCode) === 63015) {
+          toast.error(
+            "Error 63015: ese número NO está unido al Sandbox de WhatsApp. Desde ESE WhatsApp envía el 'join <código>' al +14155238886 (la unión expira cada 3 días) y vuelve a intentar."
+          );
+        } else {
+          toast.error(
+            `No entregado (${status}). ${errorCode ? `Código: ${errorCode}. ` : ''}${errorMessage ?? ''}`.trim()
+          );
+        }
       } else {
         toast.info(`Estado: ${status ?? 'desconocido'} (SID: ${messageSid})`);
       }
@@ -254,8 +273,14 @@ export function ResumenEjecutivo() {
                     variant="outline" 
                     size="sm"
                     onClick={() => {
-                      const telefono = prompt("Ingresa el número de WhatsApp (con código de país, ej: +521234567890):");
-                      if (telefono) enviarResumenWhatsApp(telefono);
+                      const telefono = prompt("Ingresa el número de WhatsApp en formato internacional (ej: +521234567890):");
+                      if (!telefono) return;
+                      const to = normalizeWhatsAppTo(telefono);
+                      if (!to) {
+                        toast.error("Número inválido. Usa formato +521234567890 (con código de país). ");
+                        return;
+                      }
+                      enviarResumenWhatsApp(to);
                     }}
                     disabled={sendingWhatsApp}
                   >
