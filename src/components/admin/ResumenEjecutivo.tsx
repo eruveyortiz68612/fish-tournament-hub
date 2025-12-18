@@ -54,6 +54,8 @@ export function ResumenEjecutivo() {
   const [expandedAlerta, setExpandedAlerta] = useState<string | null>(null);
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
   const [lastWhatsAppSid, setLastWhatsAppSid] = useState<string | null>(null);
+  const [lastWhatsAppStatus, setLastWhatsAppStatus] = useState<string | null>(null);
+  const [lastWhatsAppError, setLastWhatsAppError] = useState<{ code?: string | number | null; message?: string | null } | null>(null);
   const [checkingWhatsAppStatus, setCheckingWhatsAppStatus] = useState(false);
 
   const fetchResumen = async () => {
@@ -99,14 +101,28 @@ export function ResumenEjecutivo() {
     setSendingWhatsApp(true);
     try {
       const mensaje = `📊 *RESUMEN FINANCIERO*\n\n${resumen.resumen}\n\n💰 Balance: $${resumen.datos.balance.toLocaleString()}`;
-      
+
       const { data, error } = await supabase.functions.invoke('enviar-whatsapp', {
-        body: { to: telefono, message: mensaje }
+        body: { to: telefono, message: mensaje },
       });
-      
+
       if (error) throw error;
-      setLastWhatsAppSid(data?.messageSid ?? null);
-      toast.success(`Enviado a Twilio (SID: ${data?.messageSid ?? 'N/A'})`);
+
+      const sid = (data?.messageSid as string | undefined) ?? null;
+      const status = (data?.status as string | undefined) ?? null;
+
+      setLastWhatsAppSid(sid);
+      setLastWhatsAppStatus(status);
+      setLastWhatsAppError(null);
+
+      toast.success(`Enviado (estado: ${status ?? 'queued'})${sid ? ` · SID: ${sid}` : ''}`);
+
+      // Revisa automáticamente el estado después de unos segundos
+      if (sid) {
+        setTimeout(() => {
+          void checkWhatsAppStatus(sid);
+        }, 2500);
+      }
     } catch (error: any) {
       console.error('Error:', error);
       toast.error(error.message || "Error al enviar WhatsApp");
@@ -115,8 +131,9 @@ export function ResumenEjecutivo() {
     }
   };
 
-  const checkWhatsAppStatus = async () => {
-    if (!lastWhatsAppSid) {
+  const checkWhatsAppStatus = async (sid?: string) => {
+    const messageSid = sid ?? lastWhatsAppSid;
+    if (!messageSid) {
       toast.error("No hay un SID para revisar");
       return;
     }
@@ -124,7 +141,7 @@ export function ResumenEjecutivo() {
     setCheckingWhatsAppStatus(true);
     try {
       const { data, error } = await supabase.functions.invoke('twilio-message-status', {
-        body: { messageSid: lastWhatsAppSid }
+        body: { messageSid },
       });
       if (error) throw error;
 
@@ -132,12 +149,17 @@ export function ResumenEjecutivo() {
       const errorCode = data?.errorCode as string | number | null | undefined;
       const errorMessage = data?.errorMessage as string | null | undefined;
 
+      setLastWhatsAppStatus(status ?? null);
+      setLastWhatsAppError({ code: errorCode ?? null, message: errorMessage ?? null });
+
       if (status === 'delivered') {
-        toast.success(`Entregado (SID: ${lastWhatsAppSid})`);
+        toast.success(`Entregado (SID: ${messageSid})`);
       } else if (status === 'failed' || status === 'undelivered') {
-        toast.error(`No entregado (${status}). ${errorCode ? `Código: ${errorCode}. ` : ''}${errorMessage ?? ''}`.trim());
+        toast.error(
+          `No entregado (${status}). ${errorCode ? `Código: ${errorCode}. ` : ''}${errorMessage ?? ''}`.trim()
+        );
       } else {
-        toast.info(`Estado: ${status ?? 'desconocido'} (SID: ${lastWhatsAppSid})`);
+        toast.info(`Estado: ${status ?? 'desconocido'} (SID: ${messageSid})`);
       }
     } catch (error: any) {
       console.error('Error:', error);
@@ -226,30 +248,49 @@ export function ResumenEjecutivo() {
                 </div>
               </div>
 
-              <div className="flex gap-2 flex-wrap">
-                <Button 
-                  variant="outline" 
-                  size="sm"
-                  onClick={() => {
-                    const telefono = prompt("Ingresa el número de WhatsApp (con código de país, ej: +521234567890):");
-                    if (telefono) enviarResumenWhatsApp(telefono);
-                  }}
-                  disabled={sendingWhatsApp}
-                >
-                  <Send className="h-4 w-4 mr-2" />
-                  {sendingWhatsApp ? 'Enviando...' : 'Enviar por WhatsApp'}
-                </Button>
-
-                {lastWhatsAppSid && (
-                  <Button
-                    variant="secondary"
+              <div className="space-y-2">
+                <div className="flex gap-2 flex-wrap">
+                  <Button 
+                    variant="outline" 
                     size="sm"
-                    onClick={checkWhatsAppStatus}
-                    disabled={checkingWhatsAppStatus}
+                    onClick={() => {
+                      const telefono = prompt("Ingresa el número de WhatsApp (con código de país, ej: +521234567890):");
+                      if (telefono) enviarResumenWhatsApp(telefono);
+                    }}
+                    disabled={sendingWhatsApp}
                   >
-                    <RefreshCw className={`h-4 w-4 mr-2 ${checkingWhatsAppStatus ? 'animate-spin' : ''}`} />
-                    {checkingWhatsAppStatus ? 'Revisando...' : 'Ver estado'}
+                    <Send className="h-4 w-4 mr-2" />
+                    {sendingWhatsApp ? 'Enviando...' : 'Enviar por WhatsApp'}
                   </Button>
+
+                  {lastWhatsAppSid && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => checkWhatsAppStatus()}
+                      disabled={checkingWhatsAppStatus}
+                    >
+                      <RefreshCw className={`h-4 w-4 mr-2 ${checkingWhatsAppStatus ? 'animate-spin' : ''}`} />
+                      {checkingWhatsAppStatus ? 'Revisando...' : 'Ver estado'}
+                    </Button>
+                  )}
+                </div>
+
+                {(lastWhatsAppStatus || lastWhatsAppSid) && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {lastWhatsAppStatus && (
+                      <Badge variant="outline">WhatsApp: {lastWhatsAppStatus}</Badge>
+                    )}
+                    {lastWhatsAppSid && (
+                      <Badge variant="secondary">SID: {lastWhatsAppSid}</Badge>
+                    )}
+                    {lastWhatsAppError?.code != null && (
+                      <Badge variant="destructive">Error {String(lastWhatsAppError.code)}</Badge>
+                    )}
+                    {lastWhatsAppError?.message && (
+                      <span className="max-w-[52rem]">{lastWhatsAppError.message}</span>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
