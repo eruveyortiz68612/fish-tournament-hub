@@ -22,11 +22,12 @@ serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Get active tournament
+    // Get active tournament (activo=true AND finalizado=false)
     const { data: torneo } = await supabase
       .from('torneos')
       .select('*')
       .eq('activo', true)
+      .eq('finalizado', false)
       .maybeSingle();
 
     if (!torneo) {
