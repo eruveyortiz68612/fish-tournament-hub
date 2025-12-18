@@ -31,7 +31,7 @@ serve(async (req) => {
       .from('torneos')
       .select('*')
       .eq('activo', true)
-      .single();
+      .maybeSingle();
 
     if (!torneo) {
       return new Response(
