@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { ResumenEjecutivo } from "@/components/admin/ResumenEjecutivo";
+import { TestingPanel } from "@/components/admin/TestingPanel";
 
 type AppRole = 'ADMIN' | 'JUEZ' | 'FINANZAS' | 'MARKETING' | 'OPERACIONES' | 'PUBLICO';
 
@@ -367,6 +368,11 @@ const Admin = () => {
           <p className="text-muted-foreground">
             Gestiona usuarios y asigna roles del sistema
           </p>
+        </div>
+
+        {/* Panel de Pruebas */}
+        <div className="mb-6">
+          <TestingPanel />
         </div>
 
         {/* Resumen Ejecutivo con IA y Alertas */}
