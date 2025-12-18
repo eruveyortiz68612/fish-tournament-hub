@@ -17,3 +17,12 @@ verify_jwt = false
 
 [functions.chatbot-ayuda]
 verify_jwt = false
+
+[functions.enviar-whatsapp]
+verify_jwt = true
+
+[functions.resumen-financiero-ai]
+verify_jwt = true
+
+[functions.alertas-staff]
+verify_jwt = true
