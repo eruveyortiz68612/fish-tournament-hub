@@ -26,3 +26,6 @@ verify_jwt = true
 
 [functions.alertas-staff]
 verify_jwt = true
+
+[functions.twilio-message-status]
+verify_jwt = true

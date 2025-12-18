@@ -53,6 +53,8 @@ export function ResumenEjecutivo() {
   const [loadingAlertas, setLoadingAlertas] = useState(false);
   const [expandedAlerta, setExpandedAlerta] = useState<string | null>(null);
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
+  const [lastWhatsAppSid, setLastWhatsAppSid] = useState<string | null>(null);
+  const [checkingWhatsAppStatus, setCheckingWhatsAppStatus] = useState(false);
 
   const fetchResumen = async () => {
     setLoadingResumen(true);
@@ -103,12 +105,45 @@ export function ResumenEjecutivo() {
       });
       
       if (error) throw error;
-      toast.success("Resumen enviado por WhatsApp");
+      setLastWhatsAppSid(data?.messageSid ?? null);
+      toast.success(`Enviado a Twilio (SID: ${data?.messageSid ?? 'N/A'})`);
     } catch (error: any) {
       console.error('Error:', error);
       toast.error(error.message || "Error al enviar WhatsApp");
     } finally {
       setSendingWhatsApp(false);
+    }
+  };
+
+  const checkWhatsAppStatus = async () => {
+    if (!lastWhatsAppSid) {
+      toast.error("No hay un SID para revisar");
+      return;
+    }
+
+    setCheckingWhatsAppStatus(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('twilio-message-status', {
+        body: { messageSid: lastWhatsAppSid }
+      });
+      if (error) throw error;
+
+      const status = data?.status as string | undefined;
+      const errorCode = data?.errorCode as string | number | null | undefined;
+      const errorMessage = data?.errorMessage as string | null | undefined;
+
+      if (status === 'delivered') {
+        toast.success(`Entregado (SID: ${lastWhatsAppSid})`);
+      } else if (status === 'failed' || status === 'undelivered') {
+        toast.error(`No entregado (${status}). ${errorCode ? `Código: ${errorCode}. ` : ''}${errorMessage ?? ''}`.trim());
+      } else {
+        toast.info(`Estado: ${status ?? 'desconocido'} (SID: ${lastWhatsAppSid})`);
+      }
+    } catch (error: any) {
+      console.error('Error:', error);
+      toast.error(error.message || "Error al consultar estado");
+    } finally {
+      setCheckingWhatsAppStatus(false);
     }
   };
 
@@ -191,7 +226,7 @@ export function ResumenEjecutivo() {
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
                 <Button 
                   variant="outline" 
                   size="sm"
@@ -204,6 +239,18 @@ export function ResumenEjecutivo() {
                   <Send className="h-4 w-4 mr-2" />
                   {sendingWhatsApp ? 'Enviando...' : 'Enviar por WhatsApp'}
                 </Button>
+
+                {lastWhatsAppSid && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={checkWhatsAppStatus}
+                    disabled={checkingWhatsAppStatus}
+                  >
+                    <RefreshCw className={`h-4 w-4 mr-2 ${checkingWhatsAppStatus ? 'animate-spin' : ''}`} />
+                    {checkingWhatsAppStatus ? 'Revisando...' : 'Ver estado'}
+                  </Button>
+                )}
               </div>
             </div>
           ) : (
