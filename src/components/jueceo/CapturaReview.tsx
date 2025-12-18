@@ -15,7 +15,7 @@ import { Check, X, Eye, Fish, Calendar, Award, Ruler, Weight } from "lucide-reac
 
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
-  motivo_rechazo: z.string().min(1, "El motivo del rechazo es obligatorio").max(500, "Máximo 500 caracteres"),
+  motivo_rechazo: z.string().max(500, "Máximo 500 caracteres").optional().default(""),
   puntos: z.number().min(0, "Los puntos no pueden ser negativos").max(10000, "Puntos máximo excedido"),
   peso_lb: z.number().min(0, "El peso no puede ser negativo").optional().nullable(),
   longitud_in: z.number().min(0, "La longitud no puede ser negativa").optional().nullable(),
