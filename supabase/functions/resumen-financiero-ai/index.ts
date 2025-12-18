@@ -27,10 +27,25 @@ serve(async (req) => {
       .from('torneos')
       .select('*')
       .eq('activo', true)
-      .single();
+      .maybeSingle();
 
     if (!torneo) {
-      throw new Error('No hay torneo activo');
+      return new Response(
+        JSON.stringify({ 
+          resumen: "No hay torneo activo actualmente. Crea un torneo para comenzar a generar resúmenes financieros.",
+          datos: {
+            torneo: "Sin torneo",
+            totalIngresos: 0,
+            totalGastos: 0,
+            balance: 0,
+            inscripcionesPagadas: 0,
+            inscripcionesPendientes: 0,
+            cuentasPorCobrar: 0,
+            pagosPendientes: 0
+          }
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
     // Fetch financial data
