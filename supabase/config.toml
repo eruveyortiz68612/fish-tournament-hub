@@ -29,3 +29,6 @@ verify_jwt = true
 
 [functions.twilio-message-status]
 verify_jwt = true
+
+[functions.seed-test-data]
+verify_jwt = true
