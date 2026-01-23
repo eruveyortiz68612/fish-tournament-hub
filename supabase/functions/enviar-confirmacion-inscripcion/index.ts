@@ -71,6 +71,11 @@ serve(async (req) => {
       `).join("");
     }
 
+    // Generar URL del recibo PDF
+    const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
+    const reciboUrl = `${supabaseUrl}/functions/v1/generar-recibo-pdf?id=${inscripcionId}`;
+    console.log("URL del recibo PDF:", reciboUrl);
+
     // Llamar al API de Resend directamente con fetch
     const resendResponse = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -98,6 +103,13 @@ serve(async (req) => {
                 <p style="font-size: 16px; margin-bottom: 20px;">
                   ¡Gracias por tu inscripción! Aquí está tu recibo de compra.
                 </p>
+
+                <!-- Botón para descargar PDF -->
+                <div style="text-align: center; margin: 25px 0;">
+                  <a href="${reciboUrl}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; text-decoration: none; padding: 15px 30px; border-radius: 8px; font-weight: bold; font-size: 16px;">
+                    📄 Descargar Recibo PDF Oficial
+                  </a>
+                </div>
                 
                 <!-- Información del Torneo -->
                 <div style="background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #667eea;">
@@ -149,7 +161,7 @@ serve(async (req) => {
                 
                 <div style="background: #fef3c7; padding: 15px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #f59e0b;">
                   <p style="margin: 0; font-size: 14px;">
-                    <strong>📋 Importante:</strong> Guarda este recibo y presenta tu ID de inscripción el día del torneo.
+                    <strong>📋 Importante:</strong> Guarda este recibo y presenta tu ID de inscripción el día del torneo. Puedes descargar el recibo PDF oficial usando el botón de arriba.
                   </p>
                 </div>
                 
