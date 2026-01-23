@@ -932,10 +932,14 @@ const Admin = () => {
               </Label>
               <Input
                 id="edit-costo"
-                type="number"
+                type="text"
+                inputMode="decimal"
                 value={editedCostoInscripcion}
-                onChange={(e) => setEditedCostoInscripcion(parseInt(e.target.value) || 0)}
-                placeholder="2000"
+                onChange={(e) => {
+                  const value = e.target.value.replace(/[^0-9.]/g, '');
+                  setEditedCostoInscripcion(parseFloat(value) || 0);
+                }}
+                placeholder="2000.00"
                 disabled={savingCostos}
               />
               <p className="text-xs text-muted-foreground">
@@ -962,9 +966,13 @@ const Admin = () => {
                       </Label>
                       <Input
                         id={`edit-polla-${polla.id}`}
-                        type="number"
+                        type="text"
+                        inputMode="decimal"
                         value={polla.monto}
-                        onChange={(e) => updateEditedPollaMonto(polla.id, parseInt(e.target.value) || 0)}
+                        onChange={(e) => {
+                          const value = e.target.value.replace(/[^0-9.]/g, '');
+                          updateEditedPollaMonto(polla.id, parseFloat(value) || 0);
+                        }}
                         placeholder="Monto en centavos"
                         className="text-sm"
                         disabled={savingCostos}
