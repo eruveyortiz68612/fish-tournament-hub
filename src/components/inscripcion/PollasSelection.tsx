@@ -124,7 +124,7 @@ export function PollasSelection({ pollas, selected, torneo, onSubmit, onBack }: 
                         )}
                       </div>
                       <span className="font-bold text-lg text-primary">
-                        ${polla.monto.toLocaleString()} MXN
+                        ${(polla.monto / 100).toLocaleString()} MXN
                       </span>
                     </div>
                   </div>
