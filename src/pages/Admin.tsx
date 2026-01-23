@@ -50,7 +50,7 @@ const Admin = () => {
   const [creatingTorneo, setCreatingTorneo] = useState(false);
   const [editCostosDialogOpen, setEditCostosDialogOpen] = useState(false);
   const [editingTorneo, setEditingTorneo] = useState<any>(null);
-  const [editedCostoInscripcion, setEditedCostoInscripcion] = useState(0);
+  const [editedCostoInscripcion, setEditedCostoInscripcion] = useState<string>("0.00");
   const [editedPollas, setEditedPollas] = useState<any[]>([]);
   const [savingCostos, setSavingCostos] = useState(false);
   const [newTorneo, setNewTorneo] = useState({
@@ -354,14 +354,14 @@ const Admin = () => {
 
   const openEditCostosDialog = (torneo: any) => {
     setEditingTorneo(torneo);
-    setEditedCostoInscripcion(torneo.costo_inscripcion);
-    setEditedPollas(pollas.map(p => ({ ...p })));
+    setEditedCostoInscripcion(torneo.costo_inscripcion.toFixed(2));
+    setEditedPollas(pollas.map(p => ({ ...p, montoStr: (p.monto / 100).toFixed(2) })));
     setEditCostosDialogOpen(true);
   };
 
-  const updateEditedPollaMonto = (pollaId: string, newMonto: number) => {
+  const updateEditedPollaMonto = (pollaId: string, newMontoStr: string) => {
     setEditedPollas(editedPollas.map(p => 
-      p.id === pollaId ? { ...p, monto: newMonto } : p
+      p.id === pollaId ? { ...p, montoStr: newMontoStr } : p
     ));
   };
 
@@ -372,9 +372,10 @@ const Admin = () => {
     
     try {
       // 1. Update tournament cost if changed
-      if (editedCostoInscripcion !== editingTorneo.costo_inscripcion) {
+      const newCostoInscripcion = parseFloat(editedCostoInscripcion) || 0;
+      if (newCostoInscripcion !== editingTorneo.costo_inscripcion) {
         toast.info("Creando nuevo precio de inscripción en Stripe...");
-        const torneoAmountCents = editedCostoInscripcion * 100;
+        const torneoAmountCents = Math.round(newCostoInscripcion * 100);
         const newTorneoPriceId = await createStripePrice(
           `Inscripción - ${editingTorneo.nombre}`,
           torneoAmountCents,
@@ -388,7 +389,7 @@ const Admin = () => {
         const { error: torneoError } = await supabase
           .from("torneos")
           .update({ 
-            costo_inscripcion: editedCostoInscripcion,
+            costo_inscripcion: newCostoInscripcion,
             stripe_price_id: newTorneoPriceId 
           })
           .eq("id", editingTorneo.id);
@@ -399,23 +400,25 @@ const Admin = () => {
       // 2. Update pollas costs if changed
       const changedPollas = editedPollas.filter(editedPolla => {
         const originalPolla = pollas.find(p => p.id === editedPolla.id);
-        return originalPolla && originalPolla.monto !== editedPolla.monto;
+        const newMontoCents = Math.round((parseFloat(editedPolla.montoStr) || 0) * 100);
+        return originalPolla && originalPolla.monto !== newMontoCents;
       });
 
       if (changedPollas.length > 0) {
         toast.info(`Actualizando ${changedPollas.length} polla(s) en Stripe...`);
         
         for (const polla of changedPollas) {
+          const pollaMontoCents = Math.round((parseFloat(polla.montoStr) || 0) * 100);
           const newPollaPriceId = await createStripePrice(
             `Polla - ${polla.nombre}`,
-            polla.monto,
+            pollaMontoCents,
             polla.descripcion || `Polla ${polla.nombre}`
           );
 
           const { error: pollaError } = await supabase
             .from("pollas")
             .update({ 
-              monto: polla.monto,
+              monto: pollaMontoCents,
               stripe_price_id: newPollaPriceId 
             })
             .eq("id", polla.id);
@@ -937,7 +940,7 @@ const Admin = () => {
                 value={editedCostoInscripcion}
                 onChange={(e) => {
                   const value = e.target.value.replace(/[^0-9.]/g, '');
-                  setEditedCostoInscripcion(parseFloat(value) || 0);
+                  setEditedCostoInscripcion(value);
                 }}
                 placeholder="2000.00"
                 disabled={savingCostos}
@@ -948,11 +951,12 @@ const Admin = () => {
             </div>
             
             <div className="border-t pt-4">
-              <Label className="text-base font-semibold mb-3 block">Costos de Pollas (en centavos)</Label>
+              <Label className="text-base font-semibold mb-3 block">Costos de Pollas ($MXN)</Label>
               <div className="grid gap-3">
                 {editedPollas.map((polla) => {
                   const originalPolla = pollas.find(p => p.id === polla.id);
-                  const hasChanged = originalPolla && originalPolla.monto !== polla.monto;
+                  const newMontoCents = Math.round((parseFloat(polla.montoStr) || 0) * 100);
+                  const hasChanged = originalPolla && originalPolla.monto !== newMontoCents;
                   
                   return (
                     <div key={polla.id} className="grid gap-2">
@@ -968,18 +972,17 @@ const Admin = () => {
                         id={`edit-polla-${polla.id}`}
                         type="text"
                         inputMode="decimal"
-                        value={polla.monto}
+                        value={polla.montoStr}
                         onChange={(e) => {
                           const value = e.target.value.replace(/[^0-9.]/g, '');
-                          updateEditedPollaMonto(polla.id, parseFloat(value) || 0);
+                          updateEditedPollaMonto(polla.id, value);
                         }}
-                        placeholder="Monto en centavos"
+                        placeholder="Monto en MXN"
                         className="text-sm"
                         disabled={savingCostos}
                       />
                       <p className="text-xs text-muted-foreground">
-                        = ${(polla.monto / 100).toFixed(2)} MXN
-                        {originalPolla && ` (Original: $${(originalPolla.monto / 100).toFixed(2)} MXN)`}
+                        {originalPolla && `Original: $${(originalPolla.monto / 100).toFixed(2)} MXN`}
                       </p>
                     </div>
                   );
