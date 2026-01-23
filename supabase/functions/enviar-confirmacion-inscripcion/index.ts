@@ -76,6 +76,10 @@ serve(async (req) => {
     const reciboUrl = `${supabaseUrl}/functions/v1/generar-recibo-pdf?id=${inscripcionId}`;
     console.log("URL del recibo PDF:", reciboUrl);
 
+    // Generar URL del QR code usando API gratuita de QR Server
+    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(reciboUrl)}&bgcolor=ffffff&color=667eea`;
+    console.log("URL del QR code:", qrCodeUrl);
+
     // Llamar al API de Resend directamente con fetch
     const resendResponse = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -104,11 +108,18 @@ serve(async (req) => {
                   ¡Gracias por tu inscripción! Aquí está tu recibo de compra.
                 </p>
 
-                <!-- Botón para descargar PDF -->
-                <div style="text-align: center; margin: 25px 0;">
-                  <a href="${reciboUrl}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; text-decoration: none; padding: 15px 30px; border-radius: 8px; font-weight: bold; font-size: 16px;">
-                    📄 Descargar Recibo PDF Oficial
+                <!-- QR Code y Botón para descargar PDF -->
+                <div style="text-align: center; margin: 25px 0; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
+                  <p style="margin: 0 0 15px 0; font-weight: bold; color: #667eea; font-size: 16px;">📱 Escanea para ver tu recibo</p>
+                  <a href="${reciboUrl}" target="_blank">
+                    <img src="${qrCodeUrl}" alt="QR Code para recibo PDF" style="width: 180px; height: 180px; border: 3px solid #667eea; border-radius: 8px; padding: 8px; background: white;" />
                   </a>
+                  <p style="margin: 15px 0 0 0; font-size: 12px; color: #6b7280;">Escanea el código QR con tu teléfono</p>
+                  <div style="margin-top: 20px;">
+                    <a href="${reciboUrl}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; text-decoration: none; padding: 12px 25px; border-radius: 8px; font-weight: bold; font-size: 14px;">
+                      📄 Descargar Recibo PDF
+                    </a>
+                  </div>
                 </div>
                 
                 <!-- Información del Torneo -->
