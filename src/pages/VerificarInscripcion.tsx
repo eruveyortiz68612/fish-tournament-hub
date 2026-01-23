@@ -169,7 +169,7 @@ export default function VerificarInscripcion() {
         
         pollas.forEach((polla: any) => {
           doc.text(`  • ${polla.nombre}`, 25, yPos);
-          doc.text(`$${polla.monto.toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
+            doc.text(`$${((polla.monto || 0) / 100).toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
           yPos += 6;
         });
       }
@@ -364,7 +364,7 @@ export default function VerificarInscripcion() {
                     {pollas.map((polla: any) => (
                       <div key={polla.id} className="flex justify-between items-center text-sm">
                         <span>{polla.nombre}</span>
-                        <span className="font-medium">${polla.monto.toLocaleString()} MXN</span>
+                    <span className="font-medium">${((polla.monto || 0) / 100).toLocaleString()} MXN</span>
                       </div>
                     ))}
                   </div>
@@ -385,7 +385,7 @@ export default function VerificarInscripcion() {
                 {pollas.length > 0 && (
                   <div className="flex justify-between">
                     <span>Pollas ({pollas.length})</span>
-                    <span>${totalPollas.toLocaleString()} MXN</span>
+                    <span>${(totalPollas / 100).toLocaleString()} MXN</span>
                   </div>
                 )}
                 <Separator className="my-2" />

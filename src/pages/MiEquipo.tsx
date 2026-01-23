@@ -330,7 +330,7 @@ const MiEquipo = () => {
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground mb-1">Total Pagado</p>
-                    <p className="font-medium text-primary">${inscripcion.total.toLocaleString('es-MX')}</p>
+                     <p className="font-medium text-primary">${(inscripcion.total / 100).toLocaleString('es-MX')}</p>
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground mb-1">Estado de Pago</p>

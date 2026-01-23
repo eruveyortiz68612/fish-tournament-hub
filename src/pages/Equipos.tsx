@@ -291,7 +291,7 @@ const Equipos = () => {
                                 <DollarSign className="h-5 w-5 text-muted-foreground mt-0.5" />
                                 <div>
                                   <p className="text-sm font-medium">Total</p>
-                                  <p className="text-sm text-muted-foreground">${inscripcion.total.toLocaleString()}</p>
+                                  <p className="text-sm text-muted-foreground">${(inscripcion.total / 100).toLocaleString()}</p>
                                 </div>
                               </div>
                               <div className="flex items-start space-x-3">
@@ -332,7 +332,7 @@ const Equipos = () => {
                                 <div className="flex gap-2 flex-wrap">
                                   {inscripcion.inscripcion_pollas.map((ip: any) => (
                                     <Badge key={ip.id} variant="secondary">
-                                      {ip.pollas?.nombre} - ${ip.aporte.toLocaleString()}
+                                      {ip.pollas?.nombre} - ${(ip.aporte / 100).toLocaleString()}
                                     </Badge>
                                   ))}
                                 </div>

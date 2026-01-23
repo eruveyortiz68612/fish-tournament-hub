@@ -172,7 +172,7 @@ export default function InscripcionSuccess() {
         
         pollas.forEach((polla) => {
           doc.text(`  • ${polla.nombre}`, 25, yPos);
-          doc.text(`$${polla.monto.toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
+          doc.text(`$${((polla.monto || 0) / 100).toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
           yPos += 6;
         });
       }
@@ -346,7 +346,7 @@ export default function InscripcionSuccess() {
                         <div key={polla.id} className="flex justify-between text-sm pl-4">
                           <span>{polla.nombre}</span>
                           <span className="font-medium">
-                            ${polla.monto.toLocaleString()} MXN
+                            ${((polla.monto || 0) / 100).toLocaleString()} MXN
                           </span>
                         </div>
                       ))}
