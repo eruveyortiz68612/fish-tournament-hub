@@ -193,10 +193,10 @@ export default function RegistrarCaptura() {
           equipo_id: equipoId,
           torneo_id: torneoActivo.id,
           especie: formData.especie,
-          peso_lb: formData.tipo === "PESAJE" ? null : (formData.peso_lb ? parseInt(formData.peso_lb) : null),
+          peso_lb: null, // Weight is set by judges only
           tag: formData.tag,
           tipo: formData.tipo,
-          longitud_in: formData.tipo === "PESAJE" ? null : (formData.longitud_in ? parseInt(formData.longitud_in) : null),
+          longitud_in: null, // Length is set by judges only
           estado: "REPORTADO",
           media_url: mediaUrl,
         })
@@ -290,43 +290,13 @@ export default function RegistrarCaptura() {
                 />
               </div>
 
-              {formData.tipo === "LIBERACION" && (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="peso">Peso (libras)</Label>
-                    <Input
-                      id="peso"
-                      type="number"
-                      placeholder="Ej: 50"
-                      value={formData.peso_lb}
-                      onChange={(e) =>
-                        setFormData({ ...formData, peso_lb: e.target.value })
-                      }
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="longitud">Longitud (pulgadas)</Label>
-                    <Input
-                      id="longitud"
-                      type="number"
-                      placeholder="Ej: 48"
-                      value={formData.longitud_in}
-                      onChange={(e) =>
-                        setFormData({ ...formData, longitud_in: e.target.value })
-                      }
-                    />
-                  </div>
-                </>
-              )}
-
-              {formData.tipo === "PESAJE" && (
-                <div className="p-3 bg-muted rounded-lg">
-                  <p className="text-sm text-muted-foreground">
-                    El peso y la longitud serán registrados por los jueces durante la validación.
-                  </p>
-                </div>
-              )}
+              <div className="p-3 bg-muted rounded-lg">
+                <p className="text-sm text-muted-foreground">
+                  {formData.tipo === "PESAJE" 
+                    ? "El peso y la longitud serán registrados por los jueces durante la validación en báscula."
+                    : "Para liberaciones, el peso y longitud no son requeridos."}
+                </p>
+              </div>
 
               <div className="flex items-center space-x-2">
                 <Checkbox
