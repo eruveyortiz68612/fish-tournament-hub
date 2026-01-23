@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Shield, Trash2, Plus, Trophy, AlertTriangle, Loader2 } from "lucide-react";
+import { Users, Shield, Trash2, Plus, Trophy, AlertTriangle, Loader2, Edit, DollarSign } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -48,6 +48,11 @@ const Admin = () => {
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [pollas, setPollas] = useState<any[]>([]);
   const [creatingTorneo, setCreatingTorneo] = useState(false);
+  const [editCostosDialogOpen, setEditCostosDialogOpen] = useState(false);
+  const [editingTorneo, setEditingTorneo] = useState<any>(null);
+  const [editedCostoInscripcion, setEditedCostoInscripcion] = useState(0);
+  const [editedPollas, setEditedPollas] = useState<any[]>([]);
+  const [savingCostos, setSavingCostos] = useState(false);
   const [newTorneo, setNewTorneo] = useState({
     nombre: "",
     sede: "",
@@ -345,6 +350,90 @@ const Admin = () => {
     setPollas(pollas.map(p => 
       p.id === pollaId ? { ...p, monto: newMonto } : p
     ));
+  };
+
+  const openEditCostosDialog = (torneo: any) => {
+    setEditingTorneo(torneo);
+    setEditedCostoInscripcion(torneo.costo_inscripcion);
+    setEditedPollas(pollas.map(p => ({ ...p })));
+    setEditCostosDialogOpen(true);
+  };
+
+  const updateEditedPollaMonto = (pollaId: string, newMonto: number) => {
+    setEditedPollas(editedPollas.map(p => 
+      p.id === pollaId ? { ...p, monto: newMonto } : p
+    ));
+  };
+
+  const saveCostos = async () => {
+    if (!editingTorneo) return;
+    
+    setSavingCostos(true);
+    
+    try {
+      // 1. Update tournament cost if changed
+      if (editedCostoInscripcion !== editingTorneo.costo_inscripcion) {
+        toast.info("Creando nuevo precio de inscripción en Stripe...");
+        const torneoAmountCents = editedCostoInscripcion * 100;
+        const newTorneoPriceId = await createStripePrice(
+          `Inscripción - ${editingTorneo.nombre}`,
+          torneoAmountCents,
+          `Inscripción al torneo ${editingTorneo.nombre}`
+        );
+
+        if (!newTorneoPriceId) {
+          throw new Error("No se pudo crear el nuevo precio del torneo en Stripe");
+        }
+
+        const { error: torneoError } = await supabase
+          .from("torneos")
+          .update({ 
+            costo_inscripcion: editedCostoInscripcion,
+            stripe_price_id: newTorneoPriceId 
+          })
+          .eq("id", editingTorneo.id);
+
+        if (torneoError) throw torneoError;
+      }
+
+      // 2. Update pollas costs if changed
+      const changedPollas = editedPollas.filter(editedPolla => {
+        const originalPolla = pollas.find(p => p.id === editedPolla.id);
+        return originalPolla && originalPolla.monto !== editedPolla.monto;
+      });
+
+      if (changedPollas.length > 0) {
+        toast.info(`Actualizando ${changedPollas.length} polla(s) en Stripe...`);
+        
+        for (const polla of changedPollas) {
+          const newPollaPriceId = await createStripePrice(
+            `Polla - ${polla.nombre}`,
+            polla.monto,
+            polla.descripcion || `Polla ${polla.nombre}`
+          );
+
+          const { error: pollaError } = await supabase
+            .from("pollas")
+            .update({ 
+              monto: polla.monto,
+              stripe_price_id: newPollaPriceId 
+            })
+            .eq("id", polla.id);
+
+          if (pollaError) throw pollaError;
+        }
+      }
+
+      toast.success("Costos actualizados exitosamente");
+      fetchData();
+      setEditCostosDialogOpen(false);
+      setEditingTorneo(null);
+    } catch (error: any) {
+      console.error("Error al actualizar costos:", error);
+      toast.error(error.message || "Error al actualizar costos");
+    } finally {
+      setSavingCostos(false);
+    }
   };
 
   if (loading || !isAdmin) {
@@ -687,6 +776,7 @@ const Admin = () => {
                   <TableHead>Sede</TableHead>
                   <TableHead>Fechas</TableHead>
                   <TableHead>Estado</TableHead>
+                  <TableHead className="text-right">Costo Inscripción</TableHead>
                   <TableHead>Acciones</TableHead>
                 </TableRow>
               </TableHeader>
@@ -724,9 +814,20 @@ const Admin = () => {
                         )}
                       </div>
                     </TableCell>
+                    <TableCell className="text-right">
+                      ${(torneo.costo_inscripcion).toLocaleString('en-US')} MXN
+                    </TableCell>
                     <TableCell>
                       {!torneo.finalizado ? (
                         <div className="flex flex-col gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openEditCostosDialog(torneo)}
+                          >
+                            <DollarSign className="h-4 w-4 mr-2" />
+                            Editar Costos
+                          </Button>
                           <Button
                             variant={torneo.cerrado_capturas ? "default" : "secondary"}
                             size="sm"
@@ -811,6 +912,90 @@ const Admin = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Dialog para editar costos */}
+      <Dialog open={editCostosDialogOpen} onOpenChange={setEditCostosDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <DollarSign className="h-5 w-5" />
+              Editar Costos - {editingTorneo?.nombre}
+            </DialogTitle>
+            <DialogDescription>
+              Modifica los costos de inscripción y pollas. Los precios de Stripe se actualizarán automáticamente.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="edit-costo" className="text-base font-semibold">
+                Costo de Inscripción ($MXN)
+              </Label>
+              <Input
+                id="edit-costo"
+                type="number"
+                value={editedCostoInscripcion}
+                onChange={(e) => setEditedCostoInscripcion(parseInt(e.target.value) || 0)}
+                placeholder="2000"
+                disabled={savingCostos}
+              />
+              <p className="text-xs text-muted-foreground">
+                Precio actual: ${editingTorneo?.costo_inscripcion?.toLocaleString('en-US')} MXN
+              </p>
+            </div>
+            
+            <div className="border-t pt-4">
+              <Label className="text-base font-semibold mb-3 block">Costos de Pollas (en centavos)</Label>
+              <div className="grid gap-3">
+                {editedPollas.map((polla) => {
+                  const originalPolla = pollas.find(p => p.id === polla.id);
+                  const hasChanged = originalPolla && originalPolla.monto !== polla.monto;
+                  
+                  return (
+                    <div key={polla.id} className="grid gap-2">
+                      <Label htmlFor={`edit-polla-${polla.id}`} className="text-sm font-normal flex items-center gap-2">
+                        {polla.nombre}
+                        {hasChanged && (
+                          <Badge variant="outline" className="text-xs text-orange-500 border-orange-500">
+                            Modificado
+                          </Badge>
+                        )}
+                      </Label>
+                      <Input
+                        id={`edit-polla-${polla.id}`}
+                        type="number"
+                        value={polla.monto}
+                        onChange={(e) => updateEditedPollaMonto(polla.id, parseInt(e.target.value) || 0)}
+                        placeholder="Monto en centavos"
+                        className="text-sm"
+                        disabled={savingCostos}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        = ${(polla.monto / 100).toFixed(2)} MXN
+                        {originalPolla && ` (Original: $${(originalPolla.monto / 100).toFixed(2)} MXN)`}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditCostosDialogOpen(false)} disabled={savingCostos}>
+              Cancelar
+            </Button>
+            <Button onClick={saveCostos} disabled={savingCostos}>
+              {savingCostos ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Guardando...
+                </>
+              ) : (
+                "Guardar Cambios"
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 };
