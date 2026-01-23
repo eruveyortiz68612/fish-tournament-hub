@@ -49,9 +49,16 @@ serve(async (req) => {
     const torneoSede = inscripcion.torneos?.sede || "";
     const capitan = inscripcion.equipos?.capitan || "";
     const contacto = inscripcion.equipos?.contacto || "";
+
+    // Los montos se almacenan en centavos (integer) en la BD
+    const formatMXNFromCents = (cents: number) =>
+      (cents / 100).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
     
     // Calcular total de pollas
-    const totalPollas = inscripcion.inscripcion_pollas?.reduce((sum: number, ip: any) => sum + ip.aporte, 0) || 0;
+    const totalPollas = inscripcion.inscripcion_pollas?.reduce((sum: number, ip: any) => sum + (ip.aporte || 0), 0) || 0;
     
     // Generar lista de pollas
     let pollasHTML = "";
@@ -59,7 +66,7 @@ serve(async (req) => {
       pollasHTML = inscripcion.inscripcion_pollas.map((ip: any) => `
         <tr>
           <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">${ip.pollas?.nombre || 'Polla'}</td>
-          <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">$${ip.aporte.toLocaleString()}</td>
+          <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">$${formatMXNFromCents(ip.aporte || 0)}</td>
         </tr>
       `).join("");
     }
@@ -122,12 +129,12 @@ serve(async (req) => {
                     <tbody>
                       <tr>
                         <td style="padding: 8px; border-bottom: 1px solid #e5e7eb;">Inscripción al Torneo</td>
-                        <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">$${(inscripcion.total - totalPollas).toLocaleString()}</td>
+                        <td style="padding: 8px; border-bottom: 1px solid #e5e7eb; text-align: right;">$${formatMXNFromCents((inscripcion.total || 0) - totalPollas)}</td>
                       </tr>
                       ${pollasHTML}
                       <tr style="background: #f9fafb; font-weight: bold; font-size: 16px;">
                         <td style="padding: 12px; border-top: 2px solid #e5e7eb;">Total Pagado</td>
-                        <td style="padding: 12px; border-top: 2px solid #e5e7eb; text-align: right; color: #667eea;">$${inscripcion.total.toLocaleString()}</td>
+                        <td style="padding: 12px; border-top: 2px solid #e5e7eb; text-align: right; color: #667eea;">$${formatMXNFromCents(inscripcion.total || 0)}</td>
                       </tr>
                     </tbody>
                   </table>
