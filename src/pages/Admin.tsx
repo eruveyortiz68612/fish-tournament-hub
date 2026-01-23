@@ -275,7 +275,8 @@ const Admin = () => {
     try {
       // 1. Crear precio de Stripe para el torneo
       toast.info("Creando precio en Stripe para el torneo...");
-      const torneoAmountCents = newTorneo.costo_inscripcion * 100; // Convert MXN to centavos
+      // NOTA: costo_inscripcion se guarda en BD en centavos (integer), pero en UI se captura en MXN.
+      const torneoAmountCents = Math.round((newTorneo.costo_inscripcion || 0) * 100);
       const torneoPriceId = await createStripePrice(
         `Inscripción - ${newTorneo.nombre}`,
         torneoAmountCents,
@@ -316,7 +317,8 @@ const Admin = () => {
           sede: newTorneo.sede,
           fechas: fechasFormateadas,
           descripcion: newTorneo.descripcion || null,
-          costo_inscripcion: newTorneo.costo_inscripcion,
+          // Guardar en centavos para consistencia con el resto del sistema
+          costo_inscripcion: torneoAmountCents,
           stripe_price_id: torneoPriceId
         });
 
@@ -354,7 +356,8 @@ const Admin = () => {
 
   const openEditCostosDialog = (torneo: any) => {
     setEditingTorneo(torneo);
-    setEditedCostoInscripcion(torneo.costo_inscripcion.toFixed(2));
+    // costo_inscripcion en BD está en centavos
+    setEditedCostoInscripcion(((torneo.costo_inscripcion || 0) / 100).toFixed(2));
     setEditedPollas(pollas.map(p => ({ ...p, montoStr: (p.monto / 100).toFixed(2) })));
     setEditCostosDialogOpen(true);
   };
@@ -372,13 +375,14 @@ const Admin = () => {
     
     try {
       // 1. Update tournament cost if changed
-      const newCostoInscripcion = parseFloat(editedCostoInscripcion) || 0;
-      if (newCostoInscripcion !== editingTorneo.costo_inscripcion) {
+      const newCostoInscripcionMXN = parseFloat(editedCostoInscripcion) || 0;
+      const newCostoInscripcionCents = Math.round(newCostoInscripcionMXN * 100);
+
+      if (newCostoInscripcionCents !== editingTorneo.costo_inscripcion) {
         toast.info("Creando nuevo precio de inscripción en Stripe...");
-        const torneoAmountCents = Math.round(newCostoInscripcion * 100);
         const newTorneoPriceId = await createStripePrice(
           `Inscripción - ${editingTorneo.nombre}`,
-          torneoAmountCents,
+          newCostoInscripcionCents,
           `Inscripción al torneo ${editingTorneo.nombre}`
         );
 
@@ -389,7 +393,8 @@ const Admin = () => {
         const { error: torneoError } = await supabase
           .from("torneos")
           .update({ 
-            costo_inscripcion: newCostoInscripcion,
+            // Guardar en centavos
+            costo_inscripcion: newCostoInscripcionCents,
             stripe_price_id: newTorneoPriceId 
           })
           .eq("id", editingTorneo.id);
@@ -818,7 +823,10 @@ const Admin = () => {
                       </div>
                     </TableCell>
                     <TableCell className="text-right">
-                      ${(torneo.costo_inscripcion).toLocaleString('en-US')} MXN
+                      ${(torneo.costo_inscripcion / 100).toLocaleString('en-US', {
+                        minimumFractionDigits: 2,
+                        maximumFractionDigits: 2,
+                      })} MXN
                     </TableCell>
                     <TableCell>
                       {!torneo.finalizado ? (
@@ -946,7 +954,10 @@ const Admin = () => {
                 disabled={savingCostos}
               />
               <p className="text-xs text-muted-foreground">
-                Precio actual: ${editingTorneo?.costo_inscripcion?.toLocaleString('en-US')} MXN
+                Precio actual: ${((editingTorneo?.costo_inscripcion || 0) / 100).toLocaleString('en-US', {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })} MXN
               </p>
             </div>
             
