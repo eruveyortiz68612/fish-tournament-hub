@@ -150,19 +150,21 @@ serve(async (req: Request) => {
     drawText("DESGLOSE DE PAGO", leftMargin, y, 13, true);
     y -= 20;
 
-    const costoInscripcion = torneo?.costo_inscripcion || 0;
+    // Los valores están en centavos, dividir por 100 para mostrar en MXN
+    const costoInscripcion = (torneo?.costo_inscripcion || 0) / 100;
     drawText("Inscripcion Base:", leftMargin, y, 11);
-    drawText(`$${costoInscripcion.toLocaleString()} MXN`, 400, y, 11);
+    drawText(`$${costoInscripcion.toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN`, 400, y, 11);
     y -= 16;
 
     let totalPollas = 0;
     if (pollas.length > 0) {
       for (const ip of pollas) {
         const pollaName = ip.pollas?.nombre || "Polla";
-        const pollaAmount = ip.aporte || 0;
+        // aporte también está en centavos
+        const pollaAmount = (ip.aporte || 0) / 100;
         totalPollas += pollaAmount;
         drawText(`${pollaName}:`, leftMargin, y, 11);
-        drawText(`$${pollaAmount.toLocaleString()} MXN`, 400, y, 11);
+        drawText(`$${pollaAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN`, 400, y, 11);
         y -= 16;
       }
     }
@@ -177,8 +179,10 @@ serve(async (req: Request) => {
     });
     y -= 20;
 
+    // Total también está en centavos
+    const totalMXN = (inscripcion.total || 0) / 100;
     drawText("TOTAL:", leftMargin, y, 14, true);
-    drawText(`$${inscripcion.total.toLocaleString()} MXN`, 380, y, 14, true);
+    drawText(`$${totalMXN.toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN`, 380, y, 14, true);
     y -= 35;
 
     // Payment info section
