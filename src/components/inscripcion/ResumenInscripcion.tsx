@@ -67,7 +67,7 @@ export function ResumenInscripcion({
           {/* Inscripción base */}
           <div className="flex justify-between text-sm mb-2 pb-2 border-b">
             <span className="font-medium">Inscripción Base al Torneo</span>
-            <span className="font-medium">${(costoInscripcion / 100).toLocaleString()} MXN</span>
+            <span className="font-medium">${(costoInscripcion / 100).toLocaleString('en-US')} MXN</span>
           </div>
 
           {/* Pollas */}
@@ -78,7 +78,7 @@ export function ResumenInscripcion({
                 {pollas.map((p) => (
                   <div key={p.id} className="flex justify-between text-sm pl-4">
                     <span>{p.nombre}</span>
-                    <span className="font-medium">${p.monto.toLocaleString()} MXN</span>
+                    <span className="font-medium">${(p.monto / 100).toLocaleString('en-US')} MXN</span>
                   </div>
                 ))}
               </div>
@@ -91,7 +91,7 @@ export function ResumenInscripcion({
         {/* Total */}
         <div className="flex justify-between items-center text-lg font-bold">
           <span>Total a Pagar:</span>
-          <span className="text-primary text-2xl">${(total / 100).toLocaleString()} MXN</span>
+          <span className="text-primary text-2xl">${(total / 100).toLocaleString('en-US')} MXN</span>
         </div>
 
         <div className="flex justify-between pt-4">
