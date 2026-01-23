@@ -124,7 +124,7 @@ export function PollasSelection({ pollas, selected, torneo, onSubmit, onBack }: 
                         )}
                       </div>
                       <span className="font-bold text-lg text-primary">
-                        ${(polla.monto / 100).toLocaleString()} MXN
+                        ${(polla.monto / 100).toLocaleString('en-US')} MXN
                       </span>
                     </div>
                   </div>
@@ -137,17 +137,17 @@ export function PollasSelection({ pollas, selected, torneo, onSubmit, onBack }: 
         <div className="border-t pt-4 space-y-2">
           <div className="flex justify-between items-center text-sm">
             <span>Inscripción Base:</span>
-            <span className="font-medium">${(costoInscripcion / 100).toLocaleString()} MXN</span>
+            <span className="font-medium">${(costoInscripcion / 100).toLocaleString('en-US')} MXN</span>
           </div>
           {total > 0 && (
             <div className="flex justify-between items-center text-sm">
               <span>Pollas Seleccionadas:</span>
-              <span className="font-medium">${(total / 100).toLocaleString()} MXN</span>
+              <span className="font-medium">${(total / 100).toLocaleString('en-US')} MXN</span>
             </div>
           )}
           <div className="flex justify-between items-center text-lg font-bold border-t pt-2">
             <span>Total:</span>
-            <span className="text-primary">${(totalConInscripcion / 100).toLocaleString()} MXN</span>
+            <span className="text-primary">${(totalConInscripcion / 100).toLocaleString('en-US')} MXN</span>
           </div>
         </div>
 
