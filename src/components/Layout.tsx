@@ -9,7 +9,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle } from "lucide-react";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X } from "lucide-react";
 import { toast } from "sonner";
 
 interface LayoutProps {
@@ -24,6 +31,7 @@ const Layout = ({ children }: LayoutProps) => {
   const [hasInscription, setHasInscription] = useState<boolean>(false);
   const [checkingInscription, setCheckingInscription] = useState<boolean>(true);
   const [checkingRoles, setCheckingRoles] = useState<boolean>(true);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     // Get initial session
@@ -87,13 +95,13 @@ const Layout = ({ children }: LayoutProps) => {
       .from("participantes")
       .select("equipo_id, equipos(id, inscripciones(id, estado_pago))")
       .eq("user_id", userId);
-    
+
     // Check if user has any team with PAGADO inscription
     const hasPaidInscription = data?.some(p => {
       const equipos = p.equipos as any;
       return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
     });
-    
+
     setHasInscription(!!hasPaidInscription);
     setCheckingInscription(false);
   };
@@ -105,6 +113,20 @@ const Layout = ({ children }: LayoutProps) => {
   };
 
   const hasRole = (role: string) => roles.includes(role);
+
+  const closeMobileMenu = () => setMobileMenuOpen(false);
+
+  // Mobile navigation link component
+  const MobileNavLink = ({ to, icon: Icon, children }: { to: string; icon: any; children: React.ReactNode }) => (
+    <Link
+      to={to}
+      className="flex items-center space-x-3 px-4 py-3 text-base font-medium hover:bg-muted rounded-lg transition-colors"
+      onClick={closeMobileMenu}
+    >
+      <Icon className="h-5 w-5 text-primary" />
+      <span>{children}</span>
+    </Link>
+  );
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -120,6 +142,7 @@ const Layout = ({ children }: LayoutProps) => {
             </span>
           </Link>
 
+          {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center space-x-6">
             <Link to="/leaderboard" className="text-sm font-medium hover:text-primary transition-colors">
               <Trophy className="inline h-4 w-4 mr-1" />
@@ -177,13 +200,107 @@ const Layout = ({ children }: LayoutProps) => {
             )}
           </nav>
 
-          <div className="flex items-center space-x-4">
+          <div className="flex items-center space-x-2">
+            {/* Mobile Menu Button */}
+            <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+              <SheetTrigger asChild className="md:hidden">
+                <Button variant="ghost" size="icon">
+                  <Menu className="h-6 w-6" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="right" className="w-[300px] sm:w-[350px]">
+                <SheetHeader>
+                  <SheetTitle className="flex items-center space-x-2">
+                    <div className="p-2 bg-gradient-to-br from-primary to-secondary rounded-lg">
+                      <Anchor className="h-5 w-5 text-primary-foreground" />
+                    </div>
+                    <span>Menú</span>
+                  </SheetTitle>
+                </SheetHeader>
+                <nav className="flex flex-col space-y-1 mt-6">
+                  <MobileNavLink to="/leaderboard" icon={Trophy}>
+                    Leaderboard
+                  </MobileNavLink>
+                  <MobileNavLink to="/ayuda" icon={HelpCircle}>
+                    Ayuda
+                  </MobileNavLink>
+                  {!checkingInscription && !hasInscription && (
+                    <MobileNavLink to="/inscripcion" icon={FileText}>
+                      Inscripción
+                    </MobileNavLink>
+                  )}
+                  {!checkingRoles && (hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
+                    <MobileNavLink to="/equipos" icon={Users}>
+                      Equipos
+                    </MobileNavLink>
+                  )}
+                  {user && (
+                    <MobileNavLink to="/registrar-captura" icon={Trophy}>
+                      Registrar Captura
+                    </MobileNavLink>
+                  )}
+                  {!checkingRoles && user && (
+                    <>
+                      {(hasRole("JUEZ") || hasRole("OPERACIONES") || hasRole("ADMIN")) && (
+                        <MobileNavLink to="/jueceo" icon={Trophy}>
+                          Jueceo
+                        </MobileNavLink>
+                      )}
+                      {(hasRole("FINANZAS") || hasRole("ADMIN")) && (
+                        <MobileNavLink to="/finanzas" icon={DollarSign}>
+                          Finanzas
+                        </MobileNavLink>
+                      )}
+                      {(hasRole("MARKETING") || hasRole("ADMIN")) && (
+                        <MobileNavLink to="/marketing" icon={Megaphone}>
+                          Marketing
+                        </MobileNavLink>
+                      )}
+                      {hasRole("ADMIN") && (
+                        <MobileNavLink to="/admin" icon={Settings}>
+                          Admin
+                        </MobileNavLink>
+                      )}
+                    </>
+                  )}
+
+                  {/* User section in mobile menu */}
+                  <div className="border-t pt-4 mt-4">
+                    {user ? (
+                      <>
+                        <div className="px-4 py-2 mb-2">
+                          <p className="text-sm font-medium">{profile?.nombre || "Usuario"}</p>
+                          <p className="text-xs text-muted-foreground">{user.email}</p>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          className="w-full justify-start px-4"
+                          onClick={() => { handleSignOut(); closeMobileMenu(); }}
+                        >
+                          <LogOut className="h-5 w-5 mr-3" />
+                          Cerrar Sesión
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        className="w-full"
+                        onClick={() => { navigate("/auth"); closeMobileMenu(); }}
+                      >
+                        Iniciar Sesión
+                      </Button>
+                    )}
+                  </div>
+                </nav>
+              </SheetContent>
+            </Sheet>
+
+            {/* Desktop User Menu */}
             {user ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="sm" className="flex items-center space-x-2">
+                  <Button variant="ghost" size="sm" className="hidden md:flex items-center space-x-2">
                     <User className="h-4 w-4" />
-                    <span className="hidden md:inline">{profile?.nombre || "Usuario"}</span>
+                    <span>{profile?.nombre || "Usuario"}</span>
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56 bg-background z-50">
@@ -231,7 +348,7 @@ const Layout = ({ children }: LayoutProps) => {
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <Button onClick={() => navigate("/auth")} size="sm">
+              <Button onClick={() => navigate("/auth")} size="sm" className="hidden md:inline-flex">
                 Iniciar Sesión
               </Button>
             )}
@@ -255,3 +372,4 @@ const Layout = ({ children }: LayoutProps) => {
 };
 
 export default Layout;
+
