@@ -7,7 +7,7 @@ workflows:
       vars:
         XCODE_WORKSPACE: "ios/App/App.xcworkspace"
         XCODE_SCHEME: "App"
-      node: 18
+      node: 22
 
     scripts:
       - name: Install dependencies
@@ -43,7 +43,7 @@ workflows:
         - keystore_reference
       vars:
         JAVA_HOME: /usr/lib/jvm/java-17-openjdk-amd64
-      node: 18
+      node: 22
     scripts:
       - name: Install dependencies
         script: |
