@@ -5,7 +5,7 @@ workflows:
     instance_type: mac_mini_m2
     environment:
       vars:
-        XCODE_WORKSPACE: "ios/App/App.xcworkspace"
+        XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
       node: 22
 
@@ -22,14 +22,15 @@ workflows:
       - name: Build iOS app
         script: |
           xcodebuild build \
-            -workspace "$XCODE_WORKSPACE" \
+            -project "$XCODE_PROJECT" \
             -scheme "$XCODE_SCHEME" \
             -configuration Debug \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO
     artifacts:
-      - ios/App/build/outputs/**/*.app
-      - ios/App/build/outputs/**/*.ipa
+      - build/**/*.app
+      - build/**/*.ipa
 
   android-capacitor:
     name: Android Build
