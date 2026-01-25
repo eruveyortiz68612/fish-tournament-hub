@@ -9,7 +9,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Loader2, Fish, Upload } from "lucide-react";
+import { Loader2, Fish, Upload, WifiOff, CloudOff } from "lucide-react";
+import { useOffline } from "@/hooks/useOffline";
+import { OfflineIndicator } from "@/components/OfflineIndicator";
+import { Badge } from "@/components/ui/badge";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
@@ -17,6 +20,18 @@ export default function RegistrarCaptura() {
   const [user, setUser] = useState<any>(null);
   const [equipoId, setEquipoId] = useState<string | null>(null);
   const [torneoActivo, setTorneoActivo] = useState<any>(null);
+  const [offlineCapturas, setOfflineCapturas] = useState<any[]>([]);
+  
+  const { 
+    isOnline, 
+    pendingSync,
+    saveOfflineCaptura, 
+    cacheTorneoData, 
+    getCachedTorneos,
+    cacheUserEquipo,
+    getCachedUserEquipo,
+    getOfflineCapturas,
+  } = useOffline();
   
   const [formData, setFormData] = useState({
     especie: "",
@@ -31,7 +46,20 @@ export default function RegistrarCaptura() {
   useEffect(() => {
     checkAuth();
     fetchTorneoActivo();
-  }, []);
+  }, [isOnline]);
+
+  useEffect(() => {
+    if (torneoActivo) {
+      loadOfflineCapturas();
+    }
+  }, [torneoActivo]);
+
+  const loadOfflineCapturas = async () => {
+    if (torneoActivo) {
+      const capturas = await getOfflineCapturas(torneoActivo.id);
+      setOfflineCapturas(capturas.filter(c => !c.synced));
+    }
+  };
 
   const checkAuth = async () => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -45,6 +73,17 @@ export default function RegistrarCaptura() {
   };
 
   const fetchUserEquipo = async (userId: string) => {
+    if (!isOnline) {
+      // Try to get from cache
+      const cachedEquipoId = await getCachedUserEquipo(userId);
+      if (cachedEquipoId) {
+        setEquipoId(cachedEquipoId);
+        return;
+      }
+      toast.error("Sin conexión. No se puede verificar tu equipo.");
+      return;
+    }
+
     // Primero obtener el torneo activo
     const { data: torneoData } = await supabase
       .from("torneos")
@@ -86,8 +125,10 @@ export default function RegistrarCaptura() {
       });
 
       if (participantesConPago.length > 0) {
-        // Usar el equipo más reciente con inscripción pagada del torneo activo
-        setEquipoId(participantesConPago[0].equipo_id);
+        const equipoId = participantesConPago[0].equipo_id;
+        setEquipoId(equipoId);
+        // Cache for offline use
+        await cacheUserEquipo(userId, equipoId);
         return;
       }
     }
@@ -98,6 +139,18 @@ export default function RegistrarCaptura() {
   };
 
   const fetchTorneoActivo = async () => {
+    if (!isOnline) {
+      // Try to get from cache
+      const cachedTorneos = await getCachedTorneos();
+      const activeTorneo = cachedTorneos.find(t => t.activo && !t.finalizado && !t.cerrado_capturas);
+      if (activeTorneo) {
+        setTorneoActivo(activeTorneo);
+        return;
+      }
+      // No cached data available
+      return;
+    }
+
     const { data } = await supabase
       .from("torneos")
       .select("*")
@@ -109,6 +162,8 @@ export default function RegistrarCaptura() {
     
     if (data && data.length > 0) {
       setTorneoActivo(data[0]);
+      // Cache for offline use
+      await cacheTorneoData(data[0]);
     } else {
       toast.error("No hay torneos aceptando capturas en este momento");
     }
@@ -175,8 +230,40 @@ export default function RegistrarCaptura() {
     }
 
     setLoading(true);
+    
     try {
-      // Subir foto/video si existe
+      // If offline, save locally
+      if (!isOnline) {
+        await saveOfflineCaptura(
+          {
+            equipo_id: equipoId,
+            torneo_id: torneoActivo.id,
+            especie: formData.especie,
+            tag: formData.tag,
+            tipo: formData.tipo,
+            estado: "REPORTADO",
+          },
+          mediaFile || undefined
+        );
+
+        toast.success("Captura guardada offline", {
+          description: "Se sincronizará automáticamente cuando tengas conexión",
+        });
+        
+        // Limpiar formulario
+        setFormData({
+          especie: "",
+          peso_lb: "",
+          tag: false,
+          tipo: "PESAJE",
+          longitud_in: "",
+        });
+        setMediaFile(null);
+        await loadOfflineCapturas();
+        return;
+      }
+
+      // Online flow
       let mediaUrl = null;
       if (mediaFile) {
         mediaUrl = await uploadMedia();
@@ -193,10 +280,10 @@ export default function RegistrarCaptura() {
           equipo_id: equipoId,
           torneo_id: torneoActivo.id,
           especie: formData.especie,
-          peso_lb: null, // Weight is set by judges only
+          peso_lb: null,
           tag: formData.tag,
           tipo: formData.tipo,
-          longitud_in: null, // Length is set by judges only
+          longitud_in: null,
           estado: "REPORTADO",
           media_url: mediaUrl,
         })
@@ -221,13 +308,31 @@ export default function RegistrarCaptura() {
       setTimeout(() => navigate("/leaderboard"), 2000);
     } catch (error: any) {
       console.error("Error al registrar captura:", error);
-      toast.error(error.message || "Error al registrar la captura");
+      
+      // If network error, save offline
+      if (error.message?.includes('network') || error.message?.includes('fetch')) {
+        await saveOfflineCaptura(
+          {
+            equipo_id: equipoId,
+            torneo_id: torneoActivo.id,
+            especie: formData.especie,
+            tag: formData.tag,
+            tipo: formData.tipo,
+            estado: "REPORTADO",
+          },
+          mediaFile || undefined
+        );
+        toast.success("Captura guardada offline debido a error de red");
+        await loadOfflineCapturas();
+      } else {
+        toast.error(error.message || "Error al registrar la captura");
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  if (!torneoActivo) {
+  if (!torneoActivo && isOnline) {
     return (
       <Layout>
         <div className="container mx-auto px-4 py-8">
@@ -247,115 +352,162 @@ export default function RegistrarCaptura() {
   return (
     <Layout>
       <div className="container mx-auto px-4 py-8">
-        <Card className="max-w-2xl mx-auto">
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <Fish className="h-6 w-6 text-primary" />
-              <CardTitle>Registrar Captura</CardTitle>
-            </div>
-            <CardDescription>
-              Registra tu captura para el torneo: {torneoActivo.nombre}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="tipo">Tipo de Captura *</Label>
-                <Select
-                  value={formData.tipo}
-                  onValueChange={(value: "PESAJE" | "LIBERACION") =>
-                    setFormData({ ...formData, tipo: value })
-                  }
-                >
-                  <SelectTrigger id="tipo">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="PESAJE">Pesaje</SelectItem>
-                    <SelectItem value="LIBERACION">Liberación</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+        <div className="max-w-2xl mx-auto space-y-4">
+          {/* Offline Status Card */}
+          {(!isOnline || pendingSync > 0) && (
+            <OfflineIndicator variant="full" />
+          )}
 
-              <div className="space-y-2">
-                <Label htmlFor="especie">Especie *</Label>
-                <Input
-                  id="especie"
-                  placeholder="Ej: Dorado, Marlin, Pez Vela"
-                  value={formData.especie}
-                  onChange={(e) =>
-                    setFormData({ ...formData, especie: e.target.value })
-                  }
-                  required
-                />
-              </div>
-
-              <div className="p-3 bg-muted rounded-lg">
-                <p className="text-sm text-muted-foreground">
-                  {formData.tipo === "PESAJE" 
-                    ? "El peso y la longitud serán registrados por los jueces durante la validación en báscula."
-                    : "Para liberaciones, el peso y longitud no son requeridos."}
-                </p>
-              </div>
-
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="tag"
-                  checked={formData.tag}
-                  onCheckedChange={(checked) =>
-                    setFormData({ ...formData, tag: checked as boolean })
-                  }
-                />
-                <Label htmlFor="tag" className="cursor-pointer">
-                  ¿Tiene TAG?
-                </Label>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="media">Foto o Video de la Captura</Label>
-                <div className="flex items-center gap-2">
-                  <Input
-                    id="media"
-                    type="file"
-                    accept="image/jpeg,image/jpg,image/png,image/webp,video/mp4,video/quicktime"
-                    onChange={handleFileChange}
-                    className="cursor-pointer"
-                  />
-                  {mediaFile && (
-                    <span className="text-sm text-muted-foreground flex items-center gap-1">
-                      <Upload className="h-4 w-4" />
-                      {mediaFile.name}
-                    </span>
-                  )}
+          {/* Pending Offline Capturas */}
+          {offlineCapturas.length > 0 && (
+            <Card className="border-warning">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <CloudOff className="h-4 w-4" />
+                  Capturas pendientes de sincronizar
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {offlineCapturas.map((captura) => (
+                    <div key={captura.id} className="flex items-center justify-between p-2 bg-muted rounded">
+                      <span className="text-sm">{captura.especie}</span>
+                      <Badge variant="secondary">{captura.tipo}</Badge>
+                    </div>
+                  ))}
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Formatos permitidos: JPG, PNG, WEBP, MP4, MOV (máx. 1GB)
-                </p>
-              </div>
+              </CardContent>
+            </Card>
+          )}
 
-              <div className="flex gap-4 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => navigate("/leaderboard")}
-                  className="flex-1"
-                >
-                  Cancelar
-                </Button>
-                <Button type="submit" disabled={loading || uploading} className="flex-1">
-                  {loading || uploading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {uploading ? "Subiendo archivo..." : "Registrando..."}
-                    </>
-                  ) : (
-                    "Registrar Captura"
-                  )}
-                </Button>
+          <Card>
+            <CardHeader>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Fish className="h-6 w-6 text-primary" />
+                  <CardTitle>Registrar Captura</CardTitle>
+                </div>
+                {!isOnline && (
+                  <Badge variant="destructive" className="flex items-center gap-1">
+                    <WifiOff className="h-3 w-3" />
+                    Offline
+                  </Badge>
+                )}
               </div>
-            </form>
-          </CardContent>
-        </Card>
+              <CardDescription>
+                {torneoActivo ? (
+                  <>Registra tu captura para el torneo: {torneoActivo.nombre}</>
+                ) : (
+                  <>Trabajando en modo offline</>
+                )}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSubmit} className="space-y-6">
+                <div className="space-y-2">
+                  <Label htmlFor="tipo">Tipo de Captura *</Label>
+                  <Select
+                    value={formData.tipo}
+                    onValueChange={(value: "PESAJE" | "LIBERACION") =>
+                      setFormData({ ...formData, tipo: value })
+                    }
+                  >
+                    <SelectTrigger id="tipo">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="PESAJE">Pesaje</SelectItem>
+                      <SelectItem value="LIBERACION">Liberación</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="especie">Especie *</Label>
+                  <Input
+                    id="especie"
+                    placeholder="Ej: Dorado, Marlin, Pez Vela"
+                    value={formData.especie}
+                    onChange={(e) =>
+                      setFormData({ ...formData, especie: e.target.value })
+                    }
+                    required
+                  />
+                </div>
+
+                <div className="p-3 bg-muted rounded-lg">
+                  <p className="text-sm text-muted-foreground">
+                    {formData.tipo === "PESAJE" 
+                      ? "El peso y la longitud serán registrados por los jueces durante la validación en báscula."
+                      : "Para liberaciones, el peso y longitud no son requeridos."}
+                  </p>
+                </div>
+
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="tag"
+                    checked={formData.tag}
+                    onCheckedChange={(checked) =>
+                      setFormData({ ...formData, tag: checked as boolean })
+                    }
+                  />
+                  <Label htmlFor="tag" className="cursor-pointer">
+                    ¿Tiene TAG?
+                  </Label>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="media">Foto o Video de la Captura</Label>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      id="media"
+                      type="file"
+                      accept="image/jpeg,image/jpg,image/png,image/webp,video/mp4,video/quicktime"
+                      onChange={handleFileChange}
+                      className="cursor-pointer"
+                    />
+                    {mediaFile && (
+                      <span className="text-sm text-muted-foreground flex items-center gap-1">
+                        <Upload className="h-4 w-4" />
+                        {mediaFile.name}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Formatos permitidos: JPG, PNG, WEBP, MP4, MOV (máx. 1GB)
+                    {!isOnline && " - El archivo se subirá cuando tengas conexión"}
+                  </p>
+                </div>
+
+                <div className="flex gap-4 pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => navigate("/leaderboard")}
+                    className="flex-1"
+                  >
+                    Cancelar
+                  </Button>
+                  <Button type="submit" disabled={loading || uploading} className="flex-1">
+                    {loading || uploading ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        {uploading ? "Subiendo archivo..." : "Registrando..."}
+                      </>
+                    ) : !isOnline ? (
+                      <>
+                        <CloudOff className="mr-2 h-4 w-4" />
+                        Guardar Offline
+                      </>
+                    ) : (
+                      "Registrar Captura"
+                    )}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </Layout>
   );

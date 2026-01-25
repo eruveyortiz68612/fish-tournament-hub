@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/sheet";
 import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X } from "lucide-react";
 import { toast } from "sonner";
+import { OfflineBadge } from "@/components/OfflineIndicator";
 
 interface LayoutProps {
   children: ReactNode;
@@ -367,6 +368,9 @@ const Layout = ({ children }: LayoutProps) => {
           <p>&copy; {new Date().getFullYear()} Torneos de Pesca. Sistema de gestión integral.</p>
         </div>
       </footer>
+
+      {/* Offline Badge - Floating indicator */}
+      <OfflineBadge />
     </div>
   );
 };
