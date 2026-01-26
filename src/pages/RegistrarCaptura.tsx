@@ -247,6 +247,11 @@ export default function RegistrarCaptura() {
       return;
     }
 
+    if (!mediaFile) {
+      toast.error("Debes subir una foto o video de la captura para poder registrarla");
+      return;
+    }
+
     setLoading(true);
     
     try {
