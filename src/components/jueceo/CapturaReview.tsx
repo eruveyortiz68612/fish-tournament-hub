@@ -233,7 +233,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
               <Award className="h-4 w-4 text-muted-foreground" />
               <div>
                 <p className="text-xs text-muted-foreground">Puntos</p>
-                <p className="font-semibold text-muted-foreground">A criterio del juez</p>
+                <p className="font-semibold text-primary">0 pts</p>
               </div>
             </div>
           </div>
