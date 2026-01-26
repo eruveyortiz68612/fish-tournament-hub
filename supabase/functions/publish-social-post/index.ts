@@ -1,14 +1,19 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.80.0";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-interface PublishRequest {
-  postId: string;
-}
+// UUID regex pattern for validation
+const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// Input validation schema
+const publishRequestSchema = z.object({
+  postId: z.string().regex(uuidRegex, "Invalid UUID format for postId")
+});
 
 serve(async (req) => {
   // Handle CORS preflight
@@ -64,14 +69,30 @@ serve(async (req) => {
 
     console.log(`User ${user.id} authorized with roles:`, roles.map(r => r.role));
 
-    const { postId }: PublishRequest = await req.json();
-
-    if (!postId) {
+    // Parse and validate input
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
       return new Response(
-        JSON.stringify({ error: "postId is required" }),
+        JSON.stringify({ error: "Invalid JSON body" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    const parseResult = publishRequestSchema.safeParse(body);
+    if (!parseResult.success) {
+      console.error("Input validation failed:", parseResult.error.issues);
+      return new Response(
+        JSON.stringify({ 
+          error: "Invalid input", 
+          details: parseResult.error.issues.map(i => i.message)
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const { postId } = parseResult.data;
 
     // Fetch the post with its details
     const { data: post, error: postError } = await supabase
@@ -205,7 +226,7 @@ serve(async (req) => {
   } catch (error: any) {
     console.error("Error in publish-social-post:", error);
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: "Internal server error" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

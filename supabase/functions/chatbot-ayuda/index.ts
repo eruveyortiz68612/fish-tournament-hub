@@ -1,9 +1,22 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
+
+// Input validation schema
+const messageSchema = z.object({
+  role: z.enum(['user', 'assistant', 'system']),
+  content: z.string().min(1, "Message content cannot be empty").max(4000, "Message content too long")
+});
+
+const chatbotInputSchema = z.object({
+  messages: z.array(messageSchema)
+    .min(1, "At least one message is required")
+    .max(20, "Too many messages in conversation")
+});
 
 const systemPrompt = `Eres el asistente virtual oficial del Torneo de Pesca. Tu rol es ayudar a los participantes con todas sus dudas sobre el torneo. Responde de manera amable, clara y concisa en español.
 
@@ -60,7 +73,30 @@ serve(async (req) => {
   }
 
   try {
-    const { messages } = await req.json();
+    // Parse and validate input
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return new Response(
+        JSON.stringify({ error: "Invalid JSON body" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const parseResult = chatbotInputSchema.safeParse(body);
+    if (!parseResult.success) {
+      console.error("Input validation failed:", parseResult.error.issues);
+      return new Response(
+        JSON.stringify({ 
+          error: "Datos de entrada inválidos", 
+          details: parseResult.error.issues.map(i => i.message)
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const { messages } = parseResult.data;
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     
     if (!LOVABLE_API_KEY) {
@@ -109,7 +145,7 @@ serve(async (req) => {
     });
   } catch (e) {
     console.error("Chatbot error:", e);
-    return new Response(JSON.stringify({ error: e instanceof Error ? e.message : "Error desconocido" }), {
+    return new Response(JSON.stringify({ error: "Error interno del servidor" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });

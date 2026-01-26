@@ -1,9 +1,17 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+// Input validation schema
+const seedActionSchema = z.object({
+  action: z.enum(['seed', 'clear', 'verify'], {
+    errorMap: () => ({ message: "Action must be 'seed', 'clear', or 'verify'" })
+  })
+});
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -15,7 +23,29 @@ Deno.serve(async (req) => {
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    const { action } = await req.json();
+    // Parse and validate input
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return new Response(
+        JSON.stringify({ error: "Invalid JSON body" }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const parseResult = seedActionSchema.safeParse(body);
+    if (!parseResult.success) {
+      return new Response(
+        JSON.stringify({ 
+          error: "Acción no válida. Use: seed, clear, verify",
+          details: parseResult.error.issues.map(i => i.message)
+        }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const { action } = parseResult.data;
     const results: { step: string; success: boolean; message: string; data?: any }[] = [];
 
     // Helper para agregar resultados
@@ -246,6 +276,7 @@ Deno.serve(async (req) => {
       });
     }
 
+    // This should never be reached due to zod validation, but keeping for safety
     return new Response(JSON.stringify({ error: 'Acción no válida. Use: seed, clear, verify' }), {
       status: 400,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -253,7 +284,7 @@ Deno.serve(async (req) => {
 
   } catch (error: any) {
     console.error('Error en seed-test-data:', error);
-    return new Response(JSON.stringify({ error: error.message }), {
+    return new Response(JSON.stringify({ error: "Internal server error" }), {
       status: 500,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
