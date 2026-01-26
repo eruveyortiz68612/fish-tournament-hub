@@ -50,6 +50,9 @@ const Admin = () => {
   const [creatingTorneo, setCreatingTorneo] = useState(false);
   const [editCostosDialogOpen, setEditCostosDialogOpen] = useState(false);
   const [editingTorneo, setEditingTorneo] = useState<any>(null);
+  const [deleteUserDialogOpen, setDeleteUserDialogOpen] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<UserProfile | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
   const [editedCostoInscripcion, setEditedCostoInscripcion] = useState<string>("0.00");
   const [editedPollas, setEditedPollas] = useState<any[]>([]);
   const [savingCostos, setSavingCostos] = useState(false);
@@ -166,6 +169,35 @@ const Admin = () => {
     } catch (error: any) {
       console.error("Error al eliminar rol:", error);
       toast.error("Error al eliminar rol");
+    }
+  };
+
+  const handleDeleteUser = (profile: UserProfile) => {
+    setUserToDelete(profile);
+    setDeleteUserDialogOpen(true);
+  };
+
+  const deleteUser = async () => {
+    if (!userToDelete) return;
+
+    setDeletingUser(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('delete-user', {
+        body: { userId: userToDelete.user_id }
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+
+      toast.success("Usuario eliminado exitosamente");
+      fetchData();
+      setDeleteUserDialogOpen(false);
+      setUserToDelete(null);
+    } catch (error: any) {
+      console.error("Error al eliminar usuario:", error);
+      toast.error(error.message || "Error al eliminar el usuario");
+    } finally {
+      setDeletingUser(false);
     }
   };
 
@@ -493,6 +525,7 @@ const Admin = () => {
                   <TableHead>Roles</TableHead>
                   <TableHead>Agregar Rol</TableHead>
                   <TableHead>Fecha Registro</TableHead>
+                  <TableHead className="w-[80px]">Acciones</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -566,6 +599,16 @@ const Admin = () => {
                       </TableCell>
                       <TableCell className="text-sm text-muted-foreground">
                         {new Date(profile.created_at).toLocaleDateString('es-ES')}
+                      </TableCell>
+                      <TableCell>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                          onClick={() => handleDeleteUser(profile)}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
                       </TableCell>
                     </TableRow>
                   );
@@ -1018,6 +1061,35 @@ const Admin = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Dialog para confirmar eliminación de usuario */}
+      <AlertDialog open={deleteUserDialogOpen} onOpenChange={setDeleteUserDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>¿Eliminar usuario?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta acción eliminará permanentemente al usuario <strong>{userToDelete?.nombre || userToDelete?.email}</strong> y todos sus datos asociados. Esta acción no se puede deshacer.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingUser}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction 
+              onClick={deleteUser} 
+              disabled={deletingUser}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deletingUser ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Eliminando...
+                </>
+              ) : (
+                "Eliminar"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Layout>
   );
 };
