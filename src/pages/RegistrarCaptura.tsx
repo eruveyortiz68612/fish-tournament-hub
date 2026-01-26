@@ -219,12 +219,9 @@ export default function RegistrarCaptura() {
 
       if (uploadError) throw uploadError;
 
-      // Obtener URL pública
-      const { data: { publicUrl } } = supabase.storage
-        .from('capturas')
-        .getPublicUrl(fileName);
-
-      return publicUrl;
+      // Return just the file path for private bucket
+      // Signed URLs will be generated when viewing
+      return fileName;
     } catch (error: any) {
       console.error("Error al subir archivo:", error);
       toast.error("Error al subir el archivo");
