@@ -21,8 +21,38 @@ serve(async (req: Request) => {
     }
 
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-    const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+    const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+    // Verify authentication
+    const authHeader = req.headers.get('Authorization');
+    let userId: string | null = null;
+    let isStaff = false;
+    let isTeamMember = false;
+
+    if (authHeader?.startsWith('Bearer ')) {
+      const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+        global: { headers: { Authorization: authHeader } }
+      });
+
+      const { data: { user }, error: userError } = await userClient.auth.getUser();
+      if (!userError && user) {
+        userId = user.id;
+
+        // Check if user is staff (ADMIN or FINANZAS)
+        const serviceClient = createClient(supabaseUrl, supabaseServiceKey);
+        const { data: roles } = await serviceClient
+          .from('user_roles')
+          .select('role')
+          .eq('user_id', user.id)
+          .in('role', ['ADMIN', 'FINANZAS']);
+
+        isStaff = !!(roles && roles.length > 0);
+      }
+    }
+
+    // Use service role to fetch inscription
+    const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     // Fetch inscription data
     const { data: inscripcion, error: inscError } = await supabase
@@ -39,6 +69,26 @@ serve(async (req: Request) => {
     if (inscError || !inscripcion) {
       console.error("Error fetching inscripcion:", inscError);
       return new Response("Inscripción no encontrada", { status: 404, headers: corsHeaders });
+    }
+
+    // Check if user is team member (if authenticated)
+    if (userId && !isStaff) {
+      const { data: participantes } = await supabase
+        .from('participantes')
+        .select('user_id')
+        .eq('equipo_id', inscripcion.equipo_id)
+        .eq('user_id', userId);
+
+      isTeamMember = !!(participantes && participantes.length > 0);
+    }
+
+    // Access control: Allow if staff, team member, or inscription is PAGADO (public receipt)
+    const isPaid = inscripcion.estado_pago === 'PAGADO';
+    if (!isStaff && !isTeamMember && !isPaid) {
+      return new Response(
+        "No autorizado: solo miembros del equipo, staff o inscripciones pagadas pueden ver recibos", 
+        { status: 403, headers: corsHeaders }
+      );
     }
 
     // Fetch participants
@@ -223,6 +273,21 @@ serve(async (req: Request) => {
 
     // Generate PDF bytes
     const pdfBytes = await pdfDoc.save();
+
+    // Log access to audit_log
+    if (userId) {
+      await supabase.from("audit_log").insert({
+        actor_id: userId,
+        accion: "DESCARGA_RECIBO",
+        entidad: "inscripciones",
+        entidad_id: inscripcionId,
+        detalles_json: { 
+          is_staff: isStaff,
+          is_team_member: isTeamMember,
+          estado_pago: inscripcion.estado_pago
+        }
+      });
+    }
 
     return new Response(new Uint8Array(pdfBytes).buffer, {
       headers: {

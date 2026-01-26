@@ -1,8 +1,9 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Fish, Image as ImageIcon, Video } from "lucide-react";
-import { useState } from "react";
+import { Fish, Image as ImageIcon, Video, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
 
 interface Captura {
   id: string;
@@ -36,6 +37,94 @@ export default function EquipoCapturasDialog({
   capturas 
 }: EquipoCapturasDialogProps) {
   const [selectedMedia, setSelectedMedia] = useState<string | null>(null);
+  const [signedUrl, setSignedUrl] = useState<string | null>(null);
+  const [loadingMedia, setLoadingMedia] = useState(false);
+  const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
+
+  // Pre-fetch signed URLs for all capturas when dialog opens
+  useEffect(() => {
+    if (!open || capturas.length === 0) return;
+
+    const fetchSignedUrls = async () => {
+      const newSignedUrls: Record<string, string> = {};
+      
+      for (const captura of capturas) {
+        if (!captura.media_url) continue;
+        
+        try {
+          let filePath = captura.media_url;
+          if (filePath.includes('/capturas/')) {
+            const parts = filePath.split('/capturas/');
+            filePath = parts[1] || filePath;
+          }
+
+          // Skip if already a signed URL
+          if (filePath.startsWith('http') && filePath.includes('token=')) {
+            newSignedUrls[captura.id] = filePath;
+            continue;
+          }
+
+          const { data, error } = await supabase.storage
+            .from('capturas')
+            .createSignedUrl(filePath, 3600);
+
+          if (!error && data) {
+            newSignedUrls[captura.id] = data.signedUrl;
+          }
+        } catch (err) {
+          console.error('Error generating signed URL:', err);
+        }
+      }
+      
+      setSignedUrls(newSignedUrls);
+    };
+
+    fetchSignedUrls();
+  }, [open, capturas]);
+
+  // Load signed URL for selected media
+  const handleMediaClick = async (captura: Captura) => {
+    if (!captura.media_url) return;
+    
+    // Check if we already have this signed URL
+    if (signedUrls[captura.id]) {
+      setSignedUrl(signedUrls[captura.id]);
+      setSelectedMedia(captura.media_url);
+      return;
+    }
+    
+    setLoadingMedia(true);
+    try {
+      let filePath = captura.media_url;
+      if (filePath.includes('/capturas/')) {
+        const parts = filePath.split('/capturas/');
+        filePath = parts[1] || filePath;
+      }
+
+      // Already a signed URL
+      if (filePath.startsWith('http') && filePath.includes('token=')) {
+        setSignedUrl(filePath);
+        setSelectedMedia(captura.media_url);
+        setLoadingMedia(false);
+        return;
+      }
+
+      const { data, error } = await supabase.storage
+        .from('capturas')
+        .createSignedUrl(filePath, 3600);
+
+      if (error) {
+        console.error('Error creating signed URL:', error);
+      } else {
+        setSignedUrl(data.signedUrl);
+        setSelectedMedia(captura.media_url);
+      }
+    } catch (err) {
+      console.error('Error generating signed URL:', err);
+    } finally {
+      setLoadingMedia(false);
+    }
+  };
 
   if (!equipo) return null;
 
@@ -82,8 +171,9 @@ export default function EquipoCapturasDialog({
                       <TableCell>
                         {captura.media_url ? (
                           <button
-                            onClick={() => setSelectedMedia(captura.media_url)}
+                            onClick={() => handleMediaClick(captura)}
                             className="flex items-center gap-1 text-primary hover:underline"
+                            disabled={loadingMedia}
                           >
                             {isVideo(captura.media_url) ? (
                               <>
@@ -146,16 +236,23 @@ export default function EquipoCapturasDialog({
       </Dialog>
 
       {/* Modal para ver imagen/video en tamaño completo */}
-      <Dialog open={!!selectedMedia} onOpenChange={() => setSelectedMedia(null)}>
+      <Dialog open={!!selectedMedia} onOpenChange={() => {
+        setSelectedMedia(null);
+        setSignedUrl(null);
+      }}>
         <DialogContent className="max-w-4xl">
           <DialogHeader>
             <DialogTitle>Vista de captura</DialogTitle>
           </DialogHeader>
-          {selectedMedia && (
+          {loadingMedia ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+            </div>
+          ) : signedUrl && selectedMedia ? (
             <div className="mt-4">
               {isVideo(selectedMedia) ? (
                 <video 
-                  src={selectedMedia} 
+                  src={signedUrl} 
                   controls 
                   className="w-full rounded-lg"
                   autoPlay
@@ -164,11 +261,15 @@ export default function EquipoCapturasDialog({
                 </video>
               ) : (
                 <img 
-                  src={selectedMedia} 
+                  src={signedUrl} 
                   alt="Captura" 
                   className="w-full rounded-lg object-contain max-h-[70vh]"
                 />
               )}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              No se pudo cargar el medio
             </div>
           )}
         </DialogContent>

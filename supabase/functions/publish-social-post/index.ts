@@ -18,8 +18,51 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+
+    // Verify authentication
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Missing authorization header' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Verify user
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } }
+    });
+
+    const { data: { user }, error: userError } = await userClient.auth.getUser();
+    if (userError || !user) {
+      console.error('Auth error:', userError);
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized: Invalid token' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Use service role for role checks and operations
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+    // Verify user has MARKETING or ADMIN role
+    const { data: roles, error: rolesError } = await supabase
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', user.id)
+      .in('role', ['ADMIN', 'MARKETING']);
+
+    if (rolesError || !roles || roles.length === 0) {
+      console.error('Role check failed:', rolesError);
+      return new Response(
+        JSON.stringify({ error: 'Forbidden: Requires MARKETING or ADMIN role' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log(`User ${user.id} authorized with roles:`, roles.map(r => r.role));
 
     const { postId }: PublishRequest = await req.json();
 
@@ -131,11 +174,10 @@ serve(async (req) => {
       console.error("Error updating post status:", updateError);
     }
 
-    // Log the publication in audit log
-    const { data: { user } } = await supabase.auth.getUser();
+    // Log the publication in audit log with authenticated user
     await supabase.from("audit_log").insert({
-      actor_id: user?.id || null,
-      accion: "PUBLICACION_AUTOMATICA",
+      actor_id: user.id,
+      accion: "PUBLICACION_SOCIAL",
       entidad: "posts",
       entidad_id: postId,
       detalles_json: {
