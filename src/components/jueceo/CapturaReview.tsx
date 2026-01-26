@@ -53,26 +53,87 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
     return videoExtensions.some(ext => url.toLowerCase().includes(ext));
   };
 
-  // Puntos iniciales en 0 - el juez califica a su criterio
-  const getPuntosIniciales = () => 0;
+  // Calcular puntos según la tabla de reglas
+  const calcularPuntos = (peso?: number | null, longitud?: number | null) => {
+    // LIBERACIÓN
+    if (captura.tipo === "LIBERACION") {
+      let puntos = 0;
+      
+      // Puntos base por especie
+      if (captura.especie.toLowerCase().includes("marlin azul") || captura.especie.toLowerCase() === "marlin azul") {
+        puntos = 300;
+      } else if (captura.especie.toLowerCase().includes("marlin blanco") || captura.especie.toLowerCase() === "marlin blanco") {
+        puntos = 100;
+      } else {
+        // Otras especies de liberación
+        puntos = 50;
+      }
+      
+      // Bonus por TAG (+10 por ejemplar)
+      if (captura.tag) {
+        puntos += 10;
+      }
+      
+      return puntos;
+    }
+    
+    // PESAJE
+    if (captura.tipo === "PESAJE") {
+      const pesoLb = peso || 0;
+      const longitudIn = longitud || 0;
+      
+      // Si mide menos de 99", penalización de -100 puntos
+      if (longitudIn > 0 && longitudIn < 99) {
+        return -100;
+      }
+      
+      // Puntos base: 1 punto por libra
+      let puntos = pesoLb;
+      
+      // Bonus según peso
+      if (pesoLb >= 350) {
+        // Más de 350lbs: bonus de 800pts
+        puntos += 800;
+      } else if (longitudIn >= 99 && pesoLb > 0 && pesoLb < 350) {
+        // Más de 99" y menor a 350lbs: bonus de 500pts
+        puntos += 500;
+      }
+      
+      // Bonus por TAG (+10)
+      if (captura.tag) {
+        puntos += 10;
+      }
+      
+      return puntos;
+    }
+    
+    return 0;
+  };
 
   const form = useForm<ReviewFormData>({
     resolver: zodResolver(reviewSchema),
     defaultValues: {
       estado: "PUBLICADO",
       motivo_rechazo: "",
-      puntos: getPuntosIniciales(),
+      puntos: calcularPuntos(captura.peso_lb, captura.longitud_in),
       peso_lb: captura.peso_lb,
       longitud_in: captura.longitud_in,
     },
   });
 
+  // Recalcular puntos cuando cambian peso o longitud
+  const watchPeso = form.watch("peso_lb");
+  const watchLongitud = form.watch("longitud_in");
+
   const handleOpenDialog = (accion: "PUBLICADO" | "RECHAZADO") => {
     setAction(accion);
+    const puntosCalculados = accion === "PUBLICADO" 
+      ? calcularPuntos(captura.peso_lb, captura.longitud_in) 
+      : 0;
     form.reset({
       estado: accion,
       motivo_rechazo: "",
-      puntos: 0,
+      puntos: puntosCalculados,
       peso_lb: captura.peso_lb,
       longitud_in: captura.longitud_in,
     });
@@ -232,8 +293,8 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
             <div className="flex items-center gap-2">
               <Award className="h-4 w-4 text-muted-foreground" />
               <div>
-                <p className="text-xs text-muted-foreground">Puntos</p>
-                <p className="font-semibold text-primary">0 pts</p>
+                <p className="text-xs text-muted-foreground">Puntos calculados</p>
+                <p className="font-semibold text-primary">{calcularPuntos(captura.peso_lb, captura.longitud_in)} pts</p>
               </div>
             </div>
           </div>
@@ -301,7 +362,13 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
                                 placeholder="Ingresa el peso"
                                 {...field}
                                 value={field.value || ""}
-                                onChange={(e) => field.onChange(parseInt(e.target.value) || null)}
+                                onChange={(e) => {
+                                  const newPeso = parseInt(e.target.value) || null;
+                                  field.onChange(newPeso);
+                                  // Recalcular puntos automáticamente
+                                  const newPuntos = calcularPuntos(newPeso, form.getValues("longitud_in"));
+                                  form.setValue("puntos", newPuntos);
+                                }}
                               />
                             </FormControl>
                             <FormMessage />
@@ -313,14 +380,20 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
                         name="longitud_in"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Longitud (pulgadas)</FormLabel>
+                            <FormLabel>Longitud (pulgadas) *</FormLabel>
                             <FormControl>
                               <Input
                                 type="number"
                                 placeholder="Ingresa la longitud"
                                 {...field}
                                 value={field.value || ""}
-                                onChange={(e) => field.onChange(parseInt(e.target.value) || null)}
+                                onChange={(e) => {
+                                  const newLongitud = parseInt(e.target.value) || null;
+                                  field.onChange(newLongitud);
+                                  // Recalcular puntos automáticamente
+                                  const newPuntos = calcularPuntos(form.getValues("peso_lb"), newLongitud);
+                                  form.setValue("puntos", newPuntos);
+                                }}
                               />
                             </FormControl>
                             <FormMessage />
@@ -334,7 +407,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
                     name="puntos"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Puntos</FormLabel>
+                        <FormLabel>Puntos (calculados automáticamente, editable)</FormLabel>
                         <FormControl>
                           <Input
                             type="number"
@@ -342,6 +415,11 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
                             onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
                           />
                         </FormControl>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {captura.tipo === "LIBERACION" 
+                            ? "Marlín Azul: 300pts | Marlín Blanco: 100pts | +10 por TAG"
+                            : "1pt/lb + Bonus: ≥350lb=+800pts | <350lb y ≥99\"=+500pts | <99\"=-100pts"}
+                        </p>
                         <FormMessage />
                       </FormItem>
                     )}
