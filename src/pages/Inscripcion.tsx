@@ -5,20 +5,24 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { EquipoForm } from "@/components/inscripcion/EquipoForm";
 import { ParticipantesForm } from "@/components/inscripcion/ParticipantesForm";
 import { PollasSelection } from "@/components/inscripcion/PollasSelection";
 import { ResumenInscripcion } from "@/components/inscripcion/ResumenInscripcion";
+import { Badge } from "@/components/ui/badge";
 
 type Step = "equipo" | "participantes" | "pollas" | "resumen";
+
 
 export default function Inscripcion() {
   const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState<Step>("equipo");
   const [loading, setLoading] = useState(false);
+  const [checkingExisting, setCheckingExisting] = useState(true);
   const [user, setUser] = useState<any>(null);
   const [torneoActivo, setTorneoActivo] = useState<any>(null);
+  const [existingInscripcion, setExistingInscripcion] = useState<any>(null);
 
   // Datos del formulario
   const [equipoData, setEquipoData] = useState({
@@ -35,9 +39,15 @@ export default function Inscripcion() {
 
   useEffect(() => {
     checkAuth();
-    fetchTorneoActivo();
     fetchPollas();
   }, []);
+
+  // Verificar inscripción existente cuando tengamos user y torneo
+  useEffect(() => {
+    if (user && torneoActivo) {
+      checkExistingInscripcion();
+    }
+  }, [user, torneoActivo]);
 
   const checkAuth = async () => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -47,6 +57,8 @@ export default function Inscripcion() {
       return;
     }
     setUser(session.user);
+    // Cargar torneo después de autenticación
+    await fetchTorneoActivo();
   };
 
   const fetchTorneoActivo = async () => {
@@ -61,6 +73,55 @@ export default function Inscripcion() {
       setTorneoActivo(data[0]);
     } else {
       toast.error("No hay torneos activos en este momento");
+      setCheckingExisting(false);
+    }
+  };
+
+  const checkExistingInscripcion = async () => {
+    if (!user || !torneoActivo) {
+      setCheckingExisting(false);
+      return;
+    }
+
+    try {
+      // Buscar si el usuario tiene un participante en un equipo inscrito al torneo activo
+      const { data: participanteData } = await supabase
+        .from("participantes")
+        .select(`
+          equipo_id,
+          equipos!inner(
+            id,
+            nombre,
+            inscripciones!inner(
+              id,
+              torneo_id,
+              estado_pago
+            )
+          )
+        `)
+        .eq("user_id", user.id);
+
+      if (participanteData && participanteData.length > 0) {
+        // Verificar si alguno está inscrito al torneo activo
+        const inscripcionExistente = participanteData.find((p: any) => {
+          const inscripciones = p.equipos?.inscripciones || [];
+          return inscripciones.some((i: any) => i.torneo_id === torneoActivo.id);
+        });
+
+        if (inscripcionExistente) {
+          const inscripcion = inscripcionExistente.equipos.inscripciones.find(
+            (i: any) => i.torneo_id === torneoActivo.id
+          );
+          setExistingInscripcion({
+            equipo: inscripcionExistente.equipos,
+            inscripcion,
+          });
+        }
+      }
+    } catch (error) {
+      console.error("Error verificando inscripción existente:", error);
+    } finally {
+      setCheckingExisting(false);
     }
   };
 
@@ -245,6 +306,88 @@ export default function Inscripcion() {
       setLoading(false); // Solo desactivar loading si hay error
     }
   };
+
+  // Loading inicial mientras verificamos inscripción existente
+  if (checkingExisting) {
+    return (
+      <Layout>
+        <div className="container py-12 flex items-center justify-center min-h-[60vh]">
+          <div className="text-center space-y-4">
+            <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
+            <p className="text-muted-foreground">Verificando inscripciones...</p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  // Ya tiene un equipo inscrito al torneo
+  if (existingInscripcion && torneoActivo) {
+    const estadoPago = existingInscripcion.inscripcion.estado_pago;
+    const isPagado = estadoPago === "PAGADO";
+    
+    return (
+      <Layout>
+        <div className="container py-12">
+          <div className="max-w-2xl mx-auto">
+            <Card>
+              <CardHeader className="text-center">
+                {isPagado ? (
+                  <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto mb-4" />
+                ) : (
+                  <AlertCircle className="h-16 w-16 text-amber-500 mx-auto mb-4" />
+                )}
+                <CardTitle className="text-2xl">
+                  Ya tienes un equipo inscrito
+                </CardTitle>
+                <CardDescription>
+                  Tu equipo <strong className="text-foreground">{existingInscripcion.equipo.nombre}</strong> ya está inscrito en el torneo <strong className="text-foreground">{torneoActivo.nombre}</strong>
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="bg-muted/50 p-4 rounded-lg space-y-2">
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">Estado del pago:</span>
+                    <Badge variant={isPagado ? "default" : "secondary"}>
+                      {estadoPago}
+                    </Badge>
+                  </div>
+                  <div className="flex justify-between items-center">
+                    <span className="text-muted-foreground">ID Inscripción:</span>
+                    <span className="font-mono text-sm">{existingInscripcion.inscripcion.id.slice(0, 8)}...</span>
+                  </div>
+                </div>
+
+                {!isPagado && (
+                  <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-4 rounded-lg">
+                    <p className="text-amber-800 dark:text-amber-200 text-sm">
+                      Tu pago aún no ha sido procesado. Si ya realizaste el pago, puede tomar unos minutos en reflejarse.
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <Button 
+                    variant="outline" 
+                    className="flex-1"
+                    onClick={() => navigate("/")}
+                  >
+                    Volver al Inicio
+                  </Button>
+                  <Button 
+                    className="flex-1"
+                    onClick={() => navigate("/mi-equipo")}
+                  >
+                    Ver Mi Equipo
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
 
   if (!torneoActivo) {
     return (
