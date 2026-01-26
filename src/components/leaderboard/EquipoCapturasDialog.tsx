@@ -123,14 +123,8 @@ export default function EquipoCapturasDialog({
                         )}
                       </TableCell>
                       <TableCell>
-                        <Badge 
-                          variant={
-                            captura.estado === "VALIDADO" || captura.estado === "PUBLICADO" 
-                              ? "default" 
-                              : "secondary"
-                          }
-                        >
-                          {captura.estado}
+                        <Badge variant="default">
+                          PUBLICADO
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right font-bold text-primary">
