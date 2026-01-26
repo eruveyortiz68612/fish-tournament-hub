@@ -5,11 +5,12 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy } from "lucide-react";
 import { toast } from "sonner";
+import { SignedImage } from "@/components/SignedImage";
 
 const Equipos = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
@@ -17,7 +18,7 @@ const Equipos = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
   const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   const [loading, setLoading] = useState(true);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [selectedImage, setSelectedImage] = useState<{ url: string; bucket: string; title: string } | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -263,10 +264,15 @@ const Equipos = () => {
                           </h4>
                           <div 
                             className="relative w-full max-w-sm cursor-pointer rounded-lg overflow-hidden border hover:opacity-80 transition-opacity"
-                            onClick={() => setSelectedImage(equipo.permiso_foto_url)}
+                            onClick={() => setSelectedImage({ 
+                              url: equipo.permiso_foto_url, 
+                              bucket: 'permisos', 
+                              title: 'Permiso de Pesca' 
+                            })}
                           >
-                            <img
-                              src={equipo.permiso_foto_url}
+                            <SignedImage
+                              path={equipo.permiso_foto_url}
+                              bucket="permisos"
                               alt="Permiso de pesca"
                               className="w-full h-auto"
                             />
@@ -345,10 +351,15 @@ const Equipos = () => {
                                 <p className="text-sm font-medium mb-2">Ficha de Pago:</p>
                                 <div 
                                   className="relative w-full max-w-sm cursor-pointer rounded-lg overflow-hidden border hover:opacity-80 transition-opacity"
-                                  onClick={() => setSelectedImage(inscripcion.ficha_url)}
+                                  onClick={() => setSelectedImage({ 
+                                    url: inscripcion.ficha_url, 
+                                    bucket: 'comprobantes', 
+                                    title: 'Ficha de Pago' 
+                                  })}
                                 >
-                                  <img
-                                    src={inscripcion.ficha_url}
+                                  <SignedImage
+                                    path={inscripcion.ficha_url}
+                                    bucket="comprobantes"
                                     alt="Ficha de pago"
                                     className="w-full h-auto"
                                   />
@@ -416,12 +427,14 @@ const Equipos = () => {
         <Dialog open={!!selectedImage} onOpenChange={() => setSelectedImage(null)}>
           <DialogContent className="max-w-4xl">
             <DialogHeader>
-              <DialogTitle>Permiso de Pesca</DialogTitle>
+              <DialogTitle>{selectedImage?.title || 'Imagen'}</DialogTitle>
+              <DialogDescription>Vista ampliada de la imagen</DialogDescription>
             </DialogHeader>
             {selectedImage && (
-              <img
-                src={selectedImage}
-                alt="Permiso de pesca"
+              <SignedImage
+                path={selectedImage.url}
+                bucket={selectedImage.bucket}
+                alt={selectedImage.title}
                 className="w-full h-auto rounded-lg"
               />
             )}
