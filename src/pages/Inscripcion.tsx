@@ -323,48 +323,26 @@ export default function Inscripcion() {
 
   // Ya tiene un equipo inscrito al torneo
   if (existingInscripcion && torneoActivo) {
-    const estadoPago = existingInscripcion.inscripcion.estado_pago;
-    const isPagado = estadoPago === "PAGADO";
-    
     return (
       <Layout>
         <div className="container py-12">
           <div className="max-w-2xl mx-auto">
             <Card>
               <CardHeader className="text-center">
-                {isPagado ? (
-                  <CheckCircle2 className="h-16 w-16 text-green-500 mx-auto mb-4" />
-                ) : (
-                  <AlertCircle className="h-16 w-16 text-amber-500 mx-auto mb-4" />
-                )}
+                <AlertCircle className="h-16 w-16 text-amber-500 mx-auto mb-4" />
                 <CardTitle className="text-2xl">
-                  Ya tienes un equipo inscrito
+                  Ya tienes un equipo registrado
                 </CardTitle>
-                <CardDescription>
-                  Tu equipo <strong className="text-foreground">{existingInscripcion.equipo.nombre}</strong> ya está inscrito en el torneo <strong className="text-foreground">{torneoActivo.nombre}</strong>
+                <CardDescription className="text-base">
+                  No puedes inscribir otro equipo mientras tengas uno activo en este torneo.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="bg-muted/50 p-4 rounded-lg space-y-2">
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">Estado del pago:</span>
-                    <Badge variant={isPagado ? "default" : "secondary"}>
-                      {estadoPago}
-                    </Badge>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-muted-foreground">ID Inscripción:</span>
-                    <span className="font-mono text-sm">{existingInscripcion.inscripcion.id.slice(0, 8)}...</span>
-                  </div>
+                <div className="bg-muted/50 p-4 rounded-lg text-center">
+                  <p className="text-muted-foreground">
+                    Tu equipo <strong className="text-foreground">{existingInscripcion.equipo.nombre}</strong> ya está inscrito en <strong className="text-foreground">{torneoActivo.nombre}</strong>
+                  </p>
                 </div>
-
-                {!isPagado && (
-                  <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 p-4 rounded-lg">
-                    <p className="text-amber-800 dark:text-amber-200 text-sm">
-                      Tu pago aún no ha sido procesado. Si ya realizaste el pago, puede tomar unos minutos en reflejarse.
-                    </p>
-                  </div>
-                )}
 
                 <div className="flex flex-col sm:flex-row gap-3">
                   <Button 
