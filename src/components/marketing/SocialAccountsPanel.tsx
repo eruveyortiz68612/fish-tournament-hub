@@ -68,8 +68,9 @@ export const SocialAccountsPanel = () => {
 
   const fetchAccounts = async () => {
     try {
+      // Use the safe view that excludes OAuth tokens for security
       const { data, error } = await supabase
-        .from("social_accounts")
+        .from("social_accounts_safe")
         .select("*")
         .order("platform");
 

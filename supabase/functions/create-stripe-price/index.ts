@@ -1,17 +1,19 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@18.5.0";
+import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-interface CreatePriceRequest {
-  productName: string;
-  amount: number; // Amount in cents (MXN)
-  description?: string;
-  metadata?: Record<string, string>;
-}
+// Input validation schema
+const createPriceSchema = z.object({
+  productName: z.string().min(1, "Product name is required").max(100, "Product name too long"),
+  amount: z.number().int("Amount must be an integer").positive("Amount must be positive").max(99999999, "Amount exceeds maximum"),
+  description: z.string().max(500, "Description too long").optional(),
+  metadata: z.record(z.string()).optional()
+});
 
 serve(async (req) => {
   // Handle CORS preflight requests
@@ -29,11 +31,31 @@ serve(async (req) => {
       apiVersion: "2025-08-27.basil",
     });
 
-    const { productName, amount, description, metadata }: CreatePriceRequest = await req.json();
-
-    if (!productName || !amount) {
-      throw new Error("productName y amount son requeridos");
+    // Parse and validate input
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return new Response(
+        JSON.stringify({ success: false, error: "Invalid JSON body" }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
+
+    const parseResult = createPriceSchema.safeParse(body);
+    if (!parseResult.success) {
+      console.error("Input validation failed:", parseResult.error.issues);
+      return new Response(
+        JSON.stringify({ 
+          success: false, 
+          error: "Invalid input", 
+          details: parseResult.error.issues.map(i => i.message)
+        }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const { productName, amount, description, metadata } = parseResult.data;
 
     console.log(`[CREATE-STRIPE-PRICE] Creando producto: ${productName}, monto: ${amount} centavos MXN`);
 
