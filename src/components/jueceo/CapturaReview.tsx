@@ -246,14 +246,14 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
                   <Weight className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-xs text-muted-foreground">Peso</p>
-                    <p className="font-semibold">{captura.peso_lb} kg</p>
+                    <p className="font-semibold">{captura.peso_lb} lb</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Ruler className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-xs text-muted-foreground">Longitud</p>
-                    <p className="font-semibold">{captura.longitud_in} cm</p>
+                    <p className="font-semibold">{captura.longitud_in}"</p>
                   </div>
                 </div>
               </>
@@ -323,7 +323,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
                         name="peso_lb"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Peso (kg) *</FormLabel>
+                            <FormLabel>Peso (libras) *</FormLabel>
                             <FormControl>
                               <Input
                                 type="number"
@@ -342,7 +342,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
                         name="longitud_in"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Longitud (cm)</FormLabel>
+                            <FormLabel>Longitud (pulgadas)</FormLabel>
                             <FormControl>
                               <Input
                                 type="number"

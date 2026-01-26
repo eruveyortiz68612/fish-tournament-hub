@@ -69,8 +69,8 @@ export default function EquipoCapturasDialog({
                     <TableHead>Media</TableHead>
                     <TableHead>Especie</TableHead>
                     <TableHead>Tipo</TableHead>
-                    <TableHead>Peso (kg)</TableHead>
-                    <TableHead>Longitud (cm)</TableHead>
+                    <TableHead>Peso (lb)</TableHead>
+                    <TableHead>Longitud (in)</TableHead>
                     <TableHead>TAG</TableHead>
                     <TableHead>Estado</TableHead>
                     <TableHead className="text-right">Puntos</TableHead>
@@ -110,10 +110,10 @@ export default function EquipoCapturasDialog({
                         </Badge>
                       </TableCell>
                       <TableCell className="font-medium">
-                        {captura.peso_lb ? `${captura.peso_lb} kg` : "-"}
+                        {captura.peso_lb ? `${captura.peso_lb} lb` : "-"}
                       </TableCell>
                       <TableCell className="font-medium">
-                        {captura.longitud_in ? `${captura.longitud_in} cm` : "-"}
+                        {captura.longitud_in ? `${captura.longitud_in} in` : "-"}
                       </TableCell>
                       <TableCell>
                         {captura.tag ? (
