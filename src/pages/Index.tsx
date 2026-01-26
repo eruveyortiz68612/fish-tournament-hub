@@ -208,15 +208,12 @@ const Index = () => {
                         </p>
                       )}
                     </div>
-                    <div className="grid grid-cols-3 gap-3 mt-6">
+                    <div className="grid grid-cols-2 gap-3 mt-6">
                       <Button asChild className="flex-1">
                         <Link to="/inscripcion">Inscribirse</Link>
                       </Button>
                       <Button asChild variant="outline" className="flex-1">
                         <Link to="/leaderboard">Ver Resultados</Link>
-                      </Button>
-                      <Button asChild variant="outline" className="flex-1">
-                        <Link to={`/equipos?torneo=${torneo.id}`}>Ver Equipos</Link>
                       </Button>
                     </div>
                   </CardContent>
