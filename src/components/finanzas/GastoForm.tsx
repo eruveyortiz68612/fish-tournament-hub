@@ -25,28 +25,31 @@ interface GastoFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
-  torneoActivo: any;
+  torneosActivos: any[];
   gasto?: any;
 }
 
-export function GastoForm({ open, onOpenChange, onSuccess, torneoActivo, gasto }: GastoFormProps) {
+export function GastoForm({ open, onOpenChange, onSuccess, torneosActivos, gasto }: GastoFormProps) {
   const [loading, setLoading] = useState(false);
   const [comprobante, setComprobante] = useState<File | null>(null);
   const [comprobanteUrl, setComprobanteUrl] = useState<string | null>(gasto?.comprobante_url || null);
+
+  // Get first active tournament as default
+  const defaultTorneoId = torneosActivos.length > 0 ? torneosActivos[0].id : "";
 
   const form = useForm<GastoFormData>({
     resolver: zodResolver(gastoSchema),
     defaultValues: gasto ? {
       categoria: gasto.categoria || "",
       proveedor: gasto.proveedor || "",
-      monto: gasto.monto || 0,
-      torneo_id: gasto.torneo_id || torneoActivo?.id || "",
+      monto: (gasto.monto || 0) / 100, // Convert from cents to pesos for display
+      torneo_id: gasto.torneo_id || defaultTorneoId,
       fecha: gasto.fecha ? new Date(gasto.fecha).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
     } : {
       categoria: "Operación",
       proveedor: "",
       monto: 0,
-      torneo_id: torneoActivo?.id || "",
+      torneo_id: defaultTorneoId,
       fecha: new Date().toISOString().split('T')[0],
     },
   });
@@ -90,13 +93,16 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneoActivo, gasto }
         comprobanteUrlFinal = await uploadComprobante();
       }
 
+      // Convert pesos to cents for storage
+      const montoEnCentavos = Math.round(data.monto * 100);
+
       if (gasto) {
         const { error } = await supabase
           .from("gastos")
           .update({
             categoria: data.categoria,
             proveedor: data.proveedor,
-            monto: data.monto,
+            monto: montoEnCentavos,
             torneo_id: data.torneo_id,
             fecha: data.fecha,
             comprobante_url: comprobanteUrlFinal,
@@ -111,7 +117,7 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneoActivo, gasto }
           .insert({
             categoria: data.categoria,
             proveedor: data.proveedor,
-            monto: data.monto,
+            monto: montoEnCentavos,
             torneo_id: data.torneo_id,
             fecha: data.fecha,
             comprobante_url: comprobanteUrlFinal,
@@ -205,12 +211,38 @@ export function GastoForm({ open, onOpenChange, onSuccess, torneoActivo, gasto }
               )}
             />
 
-            <div className="rounded-md bg-muted p-3">
-              <div className="text-sm font-medium">Torneo</div>
-              <div className="text-sm text-muted-foreground mt-1">
-                {torneoActivo?.nombre || "No hay torneo activo"}
-              </div>
-            </div>
+            <FormField
+              control={form.control}
+              name="torneo_id"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Torneo</FormLabel>
+                  {torneosActivos.length > 1 ? (
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Selecciona el torneo" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {torneosActivos.map((torneo) => (
+                          <SelectItem key={torneo.id} value={torneo.id}>
+                            {torneo.nombre}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <div className="rounded-md bg-muted p-3">
+                      <div className="text-sm text-muted-foreground">
+                        {torneosActivos[0]?.nombre || "No hay torneo activo"}
+                      </div>
+                    </div>
+                  )}
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
             <FormField
               control={form.control}

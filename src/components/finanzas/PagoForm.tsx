@@ -29,24 +29,27 @@ interface PagoFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
-  torneoActivo: any;
+  torneosActivos: any[];
   pago?: any;
 }
 
-export function PagoForm({ open, onOpenChange, onSuccess, torneoActivo, pago }: PagoFormProps) {
+export function PagoForm({ open, onOpenChange, onSuccess, torneosActivos, pago }: PagoFormProps) {
   const [loading, setLoading] = useState(false);
   const [comprobante, setComprobante] = useState<File | null>(null);
   const [comprobanteUrl, setComprobanteUrl] = useState<string | null>(pago?.comprobante_url || null);
+
+  // Get first active tournament as default
+  const defaultTorneoId = torneosActivos.length > 0 ? torneosActivos[0].id : "";
 
   const form = useForm<PagoFormData>({
     resolver: zodResolver(pagoSchema),
     defaultValues: pago ? {
       concepto: pago.concepto || "",
-      monto: pago.monto || 0,
+      monto: (pago.monto || 0) / 100, // Convert from cents to pesos for display
       beneficiario: pago.beneficiario || "",
       cuenta_destino: pago.cuenta_destino || "",
       referencia: pago.referencia || "",
-      torneo_id: pago.torneo_id || torneoActivo?.id || "",
+      torneo_id: pago.torneo_id || defaultTorneoId,
       fecha_programada: pago.fecha_programada || new Date().toISOString().split('T')[0],
       notas: pago.notas || "",
     } : {
@@ -55,7 +58,7 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneoActivo, pago }: 
       beneficiario: "",
       cuenta_destino: "",
       referencia: "",
-      torneo_id: torneoActivo?.id || "",
+      torneo_id: defaultTorneoId,
       fecha_programada: new Date().toISOString().split('T')[0],
       notas: "",
     },
@@ -103,12 +106,15 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneoActivo, pago }: 
         comprobanteUrlFinal = await uploadComprobante();
       }
 
+      // Convert pesos to cents for storage
+      const montoEnCentavos = Math.round(data.monto * 100);
+
       if (pago) {
         const { error } = await supabase
           .from("pagos")
           .update({
             concepto: data.concepto,
-            monto: data.monto,
+            monto: montoEnCentavos,
             beneficiario: data.beneficiario,
             cuenta_destino: data.cuenta_destino || null,
             referencia: data.referencia || null,
@@ -126,7 +132,7 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneoActivo, pago }: 
           .from("pagos")
           .insert({
             concepto: data.concepto,
-            monto: data.monto,
+            monto: montoEnCentavos,
             beneficiario: data.beneficiario,
             cuenta_destino: data.cuenta_destino || null,
             referencia: data.referencia || null,
@@ -258,12 +264,38 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneoActivo, pago }: 
               )}
             />
 
-            <div className="rounded-md bg-muted p-3">
-              <div className="text-sm font-medium">Torneo</div>
-              <div className="text-sm text-muted-foreground mt-1">
-                {torneoActivo?.nombre || "No hay torneo activo"}
-              </div>
-            </div>
+            <FormField
+              control={form.control}
+              name="torneo_id"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Torneo</FormLabel>
+                  {torneosActivos.length > 1 ? (
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Selecciona el torneo" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {torneosActivos.map((torneo) => (
+                          <SelectItem key={torneo.id} value={torneo.id}>
+                            {torneo.nombre}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <div className="rounded-md bg-muted p-3">
+                      <div className="text-sm text-muted-foreground">
+                        {torneosActivos[0]?.nombre || "No hay torneo activo"}
+                      </div>
+                    </div>
+                  )}
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
 
             <FormField
               control={form.control}
