@@ -198,23 +198,25 @@ export default function Inscripcion() {
         permisoFotoUrl = publicUrl;
       }
 
-      // 2. Crear equipo (sin .select() para evitar conflicto RLS)
-      const { data: equipoInserted, error: equipoError } = await supabase
+      // 2. Crear equipo
+      // Importante: generamos el ID en el cliente y NO hacemos .select() aquí,
+      // porque leer el equipo inmediatamente después puede chocar con RLS
+      // (aún no existe el participante vinculado al user).
+      const equipoId = crypto.randomUUID();
+
+      const { error: equipoError } = await supabase
         .from("equipos")
         .insert({
+          id: equipoId,
           nombre: equipoData.nombre,
           capitan: equipoData.capitan,
           contacto: equipoData.contacto,
           permiso_num: equipoData.permisoNum,
           permiso_vigencia: equipoData.permisoVigencia,
           permiso_foto_url: permisoFotoUrl,
-        })
-        .select("id")
-        .single();
+        });
 
       if (equipoError) throw equipoError;
-      
-      const equipoId = equipoInserted.id;
 
       // 3. Crear participantes
       // Vincular el primer participante (capitán) con el usuario autenticado
