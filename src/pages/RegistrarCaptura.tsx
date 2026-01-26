@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Loader2, Fish, Upload, WifiOff, CloudOff } from "lucide-react";
+import { Loader2, Fish, Upload, WifiOff, CloudOff, ShieldAlert } from "lucide-react";
 import { useOffline } from "@/hooks/useOffline";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,8 @@ export default function RegistrarCaptura() {
   const [equipoId, setEquipoId] = useState<string | null>(null);
   const [torneoActivo, setTorneoActivo] = useState<any>(null);
   const [offlineCapturas, setOfflineCapturas] = useState<any[]>([]);
+  const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
+  const [checkingRole, setCheckingRole] = useState(true);
   
   const { 
     isOnline, 
@@ -69,7 +71,23 @@ export default function RegistrarCaptura() {
       return;
     }
     setUser(session.user);
+    await checkRestrictedRoles(session.user.id);
     await fetchUserEquipo(session.user.id);
+  };
+
+  const checkRestrictedRoles = async (userId: string) => {
+    const restrictedRoles: Array<"ADMIN" | "JUEZ" | "FINANZAS" | "MARKETING"> = ["ADMIN", "JUEZ", "FINANZAS", "MARKETING"];
+    
+    const { data } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userId)
+      .in("role", restrictedRoles);
+
+    if (data && data.length > 0) {
+      setHasRestrictedRole(true);
+    }
+    setCheckingRole(false);
   };
 
   const fetchUserEquipo = async (userId: string) => {
@@ -331,6 +349,52 @@ export default function RegistrarCaptura() {
       setLoading(false);
     }
   };
+
+  // Loading while checking role
+  if (checkingRole) {
+    return (
+      <Layout>
+        <div className="container py-12 flex items-center justify-center min-h-[60vh]">
+          <div className="text-center space-y-4">
+            <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
+            <p className="text-muted-foreground">Verificando permisos...</p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  // Usuario con rol restringido (admin, juez, finanzas, marketing)
+  if (hasRestrictedRole) {
+    return (
+      <Layout>
+        <div className="container py-12">
+          <div className="max-w-2xl mx-auto">
+            <Card>
+              <CardHeader className="text-center">
+                <ShieldAlert className="h-16 w-16 text-red-500 mx-auto mb-4" />
+                <CardTitle className="text-2xl">
+                  No puedes registrar capturas
+                </CardTitle>
+                <CardDescription className="text-base">
+                  Los usuarios con roles de staff (Admin, Juez, Finanzas o Marketing) no pueden inscribir equipos ni registrar capturas.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button 
+                  variant="outline" 
+                  className="w-full"
+                  onClick={() => navigate("/")}
+                >
+                  Volver al Inicio
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
 
   if (!torneoActivo && isOnline) {
     return (

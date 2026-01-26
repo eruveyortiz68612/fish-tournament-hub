@@ -5,7 +5,7 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle2, ShieldAlert } from "lucide-react";
 import { EquipoForm } from "@/components/inscripcion/EquipoForm";
 import { ParticipantesForm } from "@/components/inscripcion/ParticipantesForm";
 import { PollasSelection } from "@/components/inscripcion/PollasSelection";
@@ -23,7 +23,7 @@ export default function Inscripcion() {
   const [user, setUser] = useState<any>(null);
   const [torneoActivo, setTorneoActivo] = useState<any>(null);
   const [existingInscripcion, setExistingInscripcion] = useState<any>(null);
-
+  const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
   // Datos del formulario
   const [equipoData, setEquipoData] = useState({
     nombre: "",
@@ -42,12 +42,29 @@ export default function Inscripcion() {
     fetchPollas();
   }, []);
 
-  // Verificar inscripción existente cuando tengamos user y torneo
+  // Verificar inscripción existente y roles cuando tengamos user y torneo
   useEffect(() => {
     if (user && torneoActivo) {
       checkExistingInscripcion();
+      checkRestrictedRoles();
     }
   }, [user, torneoActivo]);
+
+  const checkRestrictedRoles = async () => {
+    if (!user) return;
+
+    const restrictedRoles: Array<"ADMIN" | "JUEZ" | "FINANZAS" | "MARKETING"> = ["ADMIN", "JUEZ", "FINANZAS", "MARKETING"];
+    
+    const { data } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", user.id)
+      .in("role", restrictedRoles);
+
+    if (data && data.length > 0) {
+      setHasRestrictedRole(true);
+    }
+  };
 
   const checkAuth = async () => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -315,6 +332,38 @@ export default function Inscripcion() {
           <div className="text-center space-y-4">
             <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
             <p className="text-muted-foreground">Verificando inscripciones...</p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  // Usuario con rol restringido (admin, juez, finanzas, marketing)
+  if (hasRestrictedRole) {
+    return (
+      <Layout>
+        <div className="container py-12">
+          <div className="max-w-2xl mx-auto">
+            <Card>
+              <CardHeader className="text-center">
+                <ShieldAlert className="h-16 w-16 text-red-500 mx-auto mb-4" />
+                <CardTitle className="text-2xl">
+                  No puedes inscribir un equipo
+                </CardTitle>
+                <CardDescription className="text-base">
+                  Los usuarios con roles de staff (Admin, Juez, Finanzas o Marketing) no pueden inscribir equipos ni registrar capturas.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button 
+                  variant="outline" 
+                  className="w-full"
+                  onClick={() => navigate("/")}
+                >
+                  Volver al Inicio
+                </Button>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </Layout>
