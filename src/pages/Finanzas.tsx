@@ -84,7 +84,7 @@ const Finanzas = () => {
         supabase.from("conciliaciones").select("*").order("fecha", { ascending: false }),
         supabase.from("pagos").select("*").order("fecha_programada", { ascending: false }),
         supabase.from("cuentas_por_cobrar").select("*").order("fecha_programada", { ascending: false }),
-        supabase.from("torneos").select("id, nombre, activo")
+        supabase.from("torneos").select("id, nombre, activo, finalizado")
       ]);
 
       setIngresos(ingresosData.data || []);
@@ -95,8 +95,8 @@ const Finanzas = () => {
       setCuentasPorCobrar(cuentasPorCobrarData.data || []);
       setTorneos(torneosData.data || []);
       
-      // Set active torneos (can be multiple)
-      const activos = (torneosData.data || []).filter(t => t.activo === true);
+      // Set active torneos (activo=true AND finalizado=false)
+      const activos = (torneosData.data || []).filter(t => t.activo === true && t.finalizado === false);
       setTorneosActivos(activos);
     } catch (error) {
       toast.error("Error al cargar datos financieros");
