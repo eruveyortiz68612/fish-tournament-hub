@@ -53,44 +53,15 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
     return videoExtensions.some(ext => url.toLowerCase().includes(ext));
   };
 
-  // Calcular puntos según las reglas
-  const calcularPuntos = () => {
-    if (captura.tipo === "LIBERACION") {
-      let puntos = 0;
-      if (captura.especie === "Marlin Azul") puntos = 300;
-      else if (captura.especie === "Marlin Blanco") puntos = 100;
-      else if (captura.especie === "Marlin Rayado") puntos = 100;
-      else puntos = 50;
-      
-      if (captura.tag) puntos += 10;
-      return puntos;
-    } else if (captura.tipo === "PESAJE") {
-      const peso = captura.peso_lb || 0;
-      const longitud = captura.longitud_in || 0;
-      
-      if (longitud < 99) {
-        return -100; // Penalización
-      }
-      
-      let puntos = peso; // 1 punto por libra
-      
-      if (peso >= 350) {
-        puntos += 800;
-      } else if (longitud > 99 && peso < 350) {
-        puntos += 500;
-      }
-      
-      return puntos;
-    }
-    return 0;
-  };
+  // Puntos iniciales en 0 - el juez califica a su criterio
+  const getPuntosIniciales = () => 0;
 
   const form = useForm<ReviewFormData>({
     resolver: zodResolver(reviewSchema),
     defaultValues: {
       estado: "PUBLICADO",
       motivo_rechazo: "",
-      puntos: calcularPuntos(),
+      puntos: getPuntosIniciales(),
       peso_lb: captura.peso_lb,
       longitud_in: captura.longitud_in,
     },
@@ -101,7 +72,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
     form.reset({
       estado: accion,
       motivo_rechazo: "",
-      puntos: accion === "PUBLICADO" ? calcularPuntos() : 0,
+      puntos: 0,
       peso_lb: captura.peso_lb,
       longitud_in: captura.longitud_in,
     });
@@ -261,8 +232,8 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
             <div className="flex items-center gap-2">
               <Award className="h-4 w-4 text-muted-foreground" />
               <div>
-                <p className="text-xs text-muted-foreground">Puntos calculados</p>
-                <p className="font-semibold text-primary">{calcularPuntos()} pts</p>
+                <p className="text-xs text-muted-foreground">Puntos</p>
+                <p className="font-semibold text-muted-foreground">A criterio del juez</p>
               </div>
             </div>
           </div>
