@@ -594,6 +594,41 @@ export type Database = {
           },
         ]
       }
+      post_approvals: {
+        Row: {
+          approved: boolean
+          comentario: string | null
+          created_at: string
+          id: string
+          post_id: string
+          user_id: string
+        }
+        Insert: {
+          approved: boolean
+          comentario?: string | null
+          created_at?: string
+          id?: string
+          post_id: string
+          user_id: string
+        }
+        Update: {
+          approved?: boolean
+          comentario?: string | null
+          created_at?: string
+          id?: string
+          post_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "post_approvals_post_id_fkey"
+            columns: ["post_id"]
+            isOneToOne: false
+            referencedRelation: "posts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       posts: {
         Row: {
           created_at: string
@@ -601,6 +636,7 @@ export type Database = {
           fecha_comprometida: string
           id: string
           media_url: string | null
+          plataformas: Database["public"]["Enums"]["social_platform"][] | null
           publicado_url: string | null
           sponsor_id: string
           texto: string
@@ -612,6 +648,7 @@ export type Database = {
           fecha_comprometida: string
           id?: string
           media_url?: string | null
+          plataformas?: Database["public"]["Enums"]["social_platform"][] | null
           publicado_url?: string | null
           sponsor_id: string
           texto: string
@@ -623,6 +660,7 @@ export type Database = {
           fecha_comprometida?: string
           id?: string
           media_url?: string | null
+          plataformas?: Database["public"]["Enums"]["social_platform"][] | null
           publicado_url?: string | null
           sponsor_id?: string
           texto?: string
@@ -697,6 +735,42 @@ export type Database = {
           telefono?: string | null
           updated_at?: string
           user_id?: string
+        }
+        Relationships: []
+      }
+      social_accounts: {
+        Row: {
+          access_token: string | null
+          account_name: string
+          created_at: string
+          id: string
+          is_active: boolean | null
+          platform: Database["public"]["Enums"]["social_platform"]
+          refresh_token: string | null
+          token_expires_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          access_token?: string | null
+          account_name: string
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          platform: Database["public"]["Enums"]["social_platform"]
+          refresh_token?: string | null
+          token_expires_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string | null
+          account_name?: string
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          platform?: Database["public"]["Enums"]["social_platform"]
+          refresh_token?: string | null
+          token_expires_at?: string | null
+          updated_at?: string
         }
         Relationships: []
       }
@@ -829,6 +903,7 @@ export type Database = {
         | "PUBLICADO"
         | "RECHAZADO"
       estado_pago: "EN_REVISION" | "PAGADO" | "RECHAZADO"
+      social_platform: "TWITTER" | "INSTAGRAM" | "FACEBOOK" | "TIKTOK"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -974,6 +1049,7 @@ export const Constants = {
         "RECHAZADO",
       ],
       estado_pago: ["EN_REVISION", "PAGADO", "RECHAZADO"],
+      social_platform: ["TWITTER", "INSTAGRAM", "FACEBOOK", "TIKTOK"],
     },
   },
 } as const
