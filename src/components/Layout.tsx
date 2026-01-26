@@ -114,6 +114,9 @@ const Layout = ({ children }: LayoutProps) => {
   };
 
   const hasRole = (role: string) => roles.includes(role);
+  
+  // Staff roles cannot register teams or captures
+  const isStaffUser = hasRole("ADMIN") || hasRole("JUEZ") || hasRole("FINANZAS") || hasRole("MARKETING");
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
@@ -153,7 +156,7 @@ const Layout = ({ children }: LayoutProps) => {
               <HelpCircle className="inline h-4 w-4 mr-1" />
               Ayuda
             </Link>
-            {!checkingInscription && !hasInscription && (
+            {!checkingRoles && !checkingInscription && !hasInscription && !isStaffUser && (
               <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
                 <FileText className="inline h-4 w-4 mr-1" />
                 Inscripción
@@ -165,7 +168,7 @@ const Layout = ({ children }: LayoutProps) => {
                 Equipos
               </Link>
             )}
-            {user && (
+            {user && !checkingRoles && !isStaffUser && (
               <Link to="/registrar-captura" className="text-sm font-medium hover:text-primary transition-colors">
                 <Trophy className="inline h-4 w-4 mr-1" />
                 Registrar Captura
@@ -225,7 +228,7 @@ const Layout = ({ children }: LayoutProps) => {
                   <MobileNavLink to="/ayuda" icon={HelpCircle}>
                     Ayuda
                   </MobileNavLink>
-                  {!checkingInscription && !hasInscription && (
+                  {!checkingRoles && !checkingInscription && !hasInscription && !isStaffUser && (
                     <MobileNavLink to="/inscripcion" icon={FileText}>
                       Inscripción
                     </MobileNavLink>
@@ -235,7 +238,7 @@ const Layout = ({ children }: LayoutProps) => {
                       Equipos
                     </MobileNavLink>
                   )}
-                  {user && (
+                  {user && !checkingRoles && !isStaffUser && (
                     <MobileNavLink to="/registrar-captura" icon={Trophy}>
                       Registrar Captura
                     </MobileNavLink>
