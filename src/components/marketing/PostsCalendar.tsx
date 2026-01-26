@@ -2,19 +2,23 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { Calendar, Plus, Edit, Trash2, ExternalLink, Clock, CheckCircle, AlertCircle } from "lucide-react";
+import { Calendar, Plus, Edit, Trash2, ExternalLink, Clock, CheckCircle, AlertCircle, Users, Image, Video } from "lucide-react";
 import { toast } from "sonner";
 import { format, parseISO, isAfter, isBefore, addDays } from "date-fns";
 import { es } from "date-fns/locale";
 import { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { MediaUploader } from "./MediaUploader";
+import { PlatformSelector } from "./PlatformSelector";
+import { PostApprovalPanel } from "./PostApprovalPanel";
+
+type SocialPlatform = "TWITTER" | "INSTAGRAM" | "FACEBOOK" | "TIKTOK";
 
 interface Post {
   id: string;
@@ -24,6 +28,7 @@ interface Post {
   fecha_comprometida: string;
   estatus: string;
   publicado_url: string | null;
+  plataformas: SocialPlatform[];
   created_at: string;
   sponsors?: {
     nombre: string;
@@ -42,19 +47,29 @@ const ESTATUS_OPTIONS = [
   { value: "publicado", label: "Publicado", color: "default" },
 ];
 
+const PLATFORM_ICONS: Record<SocialPlatform, React.ReactNode> = {
+  TWITTER: <span className="text-xs">𝕏</span>,
+  INSTAGRAM: <span className="text-xs">IG</span>,
+  FACEBOOK: <span className="text-xs">FB</span>,
+  TIKTOK: <span className="text-xs">TT</span>,
+};
+
 export const PostsCalendar = () => {
   const [posts, setPosts] = useState<Post[]>([]);
   const [sponsors, setSponsors] = useState<Sponsor[]>([]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [approvalDialogOpen, setApprovalDialogOpen] = useState(false);
+  const [selectedPostForApproval, setSelectedPostForApproval] = useState<string | null>(null);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [formData, setFormData] = useState({
     sponsor_id: "",
     texto: "",
-    media_url: "",
+    media_url: null as string | null,
     fecha_comprometida: new Date(),
     estatus: "pendiente",
     publicado_url: "",
+    plataformas: [] as SocialPlatform[],
   });
 
   useEffect(() => {
@@ -74,7 +89,13 @@ export const PostsCalendar = () => {
       if (postsRes.error) throw postsRes.error;
       if (sponsorsRes.error) throw sponsorsRes.error;
 
-      setPosts(postsRes.data || []);
+      // Cast the data to include plataformas
+      const postsData = (postsRes.data || []).map(post => ({
+        ...post,
+        plataformas: (post.plataformas || []) as SocialPlatform[],
+      }));
+
+      setPosts(postsData);
       setSponsors(sponsorsRes.data || []);
     } catch (error: any) {
       console.error("Error al cargar datos:", error);
@@ -89,10 +110,11 @@ export const PostsCalendar = () => {
     setFormData({
       sponsor_id: sponsors[0]?.id || "",
       texto: "",
-      media_url: "",
+      media_url: null,
       fecha_comprometida: new Date(),
       estatus: "pendiente",
       publicado_url: "",
+      plataformas: [],
     });
     setDialogOpen(true);
   };
@@ -102,17 +124,28 @@ export const PostsCalendar = () => {
     setFormData({
       sponsor_id: post.sponsor_id,
       texto: post.texto,
-      media_url: post.media_url || "",
+      media_url: post.media_url,
       fecha_comprometida: parseISO(post.fecha_comprometida),
       estatus: post.estatus,
       publicado_url: post.publicado_url || "",
+      plataformas: post.plataformas || [],
     });
     setDialogOpen(true);
+  };
+
+  const openApprovalDialog = (postId: string) => {
+    setSelectedPostForApproval(postId);
+    setApprovalDialogOpen(true);
   };
 
   const handleSave = async () => {
     if (!formData.sponsor_id || !formData.texto) {
       toast.error("Por favor completa los campos obligatorios");
+      return;
+    }
+
+    if (formData.plataformas.length === 0) {
+      toast.error("Selecciona al menos una plataforma");
       return;
     }
 
@@ -124,6 +157,7 @@ export const PostsCalendar = () => {
         fecha_comprometida: format(formData.fecha_comprometida, "yyyy-MM-dd"),
         estatus: formData.estatus,
         publicado_url: formData.publicado_url || null,
+        plataformas: formData.plataformas,
       };
 
       if (editingPost) {
@@ -184,11 +218,6 @@ export const PostsCalendar = () => {
     }
   };
 
-  const getEstatusBadge = (estatus: string) => {
-    const option = ESTATUS_OPTIONS.find(o => o.value === estatus);
-    return option || { label: estatus, color: "outline" };
-  };
-
   const isPostOverdue = (post: Post) => {
     return post.estatus !== "publicado" && isBefore(parseISO(post.fecha_comprometida), new Date());
   };
@@ -226,7 +255,7 @@ export const PostsCalendar = () => {
               Nuevo Post
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-lg">
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{editingPost ? "Editar Post" : "Nuevo Post"}</DialogTitle>
               <DialogDescription>
@@ -261,6 +290,21 @@ export const PostsCalendar = () => {
                   rows={3}
                 />
               </div>
+
+              {/* Media Upload */}
+              <div className="space-y-2">
+                <Label>Media (Imagen o Video)</Label>
+                <MediaUploader
+                  value={formData.media_url}
+                  onChange={(url) => setFormData({ ...formData, media_url: url })}
+                />
+              </div>
+
+              {/* Platform Selector */}
+              <PlatformSelector
+                value={formData.plataformas}
+                onChange={(platforms) => setFormData({ ...formData, plataformas: platforms })}
+              />
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -311,19 +355,12 @@ export const PostsCalendar = () => {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label>URL de Media (opcional)</Label>
-                <Input
-                  value={formData.media_url}
-                  onChange={(e) => setFormData({ ...formData, media_url: e.target.value })}
-                  placeholder="https://..."
-                />
-              </div>
-
               {formData.estatus === "publicado" && (
                 <div className="space-y-2">
                   <Label>URL del Post Publicado</Label>
-                  <Input
+                  <input
+                    type="text"
+                    className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     value={formData.publicado_url}
                     onChange={(e) => setFormData({ ...formData, publicado_url: e.target.value })}
                     placeholder="https://facebook.com/..."
@@ -369,6 +406,8 @@ export const PostsCalendar = () => {
                 const sponsorName = (post as any).sponsors?.nombre || "Sponsor";
                 const overdue = isPostOverdue(post);
                 const upcoming = isPostUpcoming(post);
+                const hasMedia = !!post.media_url;
+                const isVideo = post.media_url?.includes(".mp4") || post.media_url?.includes(".mov");
 
                 return (
                   <Card 
@@ -381,9 +420,15 @@ export const PostsCalendar = () => {
                   >
                     <CardContent className="p-3 space-y-2">
                       <div className="flex justify-between items-start">
-                        <Badge variant="secondary" className="text-xs">
-                          {sponsorName}
-                        </Badge>
+                        <div className="flex items-center gap-1">
+                          <Badge variant="secondary" className="text-xs">
+                            {sponsorName}
+                          </Badge>
+                          {hasMedia && (
+                            isVideo ? <Video className="h-3 w-3 text-muted-foreground" /> 
+                                    : <Image className="h-3 w-3 text-muted-foreground" />
+                          )}
+                        </div>
                         <div className="flex gap-1">
                           <Button 
                             variant="ghost" 
@@ -403,8 +448,37 @@ export const PostsCalendar = () => {
                           </Button>
                         </div>
                       </div>
+
+                      {/* Media preview thumbnail */}
+                      {post.media_url && (
+                        <div className="rounded overflow-hidden bg-muted h-16">
+                          {isVideo ? (
+                            <video 
+                              src={post.media_url} 
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <img 
+                              src={post.media_url} 
+                              alt="Preview" 
+                              className="w-full h-full object-cover"
+                            />
+                          )}
+                        </div>
+                      )}
                       
                       <p className="text-xs line-clamp-2">{post.texto}</p>
+
+                      {/* Platforms */}
+                      {post.plataformas && post.plataformas.length > 0 && (
+                        <div className="flex gap-1">
+                          {post.plataformas.map(p => (
+                            <Badge key={p} variant="outline" className="text-[10px] px-1 py-0">
+                              {PLATFORM_ICONS[p]}
+                            </Badge>
+                          ))}
+                        </div>
+                      )}
                       
                       <div className="flex items-center justify-between text-xs text-muted-foreground">
                         <span className={cn(
@@ -429,7 +503,20 @@ export const PostsCalendar = () => {
                         )}
                       </div>
 
-                      {statusOption.value !== "publicado" && (
+                      {/* Approval button for en_diseno status */}
+                      {statusOption.value === "en_diseno" && (
+                        <Button 
+                          size="sm" 
+                          variant="outline" 
+                          className="w-full h-7 text-xs"
+                          onClick={() => openApprovalDialog(post.id)}
+                        >
+                          <Users className="h-3 w-3 mr-1" />
+                          Solicitar Aprobación
+                        </Button>
+                      )}
+
+                      {statusOption.value !== "publicado" && statusOption.value !== "en_diseno" && (
                         <Select
                           value={post.estatus}
                           onValueChange={(v) => updateEstatus(post.id, v)}
@@ -460,6 +547,27 @@ export const PostsCalendar = () => {
           </div>
         ))}
       </div>
+
+      {/* Approval Dialog */}
+      <Dialog open={approvalDialogOpen} onOpenChange={setApprovalDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Aprobación del Comité</DialogTitle>
+            <DialogDescription>
+              Los miembros del comité (Marketing + Admin) pueden votar para aprobar este post
+            </DialogDescription>
+          </DialogHeader>
+          {selectedPostForApproval && (
+            <PostApprovalPanel 
+              postId={selectedPostForApproval} 
+              onApprovalComplete={() => {
+                setApprovalDialogOpen(false);
+                fetchData();
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

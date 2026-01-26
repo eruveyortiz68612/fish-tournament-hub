@@ -3,12 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Megaphone, Users, Calendar, BarChart3 } from "lucide-react";
+import { Megaphone, Users, Calendar, BarChart3, Link as LinkIcon } from "lucide-react";
 import { toast } from "sonner";
 import { SponsorsPanel } from "@/components/marketing/SponsorsPanel";
 import { PostsCalendar } from "@/components/marketing/PostsCalendar";
 import { MarketingDashboard } from "@/components/marketing/MarketingDashboard";
 import { MarketingAlerts } from "@/components/marketing/MarketingAlerts";
+import { SocialAccountsPanel } from "@/components/marketing/SocialAccountsPanel";
 
 const Marketing = () => {
   const navigate = useNavigate();
@@ -78,7 +79,7 @@ const Marketing = () => {
         <MarketingAlerts />
 
         <Tabs defaultValue="dashboard" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3 lg:w-[500px]">
+          <TabsList className="grid w-full grid-cols-4 lg:w-[650px]">
             <TabsTrigger value="dashboard" className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4" />
               Dashboard
@@ -90,6 +91,10 @@ const Marketing = () => {
             <TabsTrigger value="posts" className="flex items-center gap-2">
               <Calendar className="h-4 w-4" />
               Posts
+            </TabsTrigger>
+            <TabsTrigger value="cuentas" className="flex items-center gap-2">
+              <LinkIcon className="h-4 w-4" />
+              Cuentas
             </TabsTrigger>
           </TabsList>
 
@@ -103,6 +108,21 @@ const Marketing = () => {
 
           <TabsContent value="posts">
             <PostsCalendar />
+          </TabsContent>
+
+          <TabsContent value="cuentas">
+            <div className="space-y-6">
+              <SocialAccountsPanel />
+              <div className="bg-muted/50 rounded-lg p-4 text-sm text-muted-foreground">
+                <h4 className="font-medium text-foreground mb-2">Nota sobre integración de redes sociales</h4>
+                <p>
+                  Para habilitar la publicación automática en cada plataforma, necesitarás configurar las 
+                  credenciales de API correspondientes (Twitter Developer, Meta Business, TikTok for Developers).
+                  Una vez configuradas, los posts aprobados se publicarán automáticamente al alcanzar el 60% 
+                  de aprobación del comité.
+                </p>
+              </div>
+            </div>
           </TabsContent>
         </Tabs>
       </div>
