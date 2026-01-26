@@ -30,13 +30,14 @@ interface CuentaPorCobrarFormProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
-  torneoActivo: any;
+  torneosActivos: any[];
   cuenta?: any;
 }
 
-export function CuentaPorCobrarForm({ open, onOpenChange, onSuccess, torneoActivo, cuenta }: CuentaPorCobrarFormProps) {
+export function CuentaPorCobrarForm({ open, onOpenChange, onSuccess, torneosActivos, cuenta }: CuentaPorCobrarFormProps) {
   const [uploading, setUploading] = useState(false);
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
+  const [selectedTorneoId, setSelectedTorneoId] = useState<string>(torneosActivos.length > 0 ? torneosActivos[0].id : "");
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -54,13 +55,14 @@ export function CuentaPorCobrarForm({ open, onOpenChange, onSuccess, torneoActiv
     if (cuenta) {
       form.reset({
         concepto: cuenta.concepto || "",
-        monto: cuenta.monto?.toString() || "",
+        monto: cuenta.monto ? (cuenta.monto / 100).toString() : "", // Convert from cents to pesos
         deudor: cuenta.deudor || "",
         fecha_programada: cuenta.fecha_programada ? new Date(cuenta.fecha_programada) : undefined,
         estado: cuenta.estado || "PENDIENTE",
         referencia: cuenta.referencia || "",
         notas: cuenta.notas || "",
       });
+      setSelectedTorneoId(cuenta.torneo_id || (torneosActivos.length > 0 ? torneosActivos[0].id : ""));
     } else {
       form.reset({
         concepto: "",
@@ -70,8 +72,9 @@ export function CuentaPorCobrarForm({ open, onOpenChange, onSuccess, torneoActiv
         referencia: "",
         notas: "",
       });
+      setSelectedTorneoId(torneosActivos.length > 0 ? torneosActivos[0].id : "");
     }
-  }, [cuenta, form]);
+  }, [cuenta, form, torneosActivos]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -98,10 +101,12 @@ export function CuentaPorCobrarForm({ open, onOpenChange, onSuccess, torneoActiv
   };
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
-    if (!torneoActivo) {
+    if (torneosActivos.length === 0) {
       toast.error("No hay torneo activo");
       return;
     }
+
+    const torneoId = selectedTorneoId || torneosActivos[0].id;
 
     try {
       setUploading(true);
@@ -114,10 +119,13 @@ export function CuentaPorCobrarForm({ open, onOpenChange, onSuccess, torneoActiv
         comprobanteUrl = await uploadComprobante(comprobanteFile);
       }
 
+      // Convert pesos to cents for storage
+      const montoEnCentavos = Math.round(parseFloat(values.monto) * 100);
+
       const dataToSave = {
-        torneo_id: torneoActivo.id,
+        torneo_id: torneoId,
         concepto: values.concepto,
-        monto: parseInt(values.monto),
+        monto: montoEnCentavos,
         deudor: values.deudor,
         fecha_programada: format(values.fecha_programada, 'yyyy-MM-dd'),
         estado: values.estado,
@@ -162,14 +170,32 @@ export function CuentaPorCobrarForm({ open, onOpenChange, onSuccess, torneoActiv
         <DialogHeader>
           <DialogTitle>{cuenta ? "Editar" : "Registrar"} Cuenta por Cobrar</DialogTitle>
         </DialogHeader>
-        {!torneoActivo ? (
+        {torneosActivos.length === 0 ? (
           <p className="text-destructive">No hay torneo activo. Por favor, activa un torneo primero.</p>
         ) : (
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-              <div className="p-3 bg-muted rounded-md">
-                <p className="text-sm font-medium">Torneo: {torneoActivo.nombre}</p>
-              </div>
+              {torneosActivos.length > 1 ? (
+                <div className="space-y-2">
+                  <FormLabel>Torneo</FormLabel>
+                  <Select value={selectedTorneoId} onValueChange={setSelectedTorneoId}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecciona el torneo" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {torneosActivos.map((torneo) => (
+                        <SelectItem key={torneo.id} value={torneo.id}>
+                          {torneo.nombre}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : (
+                <div className="p-3 bg-muted rounded-md">
+                  <p className="text-sm font-medium">Torneo: {torneosActivos[0]?.nombre}</p>
+                </div>
+              )}
 
               <FormField
                 control={form.control}

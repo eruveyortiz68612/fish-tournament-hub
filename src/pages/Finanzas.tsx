@@ -35,7 +35,7 @@ const Finanzas = () => {
   const [pagos, setPagos] = useState<any[]>([]);
   const [cuentasPorCobrar, setCuentasPorCobrar] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
-  const [torneoActivo, setTorneoActivo] = useState<any>(null);
+  const [torneosActivos, setTorneosActivos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   
   // Dialog states
@@ -95,9 +95,9 @@ const Finanzas = () => {
       setCuentasPorCobrar(cuentasPorCobrarData.data || []);
       setTorneos(torneosData.data || []);
       
-      // Set active torneo
-      const activo = torneosData.data?.find(t => t.activo === true);
-      setTorneoActivo(activo || null);
+      // Set active torneos (can be multiple)
+      const activos = (torneosData.data || []).filter(t => t.activo === true);
+      setTorneosActivos(activos);
     } catch (error) {
       toast.error("Error al cargar datos financieros");
     } finally {
@@ -852,7 +852,7 @@ const Finanzas = () => {
           open={ingresoDialogOpen}
           onOpenChange={() => handleDialogClose("ingreso")}
           onSuccess={fetchData}
-          torneoActivo={torneoActivo}
+          torneosActivos={torneosActivos}
           ingreso={editingIngreso}
         />
 
@@ -860,7 +860,7 @@ const Finanzas = () => {
           open={gastoDialogOpen}
           onOpenChange={() => handleDialogClose("gasto")}
           onSuccess={fetchData}
-          torneoActivo={torneoActivo}
+          torneosActivos={torneosActivos}
           gasto={editingGasto}
         />
 
@@ -868,7 +868,7 @@ const Finanzas = () => {
           open={presupuestoDialogOpen}
           onOpenChange={() => handleDialogClose("presupuesto")}
           onSuccess={fetchData}
-          torneoActivo={torneoActivo}
+          torneoActivo={torneosActivos[0] || null}
           presupuesto={editingPresupuesto}
         />
 
@@ -876,7 +876,7 @@ const Finanzas = () => {
           open={pagoDialogOpen}
           onOpenChange={() => handleDialogClose("pago")}
           onSuccess={fetchData}
-          torneoActivo={torneoActivo}
+          torneosActivos={torneosActivos}
           pago={editingPago}
         />
 
@@ -884,7 +884,7 @@ const Finanzas = () => {
           open={cuentaPorCobrarDialogOpen}
           onOpenChange={() => handleDialogClose("cuenta_cobrar")}
           onSuccess={fetchData}
-          torneoActivo={torneoActivo}
+          torneosActivos={torneosActivos}
           cuenta={editingCuentaPorCobrar}
         />
 
