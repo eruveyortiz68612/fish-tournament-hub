@@ -45,6 +45,8 @@ export default function InscripcionSuccess() {
         if (verificacionError) throw verificacionError;
 
         // Obtener datos de la inscripción
+        // IMPORTANTE: evitar .single() porque si RLS aún no permite ver la fila (o no existe)
+        // PostgREST devuelve 0 filas y supabase-js lanza: "Cannot coerce the result to a single JSON object".
         const { data: inscripcionData, error: inscripcionError } = await supabase
           .from("inscripciones")
           .select(`
@@ -57,11 +59,20 @@ export default function InscripcionSuccess() {
             )
           `)
           .eq("id", inscripcionId)
-          .single();
+          .maybeSingle();
 
         if (inscripcionError) {
           console.error("Error obteniendo inscripción:", inscripcionError);
+          // No sacamos al usuario de la pantalla: permitimos mostrar QR/recibo con el id del URL.
           throw inscripcionError;
+        }
+
+        if (!inscripcionData) {
+          toast.warning(
+            "Pago confirmado, pero aún no podemos cargar los datos de tu inscripción. Intenta recargar en unos segundos."
+          );
+          setLoading(false);
+          return;
         }
 
         console.log("Datos de inscripción obtenidos:", inscripcionData);
@@ -105,8 +116,8 @@ export default function InscripcionSuccess() {
         toast.success("¡Pago confirmado exitosamente!");
       } catch (error: any) {
         console.error("Error verificando pago:", error);
-        toast.error(error.message || "Error al verificar el pago");
-        navigate("/inscripcion");
+        toast.error(error.message || "Error al verificar/cargar el pago");
+        // No redirigir: deja al usuario ver el QR del recibo (si tiene inscripcionId en el URL)
       } finally {
         setLoading(false);
       }
@@ -245,9 +256,8 @@ export default function InscripcionSuccess() {
     );
   }
 
-  if (!inscripcion) {
-    return null;
-  }
+  // Si no se pudieron cargar datos (por permisos/latencia), aún podemos mostrar el QR usando inscripcionId
+  const receiptId = inscripcion?.id || inscripcionId;
 
   const totalPollas = pollas.reduce((sum, p) => sum + (p.monto || 0), 0);
   const costoInscripcion = torneo?.costo_inscripcion || 200000;
@@ -269,7 +279,7 @@ export default function InscripcionSuccess() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle>Resumen de Inscripción</CardTitle>
-              <Button onClick={descargarReciboPDF} variant="outline">
+              <Button onClick={descargarReciboPDF} variant="outline" disabled={!inscripcion || !equipo || !torneo}>
                 <FileText className="mr-2 h-4 w-4" />
                 Descargar Recibo PDF
               </Button>
@@ -279,12 +289,14 @@ export default function InscripcionSuccess() {
             <div ref={fichaRef} className="space-y-6 p-6 bg-background">
               {/* QR Code */}
               <div className="flex justify-center">
-                <div className="p-4 bg-white rounded-lg shadow-sm">
+                <div className="p-4 bg-card rounded-lg shadow-sm border">
                   <QRCodeSVG
-                    value={`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generar-recibo-pdf?id=${inscripcion.id}`}
+                    value={`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generar-recibo-pdf?id=${receiptId}`}
                     size={200}
                     level="H"
                     includeMargin
+                    bgColor="#FFFFFF"
+                    fgColor="#000000"
                   />
                 </div>
               </div>
@@ -292,7 +304,7 @@ export default function InscripcionSuccess() {
               {/* ID de Inscripción */}
               <div className="text-center">
                 <p className="text-sm text-muted-foreground">ID de Inscripción</p>
-                <p className="font-mono font-semibold">{inscripcion.id}</p>
+                <p className="font-mono font-semibold">{receiptId}</p>
               </div>
 
               <Separator />
@@ -300,6 +312,11 @@ export default function InscripcionSuccess() {
               {/* Datos del Equipo */}
               <div>
                 <h3 className="font-semibold mb-3 text-lg">Datos del Equipo</h3>
+                {!equipo ? (
+                  <p className="text-sm text-muted-foreground">
+                    No se pudieron cargar aún los datos del equipo. Recarga la página en unos segundos.
+                  </p>
+                ) : (
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
                     <p className="text-muted-foreground">Nombre del Equipo</p>
@@ -318,6 +335,7 @@ export default function InscripcionSuccess() {
                     <p className="font-medium">{equipo.permiso_num}</p>
                   </div>
                 </div>
+                )}
               </div>
 
               <Separator />
@@ -325,6 +343,11 @@ export default function InscripcionSuccess() {
               {/* Datos del Torneo */}
               <div>
                 <h3 className="font-semibold mb-3 text-lg">Torneo</h3>
+                {!torneo ? (
+                  <p className="text-sm text-muted-foreground">
+                    No se pudieron cargar aún los datos del torneo. Recarga la página en unos segundos.
+                  </p>
+                ) : (
                 <div className="space-y-2 text-sm">
                   <div>
                     <p className="text-muted-foreground">Nombre</p>
@@ -339,6 +362,7 @@ export default function InscripcionSuccess() {
                     <p className="font-medium">{torneo.sede}</p>
                   </div>
                 </div>
+                )}
               </div>
 
               <Separator />
@@ -346,6 +370,11 @@ export default function InscripcionSuccess() {
               {/* Resumen de Pago */}
               <div>
                 <h3 className="font-semibold mb-3 text-lg">Resumen de Pago</h3>
+                {!torneo ? (
+                  <p className="text-sm text-muted-foreground">
+                    No se pudo cargar el desglose. Tu recibo (QR) sigue disponible arriba.
+                  </p>
+                ) : (
                 <div className="space-y-2">
                   <div className="flex justify-between text-sm">
                     <span>Inscripción Base al Torneo</span>
@@ -379,11 +408,17 @@ export default function InscripcionSuccess() {
                     </span>
                   </div>
                 </div>
+                )}
               </div>
 
               {/* Información de Pago */}
               <div className="bg-muted/50 p-4 rounded-lg">
                 <h3 className="font-semibold mb-3">Información de Pago</h3>
+                {!inscripcion ? (
+                  <p className="text-sm text-muted-foreground">
+                    No se pudieron cargar aún los datos del pago. Intenta recargar.
+                  </p>
+                ) : (
                 <div className="text-sm space-y-2">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Método de Pago:</span>
@@ -404,6 +439,7 @@ export default function InscripcionSuccess() {
                     </span>
                   </div>
                 </div>
+                )}
               </div>
 
               {/* Información adicional */}
@@ -412,7 +448,11 @@ export default function InscripcionSuccess() {
                   <div>
                     <p className="font-medium mb-1">📧 Confirmación por Email</p>
                     <p className="text-muted-foreground">
-                      Hemos enviado una confirmación a <span className="font-medium">{equipo.contacto}</span>
+                      {equipo?.contacto ? (
+                        <>Hemos enviado una confirmación a <span className="font-medium">{equipo.contacto}</span></>
+                      ) : (
+                        <>Puedes descargar tu recibo con el QR de arriba.</>
+                      )}
                     </p>
                   </div>
                   <div>

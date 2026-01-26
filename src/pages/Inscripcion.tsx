@@ -219,13 +219,25 @@ export default function Inscripcion() {
       if (equipoError) throw equipoError;
 
       // 3. Crear participantes
-      // Vincular el primer participante (capitán) con el usuario autenticado
+      // Vincular el participante del usuario autenticado.
+      // Preferimos al que coincida con el nombre del capitán o rol que incluya "capit".
+      // Esto evita que el usuario quede sin acceso (RLS) a su propia inscripción/recibo.
+      const normalize = (s: string) => s.trim().toLowerCase();
+      const linkedIndex = (() => {
+        const capitan = normalize(equipoData.capitan || "");
+        const byName = participantes.findIndex((p) => normalize(p.nombre || "") === capitan);
+        if (byName >= 0) return byName;
+        const byRole = participantes.findIndex((p) => (p.rol || "").toLowerCase().includes("capit"));
+        if (byRole >= 0) return byRole;
+        return 0;
+      })();
+
       const participantesInsert = participantes.map((p, index) => ({
         equipo_id: equipoId,
         nombre: p.nombre,
         rol_en_equipo: p.rol,
         acepta_reglamento: p.aceptaReglamento,
-        user_id: index === 0 ? user.id : null, // Vincular el primer participante con el usuario
+        user_id: index === linkedIndex ? user.id : null,
       }));
 
       const { error: participantesError } = await supabase
