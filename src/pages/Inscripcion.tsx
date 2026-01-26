@@ -198,8 +198,8 @@ export default function Inscripcion() {
         permisoFotoUrl = publicUrl;
       }
 
-      // 2. Crear equipo
-      const { data: equipo, error: equipoError } = await supabase
+      // 2. Crear equipo (sin .select() para evitar conflicto RLS)
+      const { data: equipoInserted, error: equipoError } = await supabase
         .from("equipos")
         .insert({
           nombre: equipoData.nombre,
@@ -209,15 +209,17 @@ export default function Inscripcion() {
           permiso_vigencia: equipoData.permisoVigencia,
           permiso_foto_url: permisoFotoUrl,
         })
-        .select()
+        .select("id")
         .single();
 
       if (equipoError) throw equipoError;
+      
+      const equipoId = equipoInserted.id;
 
       // 3. Crear participantes
       // Vincular el primer participante (capitán) con el usuario autenticado
       const participantesInsert = participantes.map((p, index) => ({
-        equipo_id: equipo.id,
+        equipo_id: equipoId,
         nombre: p.nombre,
         rol_en_equipo: p.rol,
         acepta_reglamento: p.aceptaReglamento,
@@ -239,7 +241,7 @@ export default function Inscripcion() {
       const { data: inscripcion, error: inscripcionError } = await supabase
         .from("inscripciones")
         .insert({
-          equipo_id: equipo.id,
+          equipo_id: equipoId,
           torneo_id: torneoActivo.id,
           total,
           metodo_pago: "stripe",
