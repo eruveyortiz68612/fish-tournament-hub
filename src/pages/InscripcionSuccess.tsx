@@ -59,7 +59,12 @@ export default function InscripcionSuccess() {
           .eq("id", inscripcionId)
           .single();
 
-        if (inscripcionError) throw inscripcionError;
+        if (inscripcionError) {
+          console.error("Error obteniendo inscripción:", inscripcionError);
+          throw inscripcionError;
+        }
+
+        console.log("Datos de inscripción obtenidos:", inscripcionData);
 
         setInscripcion(inscripcionData);
         setEquipo(inscripcionData.equipo);
@@ -67,22 +72,34 @@ export default function InscripcionSuccess() {
         setPollas(inscripcionData.inscripcion_pollas?.map((ip: any) => ip.polla) || []);
 
         // Enviar email de confirmación con recibo
-        const { data: emailData, error: emailError } = await supabase.functions.invoke(
-          "enviar-confirmacion-inscripcion",
-          {
-            body: {
-              inscripcionId,
-              email: inscripcionData.equipo.contacto,
-            },
-          }
-        );
+        const emailContacto = inscripcionData.equipo?.contacto;
+        console.log("Enviando email a:", emailContacto);
+        
+        if (emailContacto) {
+          try {
+            const { data: emailData, error: emailError } = await supabase.functions.invoke(
+              "enviar-confirmacion-inscripcion",
+              {
+                body: {
+                  inscripcionId,
+                  email: emailContacto,
+                },
+              }
+            );
 
-        if (emailError) {
-          console.error("Error enviando email:", emailError);
-          toast.error("El pago fue exitoso, pero hubo un problema al enviar el recibo por email. Puedes descargarlo aquí.");
+            if (emailError) {
+              console.error("Error enviando email:", emailError);
+              toast.error("El pago fue exitoso, pero hubo un problema al enviar el recibo por email. Puedes descargarlo aquí.");
+            } else {
+              console.log("Email enviado exitosamente:", emailData);
+              toast.success("¡Recibo enviado a tu correo!");
+            }
+          } catch (emailErr) {
+            console.error("Error invocando función de email:", emailErr);
+            toast.error("El pago fue exitoso. Puedes descargar tu recibo aquí.");
+          }
         } else {
-          console.log("Email enviado exitosamente:", emailData);
-          toast.success("¡Recibo enviado a tu correo!");
+          console.warn("No se encontró email de contacto");
         }
 
         toast.success("¡Pago confirmado exitosamente!");
