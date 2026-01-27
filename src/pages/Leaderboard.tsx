@@ -5,7 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trophy, Medal, Award, WifiOff, RefreshCw } from "lucide-react";
+import { Trophy, Medal, Award, WifiOff, RefreshCw, AlertCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import EquipoCapturasDialog from "@/components/leaderboard/EquipoCapturasDialog";
 import { useOffline } from "@/hooks/useOffline";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
@@ -305,6 +306,14 @@ const Leaderboard = () => {
               </CardContent>
             </Card>
           )}
+
+          {/* Disclaimer - Resultados no oficiales */}
+          <Alert className="mb-4 border-warning/50 bg-warning/10">
+            <AlertCircle className="h-4 w-4 text-warning" />
+            <AlertDescription className="text-warning-foreground">
+              <strong>Resultados en vivo no oficiales.</strong> Los resultados serán oficiales una vez que se cierre la báscula y se validen todas las capturas.
+            </AlertDescription>
+          </Alert>
 
           <Card>
             <CardHeader>
