@@ -16,7 +16,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X } from "lucide-react";
+import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X, PiggyBank } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 
@@ -152,6 +152,12 @@ const Layout = ({ children }: LayoutProps) => {
               <Trophy className="inline h-4 w-4 mr-1" />
               Leaderboard
             </Link>
+            {!checkingRoles && !checkingInscription && hasInscription && (
+              <Link to="/pollas" className="text-sm font-medium hover:text-primary transition-colors">
+                <PiggyBank className="inline h-4 w-4 mr-1" />
+                Pollas
+              </Link>
+            )}
             <Link to="/ayuda" className="text-sm font-medium hover:text-primary transition-colors">
               <HelpCircle className="inline h-4 w-4 mr-1" />
               Ayuda
@@ -225,6 +231,11 @@ const Layout = ({ children }: LayoutProps) => {
                   <MobileNavLink to="/leaderboard" icon={Trophy}>
                     Leaderboard
                   </MobileNavLink>
+                  {!checkingRoles && !checkingInscription && hasInscription && (
+                    <MobileNavLink to="/pollas" icon={PiggyBank}>
+                      Pollas
+                    </MobileNavLink>
+                  )}
                   <MobileNavLink to="/ayuda" icon={HelpCircle}>
                     Ayuda
                   </MobileNavLink>
