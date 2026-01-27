@@ -198,7 +198,51 @@ serve(async (req) => {
     if (!resendResponse.ok) {
       const errorText = await resendResponse.text();
       console.error("Error de Resend API:", errorText);
-      throw new Error(`Resend API error: ${resendResponse.status} - ${errorText}`);
+
+      // Resend "testing" restriction (no verified domain) -> don't fail the whole flow.
+      // Returning 200 prevents the client from treating it as a fatal error/blank screen.
+      let parsed: any = null;
+      try {
+        parsed = JSON.parse(errorText);
+      } catch {
+        // ignore
+      }
+
+      const isResendTestingRestriction =
+        resendResponse.status === 403 &&
+        (parsed?.name === "validation_error" ||
+          (typeof parsed?.message === "string" &&
+            parsed.message.includes("only send testing emails")) ||
+          errorText.includes("only send testing emails"));
+
+      if (isResendTestingRestriction) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            emailSent: false,
+            code: "RESEND_DOMAIN_NOT_VERIFIED",
+            error:
+              "Email not sent because Resend is in testing mode. Verify a domain in Resend and update the FROM address.",
+          }),
+          {
+            status: 200,
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          }
+        );
+      }
+
+      // Other Resend errors should still surface as server errors
+      return new Response(
+        JSON.stringify({
+          success: false,
+          emailSent: false,
+          error: `Resend API error: ${resendResponse.status} - ${errorText}`,
+        }),
+        {
+          status: 500,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
+      );
     }
 
     const resendData = await resendResponse.json();
