@@ -138,11 +138,12 @@ const Leaderboard = () => {
       return;
     }
 
+    // Use equipos_leaderboard view to avoid exposing contact info to public
     let query = supabase
       .from("capturas")
       .select(`
         *,
-        equipo:equipo_id (
+        equipo:equipos_leaderboard!equipo_id (
           id,
           nombre,
           capitan

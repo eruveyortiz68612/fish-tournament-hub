@@ -13,17 +13,62 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const lovableApiKey = Deno.env.get('LOVABLE_API_KEY');
 
     if (!lovableApiKey) {
       throw new Error('LOVABLE_API_KEY no configurada');
     }
 
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    // Verify authentication
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      console.error("[RESUMEN-FINANCIERO-AI] No authorization header");
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Verify user token
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } }
+    });
+
+    const token = authHeader.replace('Bearer ', '');
+    const { data: claimsData, error: claimsError } = await userClient.auth.getClaims(token);
+    
+    if (claimsError || !claimsData?.claims?.sub) {
+      console.error("[RESUMEN-FINANCIERO-AI] Invalid token:", claimsError);
+      return new Response(
+        JSON.stringify({ error: 'Invalid token' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const userId = claimsData.claims.sub;
+
+    // Verify FINANZAS or ADMIN role using service client
+    const serviceClient = createClient(supabaseUrl, supabaseServiceKey);
+    const { data: roles, error: roleError } = await serviceClient
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId)
+      .in('role', ['ADMIN', 'FINANZAS']);
+
+    if (roleError || !roles || roles.length === 0) {
+      console.error("[RESUMEN-FINANCIERO-AI] User lacks required role:", userId);
+      return new Response(
+        JSON.stringify({ error: 'Requires FINANZAS or ADMIN role' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log(`[RESUMEN-FINANCIERO-AI] Authorized user: ${userId}, roles: ${roles.map(r => r.role).join(', ')}`);
 
     // Get active tournament (activo=true AND finalizado=false)
-    const { data: torneo } = await supabase
+    const { data: torneo } = await serviceClient
       .from('torneos')
       .select('*')
       .eq('activo', true)
@@ -49,14 +94,14 @@ serve(async (req) => {
       );
     }
 
-    // Fetch financial data
+    // Fetch financial data using service client (already authorized)
     const [ingresosRes, gastosRes, pagosRes, cuentasRes, presupuestosRes, inscripcionesRes] = await Promise.all([
-      supabase.from('ingresos').select('*').eq('torneo_id', torneo.id),
-      supabase.from('gastos').select('*').eq('torneo_id', torneo.id),
-      supabase.from('pagos').select('*').eq('torneo_id', torneo.id),
-      supabase.from('cuentas_por_cobrar').select('*').eq('torneo_id', torneo.id),
-      supabase.from('presupuestos').select('*').eq('torneo_id', torneo.id),
-      supabase.from('inscripciones').select('*').eq('torneo_id', torneo.id),
+      serviceClient.from('ingresos').select('*').eq('torneo_id', torneo.id),
+      serviceClient.from('gastos').select('*').eq('torneo_id', torneo.id),
+      serviceClient.from('pagos').select('*').eq('torneo_id', torneo.id),
+      serviceClient.from('cuentas_por_cobrar').select('*').eq('torneo_id', torneo.id),
+      serviceClient.from('presupuestos').select('*').eq('torneo_id', torneo.id),
+      serviceClient.from('inscripciones').select('*').eq('torneo_id', torneo.id),
     ]);
 
     const ingresos = ingresosRes.data || [];
@@ -115,7 +160,7 @@ PAGOS:
 CUENTAS POR COBRAR PENDIENTES: $${totalCuentasPendientes.toLocaleString()}
 `;
 
-    console.log('Contexto financiero:', financialContext);
+    console.log('[RESUMEN-FINANCIERO-AI] Generating AI summary for authorized user');
 
     // Call Lovable AI
     const aiResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
@@ -146,14 +191,14 @@ Sé directo y práctico. No uses jerga técnica innecesaria.`
 
     if (!aiResponse.ok) {
       const errorText = await aiResponse.text();
-      console.error('Error de Lovable AI:', errorText);
+      console.error('[RESUMEN-FINANCIERO-AI] Error de Lovable AI:', errorText);
       throw new Error('Error al generar resumen con IA');
     }
 
     const aiData = await aiResponse.json();
     const resumen = aiData.choices?.[0]?.message?.content || 'No se pudo generar el resumen';
 
-    console.log('Resumen generado exitosamente');
+    console.log('[RESUMEN-FINANCIERO-AI] Resumen generado exitosamente');
 
     return new Response(
       JSON.stringify({ 
@@ -173,10 +218,9 @@ Sé directo y práctico. No uses jerga técnica innecesaria.`
     );
 
   } catch (error: unknown) {
-    console.error('Error en resumen-financiero-ai:', error);
-    const message = error instanceof Error ? error.message : 'Error desconocido';
+    console.error('[RESUMEN-FINANCIERO-AI] Error:', error);
     return new Response(
-      JSON.stringify({ error: message }),
+      JSON.stringify({ error: 'Operation failed' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }

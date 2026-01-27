@@ -105,6 +105,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "capturas_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos_leaderboard"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "capturas_torneo_id_fkey"
             columns: ["torneo_id"]
             isOneToOne: false
@@ -422,6 +429,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "inscripciones_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos_leaderboard"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "inscripciones_torneo_id_fkey"
             columns: ["torneo_id"]
             isOneToOne: false
@@ -549,6 +563,13 @@ export type Database = {
             columns: ["equipo_id"]
             isOneToOne: false
             referencedRelation: "equipos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participantes_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos_leaderboard"
             referencedColumns: ["id"]
           },
         ]
@@ -875,6 +896,33 @@ export type Database = {
       }
     }
     Views: {
+      equipos_leaderboard: {
+        Row: {
+          capitan: string | null
+          contacto: string | null
+          created_at: string | null
+          estado: string | null
+          id: string | null
+          nombre: string | null
+        }
+        Insert: {
+          capitan?: string | null
+          contacto?: never
+          created_at?: string | null
+          estado?: string | null
+          id?: string | null
+          nombre?: string | null
+        }
+        Update: {
+          capitan?: string | null
+          contacto?: never
+          created_at?: string | null
+          estado?: string | null
+          id?: string | null
+          nombre?: string | null
+        }
+        Relationships: []
+      }
       social_accounts_safe: {
         Row: {
           account_name: string | null
