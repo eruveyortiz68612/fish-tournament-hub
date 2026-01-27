@@ -8,6 +8,7 @@ import Auth from "./pages/Auth";
 import Leaderboard from "./pages/Leaderboard";
 import Inscripcion from "./pages/Inscripcion";
 import InscripcionSuccess from "./pages/InscripcionSuccess";
+import InscripcionPendiente from "./pages/InscripcionPendiente";
 import VerificarInscripcion from "./pages/VerificarInscripcion";
 import MiEquipo from "./pages/MiEquipo";
 import RegistrarCaptura from "./pages/RegistrarCaptura";
@@ -34,6 +35,7 @@ const App = () => (
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/inscripcion" element={<Inscripcion />} />
           <Route path="/inscripcion/success" element={<InscripcionSuccess />} />
+          <Route path="/inscripcion-pendiente" element={<InscripcionPendiente />} />
           <Route path="/verificar-inscripcion/:inscripcionId" element={<VerificarInscripcion />} />
           <Route path="/mi-equipo" element={<MiEquipo />} />
           <Route path="/registrar-captura" element={<RegistrarCaptura />} />

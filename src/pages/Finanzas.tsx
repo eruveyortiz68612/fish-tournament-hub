@@ -14,6 +14,7 @@ import { GastoForm } from "@/components/finanzas/GastoForm";
 import { PresupuestoForm } from "@/components/finanzas/PresupuestoForm";
 import { PagoForm } from "@/components/finanzas/PagoForm";
 import { CuentaPorCobrarForm } from "@/components/finanzas/CuentaPorCobrarForm";
+import { InscripcionesPendientes } from "@/components/finanzas/InscripcionesPendientes";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -389,6 +390,9 @@ const Finanzas = () => {
         <Tabs defaultValue="ingresos" className="space-y-4">
           <div className="overflow-x-auto pb-2">
             <TabsList className="inline-flex w-auto min-w-full h-auto flex-wrap gap-2 bg-transparent p-0">
+              <TabsTrigger value="inscripciones_pendientes" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Inscripciones Pendientes
+              </TabsTrigger>
               <TabsTrigger value="ingresos" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                 Ingresos
               </TabsTrigger>
@@ -415,6 +419,10 @@ const Finanzas = () => {
               </TabsTrigger>
             </TabsList>
           </div>
+
+          <TabsContent value="inscripciones_pendientes">
+            <InscripcionesPendientes />
+          </TabsContent>
 
           <TabsContent value="ingresos">
             <Card>
