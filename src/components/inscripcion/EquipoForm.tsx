@@ -129,12 +129,11 @@ export function EquipoForm({ initialData, onSubmit }: EquipoFormProps) {
             <FormField
               control={form.control}
               name="permisoNum"
-              rules={{ required: "El número de permiso es requerido" }}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Número de Permiso de Pesca</FormLabel>
+                  <FormLabel>Matrícula de la Lancha (opcional)</FormLabel>
                   <FormControl>
-                    <Input placeholder="Ej: PERM-2025-001" {...field} />
+                    <Input placeholder="Ej: ABC-1234" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
