@@ -86,13 +86,40 @@ export function EquipoForm({ initialData, onSubmit }: EquipoFormProps) {
 
             <FormField
               control={form.control}
-              name="contacto"
-              rules={{ required: "El contacto es requerido" }}
+              name="email"
+              rules={{ 
+                required: "El email es requerido",
+                pattern: {
+                  value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                  message: "Ingresa un email válido"
+                }
+              }}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Teléfono/Email de Contacto</FormLabel>
+                  <FormLabel>Email de Contacto</FormLabel>
                   <FormControl>
-                    <Input placeholder="Ej: +52 123 456 7890" {...field} />
+                    <Input type="email" placeholder="Ej: capitan@ejemplo.com" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="contacto"
+              rules={{ 
+                required: "El teléfono es requerido",
+                pattern: {
+                  value: /^[\d\s\+\-\(\)]{10,20}$/,
+                  message: "Ingresa un teléfono válido (10-20 dígitos)"
+                }
+              }}
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Teléfono de Contacto</FormLabel>
+                  <FormControl>
+                    <Input type="tel" placeholder="Ej: +52 123 456 7890" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
