@@ -28,6 +28,7 @@ export default function Inscripcion() {
   const [equipoData, setEquipoData] = useState({
     nombre: "",
     capitan: "",
+    email: "",
     contacto: "",
     permisoNum: "",
     permisoVigencia: "",
@@ -210,6 +211,7 @@ export default function Inscripcion() {
           id: equipoId,
           nombre: equipoData.nombre,
           capitan: equipoData.capitan,
+          email: equipoData.email,
           contacto: equipoData.contacto,
           permiso_num: equipoData.permisoNum,
           permiso_vigencia: equipoData.permisoVigencia,

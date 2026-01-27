@@ -263,6 +263,7 @@ export type Database = {
           capitan: string
           contacto: string
           created_at: string
+          email: string
           estado: string
           id: string
           nombre: string
@@ -275,6 +276,7 @@ export type Database = {
           capitan: string
           contacto: string
           created_at?: string
+          email?: string
           estado?: string
           id?: string
           nombre: string
@@ -287,6 +289,7 @@ export type Database = {
           capitan?: string
           contacto?: string
           created_at?: string
+          email?: string
           estado?: string
           id?: string
           nombre?: string
