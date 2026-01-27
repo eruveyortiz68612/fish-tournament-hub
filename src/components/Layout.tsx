@@ -152,7 +152,7 @@ const Layout = ({ children }: LayoutProps) => {
               <Trophy className="inline h-4 w-4 mr-1" />
               Leaderboard
             </Link>
-            {!checkingRoles && !checkingInscription && hasInscription && (
+            {!checkingRoles && (hasInscription || isStaffUser) && (
               <Link to="/pollas" className="text-sm font-medium hover:text-primary transition-colors">
                 <PiggyBank className="inline h-4 w-4 mr-1" />
                 Pollas
@@ -231,7 +231,7 @@ const Layout = ({ children }: LayoutProps) => {
                   <MobileNavLink to="/leaderboard" icon={Trophy}>
                     Leaderboard
                   </MobileNavLink>
-                  {!checkingRoles && !checkingInscription && hasInscription && (
+                  {!checkingRoles && (hasInscription || isStaffUser) && (
                     <MobileNavLink to="/pollas" icon={PiggyBank}>
                       Pollas
                     </MobileNavLink>
