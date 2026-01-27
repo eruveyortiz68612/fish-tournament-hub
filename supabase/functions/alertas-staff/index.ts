@@ -22,12 +22,57 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
-    const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const supabaseAnonKey = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 
-    const supabase = createClient(supabaseUrl, supabaseKey);
+    // Verify authentication
+    const authHeader = req.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      console.error("[ALERTAS-STAFF] No authorization header");
+      return new Response(
+        JSON.stringify({ error: 'Unauthorized' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
-    // Get active tournament
-    const { data: torneo } = await supabase
+    // Verify user token
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } }
+    });
+
+    const token = authHeader.replace('Bearer ', '');
+    const { data: claimsData, error: claimsError } = await userClient.auth.getClaims(token);
+    
+    if (claimsError || !claimsData?.claims?.sub) {
+      console.error("[ALERTAS-STAFF] Invalid token:", claimsError);
+      return new Response(
+        JSON.stringify({ error: 'Invalid token' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    const userId = claimsData.claims.sub;
+
+    // Verify ADMIN or OPERACIONES role using service client
+    const serviceClient = createClient(supabaseUrl, supabaseServiceKey);
+    const { data: roles, error: roleError } = await serviceClient
+      .from('user_roles')
+      .select('role')
+      .eq('user_id', userId)
+      .in('role', ['ADMIN', 'OPERACIONES']);
+
+    if (roleError || !roles || roles.length === 0) {
+      console.error("[ALERTAS-STAFF] User lacks required role:", userId);
+      return new Response(
+        JSON.stringify({ error: 'Requires ADMIN or OPERACIONES role' }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    console.log(`[ALERTAS-STAFF] Authorized user: ${userId}, roles: ${roles.map(r => r.role).join(', ')}`);
+
+    // Get active tournament using service client
+    const { data: torneo } = await serviceClient
       .from('torneos')
       .select('*')
       .eq('activo', true)
@@ -45,7 +90,7 @@ serve(async (req) => {
     const hace1Hora = new Date(ahora.getTime() - 60 * 60 * 1000);
 
     // 1. Capturas pendientes > 1 hora
-    const { data: capturasPendientes } = await supabase
+    const { data: capturasPendientes } = await serviceClient
       .from('capturas')
       .select(`
         id, especie, created_at, estado,
@@ -73,7 +118,7 @@ serve(async (req) => {
 
     // 2. Cuentas por cobrar vencidas
     const hoy = ahora.toISOString().split('T')[0];
-    const { data: cuentasVencidas } = await supabase
+    const { data: cuentasVencidas } = await serviceClient
       .from('cuentas_por_cobrar')
       .select('*')
       .eq('torneo_id', torneo.id)
@@ -99,7 +144,7 @@ serve(async (req) => {
 
     // 3. Permisos próximos a vencer (próximos 7 días)
     const en7Dias = new Date(ahora.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const { data: permisosProximosVencer } = await supabase
+    const { data: permisosProximosVencer } = await serviceClient
       .from('equipos')
       .select('id, nombre, permiso_num, permiso_vigencia')
       .lte('permiso_vigencia', en7Dias.toISOString().split('T')[0])
@@ -122,7 +167,7 @@ serve(async (req) => {
     }
 
     // Also check already expired permits
-    const { data: permisosVencidos } = await supabase
+    const { data: permisosVencidos } = await serviceClient
       .from('equipos')
       .select('id, nombre, permiso_num, permiso_vigencia')
       .lt('permiso_vigencia', hoy);
@@ -142,7 +187,7 @@ serve(async (req) => {
       });
     }
 
-    console.log(`Generadas ${alertas.length} alertas para torneo ${torneo.nombre}`);
+    console.log(`[ALERTAS-STAFF] Generadas ${alertas.length} alertas para torneo ${torneo.nombre}`);
 
     return new Response(
       JSON.stringify({ 
@@ -154,10 +199,9 @@ serve(async (req) => {
     );
 
   } catch (error: unknown) {
-    console.error('Error en alertas-staff:', error);
-    const message = error instanceof Error ? error.message : 'Error desconocido';
+    console.error('[ALERTAS-STAFF] Error:', error);
     return new Response(
-      JSON.stringify({ error: message }),
+      JSON.stringify({ error: 'Operation failed' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
