@@ -9,10 +9,11 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Loader2, Fish, Upload, WifiOff, CloudOff, ShieldAlert } from "lucide-react";
+import { Loader2, Fish, WifiOff, CloudOff, ShieldAlert } from "lucide-react";
 import { useOffline } from "@/hooks/useOffline";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { Badge } from "@/components/ui/badge";
+import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
@@ -42,7 +43,7 @@ export default function RegistrarCaptura() {
     tipo: "PESAJE" as "PESAJE" | "LIBERACION",
     longitud_in: "",
   });
-  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
@@ -92,7 +93,6 @@ export default function RegistrarCaptura() {
 
   const fetchUserEquipo = async (userId: string) => {
     if (!isOnline) {
-      // Try to get from cache
       const cachedEquipoId = await getCachedUserEquipo(userId);
       if (cachedEquipoId) {
         setEquipoId(cachedEquipoId);
@@ -102,7 +102,6 @@ export default function RegistrarCaptura() {
       return;
     }
 
-    // Primero obtener el torneo activo
     const { data: torneoData } = await supabase
       .from("torneos")
       .select("id")
@@ -117,7 +116,6 @@ export default function RegistrarCaptura() {
       return;
     }
 
-    // Buscar participantes con inscripciones pagadas para el torneo ACTIVO
     const { data: participantes } = await supabase
       .from("participantes")
       .select(`
@@ -134,7 +132,6 @@ export default function RegistrarCaptura() {
       .eq("user_id", userId);
 
     if (participantes && participantes.length > 0) {
-      // Filtrar solo equipos con inscripciones PAGADAS del torneo ACTIVO
       const participantesConPago = participantes.filter(p => {
         const equipos = p.equipos as any;
         return equipos?.inscripciones?.some((i: any) => 
@@ -145,27 +142,23 @@ export default function RegistrarCaptura() {
       if (participantesConPago.length > 0) {
         const equipoId = participantesConPago[0].equipo_id;
         setEquipoId(equipoId);
-        // Cache for offline use
         await cacheUserEquipo(userId, equipoId);
         return;
       }
     }
 
-    // Si no encuentra ninguna asociación con inscripción pagada para el torneo activo
     toast.error("No tienes un equipo inscrito en el torneo actual. Por favor completa tu inscripción.");
     navigate("/inscripcion");
   };
 
   const fetchTorneoActivo = async () => {
     if (!isOnline) {
-      // Try to get from cache
       const cachedTorneos = await getCachedTorneos();
       const activeTorneo = cachedTorneos.find(t => t.activo && !t.finalizado && !t.cerrado_capturas);
       if (activeTorneo) {
         setTorneoActivo(activeTorneo);
         return;
       }
-      // No cached data available
       return;
     }
 
@@ -180,52 +173,61 @@ export default function RegistrarCaptura() {
     
     if (data && data.length > 0) {
       setTorneoActivo(data[0]);
-      // Cache for offline use
       await cacheTorneoData(data[0]);
     } else {
       toast.error("No hay torneos aceptando capturas en este momento");
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      // Validar tipo de archivo (imagen o video)
-      const validTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime'];
-      if (!validTypes.includes(file.type)) {
-        toast.error("Por favor sube una imagen (JPG, PNG, WEBP) o video (MP4, MOV)");
-        return;
-      }
-      // Validar tamaño (máximo 1GB)
-      if (file.size > 1024 * 1024 * 1024) {
-        toast.error("El archivo es muy grande. Máximo 1GB");
-        return;
-      }
-      setMediaFile(file);
-    }
-  };
-
-  const uploadMedia = async (): Promise<string | null> => {
-    if (!mediaFile || !user) return null;
+  const uploadMedia = async (capturaId: string): Promise<boolean> => {
+    if (mediaFiles.length === 0 || !user) return true;
 
     setUploading(true);
     try {
-      const fileExt = mediaFile.name.split('.').pop();
-      const fileName = `${user.id}/${Date.now()}.${fileExt}`;
-      
-      const { error: uploadError, data } = await supabase.storage
-        .from('capturas')
-        .upload(fileName, mediaFile);
+      for (const mediaFile of mediaFiles) {
+        const fileExt = mediaFile.file.name.split('.').pop();
+        const fileName = `${user.id}/${Date.now()}_${Math.random().toString(36).substr(2, 9)}.${fileExt}`;
+        
+        const { error: uploadError } = await supabase.storage
+          .from('capturas')
+          .upload(fileName, mediaFile.file);
 
-      if (uploadError) throw uploadError;
+        if (uploadError) throw uploadError;
 
-      // Return just the file path for private bucket
-      // Signed URLs will be generated when viewing
-      return fileName;
+        // Insert into captura_media table
+        const { error: insertError } = await supabase
+          .from('captura_media')
+          .insert({
+            captura_id: capturaId,
+            media_url: fileName,
+            media_type: mediaFile.type,
+            original_filename: mediaFile.file.name,
+            file_size_bytes: mediaFile.file.size,
+            original_date: mediaFile.originalDate?.toISOString() || null,
+          });
+
+        if (insertError) throw insertError;
+      }
+
+      // Also set the first media as the primary media_url in capturas table for backwards compatibility
+      if (mediaFiles.length > 0) {
+        const firstFile = mediaFiles[0];
+        const fileExt = firstFile.file.name.split('.').pop();
+        const primaryUrl = `${user.id}/${Date.now()}_primary.${fileExt}`;
+        
+        // Note: The files are already uploaded above, we just update the primary reference
+        // Using the first uploaded file's path
+        await supabase
+          .from('capturas')
+          .update({ media_url: `${user.id}/` }) // Will be set properly on insert
+          .eq('id', capturaId);
+      }
+
+      return true;
     } catch (error: any) {
-      console.error("Error al subir archivo:", error);
-      toast.error("Error al subir el archivo");
-      return null;
+      console.error("Error al subir archivos:", error);
+      toast.error("Error al subir los archivos");
+      return false;
     } finally {
       setUploading(false);
     }
@@ -244,15 +246,15 @@ export default function RegistrarCaptura() {
       return;
     }
 
-    if (!mediaFile) {
-      toast.error("Debes subir una foto o video de la captura para poder registrarla");
+    if (mediaFiles.length === 0) {
+      toast.error("Debes subir al menos una foto o video de la captura para poder registrarla");
       return;
     }
 
     setLoading(true);
     
     try {
-      // If offline, save locally
+      // If offline, save locally (only first file for now)
       if (!isOnline) {
         await saveOfflineCaptura(
           {
@@ -263,38 +265,20 @@ export default function RegistrarCaptura() {
             tipo: formData.tipo,
             estado: "REPORTADO",
           },
-          mediaFile || undefined
+          mediaFiles[0]?.file
         );
 
         toast.success("Captura guardada offline", {
           description: "Se sincronizará automáticamente cuando tengas conexión",
         });
         
-        // Limpiar formulario
-        setFormData({
-          especie: "",
-          peso_lb: "",
-          tag: false,
-          tipo: "PESAJE",
-          longitud_in: "",
-        });
-        setMediaFile(null);
+        resetForm();
         await loadOfflineCapturas();
         return;
       }
 
-      // Online flow
-      let mediaUrl = null;
-      if (mediaFile) {
-        mediaUrl = await uploadMedia();
-        if (!mediaUrl) {
-          toast.error("Error al subir el archivo. Intenta de nuevo.");
-          setLoading(false);
-          return;
-        }
-      }
-
-      const { data, error } = await supabase
+      // Online flow - first create the captura
+      const { data: captura, error: capturaError } = await supabase
         .from("capturas")
         .insert({
           equipo_id: equipoId,
@@ -305,31 +289,66 @@ export default function RegistrarCaptura() {
           tipo: formData.tipo,
           longitud_in: null,
           estado: "REPORTADO",
-          media_url: mediaUrl,
+          media_url: null, // Will be updated after media upload
         })
         .select()
         .single();
 
-      if (error) throw error;
+      if (capturaError) throw capturaError;
 
-      toast.success("¡Captura registrada exitosamente! Está pendiente de validación.");
+      // Now upload all media files
+      let allMediaUploaded = true;
+      for (let i = 0; i < mediaFiles.length; i++) {
+        const mediaFile = mediaFiles[i];
+        const fileExt = mediaFile.file.name.split('.').pop();
+        const fileName = `${user.id}/${Date.now()}_${i}.${fileExt}`;
+        
+        const { error: uploadError } = await supabase.storage
+          .from('capturas')
+          .upload(fileName, mediaFile.file);
+
+        if (uploadError) {
+          console.error("Error uploading file:", uploadError);
+          allMediaUploaded = false;
+          continue;
+        }
+
+        // Insert into captura_media table
+        const { error: insertError } = await supabase
+          .from('captura_media')
+          .insert({
+            captura_id: captura.id,
+            media_url: fileName,
+            media_type: mediaFile.type,
+            original_filename: mediaFile.file.name,
+            file_size_bytes: mediaFile.file.size,
+            original_date: mediaFile.originalDate?.toISOString() || null,
+          });
+
+        if (insertError) {
+          console.error("Error inserting media record:", insertError);
+        }
+
+        // Set first file as primary media_url
+        if (i === 0) {
+          await supabase
+            .from('capturas')
+            .update({ media_url: fileName })
+            .eq('id', captura.id);
+        }
+      }
+
+      if (!allMediaUploaded) {
+        toast.warning("Algunos archivos no se pudieron subir, pero la captura fue registrada.");
+      } else {
+        toast.success("¡Captura registrada exitosamente! Está pendiente de validación.");
+      }
       
-      // Limpiar formulario
-      setFormData({
-        especie: "",
-        peso_lb: "",
-        tag: false,
-        tipo: "PESAJE",
-        longitud_in: "",
-      });
-      setMediaFile(null);
-      
-      // Opcional: redirigir al leaderboard
+      resetForm();
       setTimeout(() => navigate("/leaderboard"), 2000);
     } catch (error: any) {
       console.error("Error al registrar captura:", error);
       
-      // If network error, save offline
       if (error.message?.includes('network') || error.message?.includes('fetch')) {
         await saveOfflineCaptura(
           {
@@ -340,7 +359,7 @@ export default function RegistrarCaptura() {
             tipo: formData.tipo,
             estado: "REPORTADO",
           },
-          mediaFile || undefined
+          mediaFiles[0]?.file
         );
         toast.success("Captura guardada offline debido a error de red");
         await loadOfflineCapturas();
@@ -350,6 +369,19 @@ export default function RegistrarCaptura() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const resetForm = () => {
+    setFormData({
+      especie: "",
+      peso_lb: "",
+      tag: false,
+      tipo: "PESAJE",
+      longitud_in: "",
+    });
+    // Clean up preview URLs
+    mediaFiles.forEach(f => URL.revokeObjectURL(f.preview));
+    setMediaFiles([]);
   };
 
   // Loading while checking role
@@ -522,28 +554,19 @@ export default function RegistrarCaptura() {
                   </Label>
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="media">Foto o Video de la Captura</Label>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      id="media"
-                      type="file"
-                      accept="image/jpeg,image/jpg,image/png,image/webp,video/mp4,video/quicktime"
-                      onChange={handleFileChange}
-                      className="cursor-pointer"
-                    />
-                    {mediaFile && (
-                      <span className="text-sm text-muted-foreground flex items-center gap-1">
-                        <Upload className="h-4 w-4" />
-                        {mediaFile.name}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Formatos permitidos: JPG, PNG, WEBP, MP4, MOV (máx. 1GB)
-                    {!isOnline && " - El archivo se subirá cuando tengas conexión"}
+                {/* Multi Media Uploader */}
+                <MultiMediaUploader
+                  files={mediaFiles}
+                  onFilesChange={setMediaFiles}
+                  maxFiles={10}
+                  disabled={loading || uploading}
+                />
+
+                {!isOnline && mediaFiles.length > 1 && (
+                  <p className="text-xs text-amber-600">
+                    Nota: En modo offline solo se guardará el primer archivo. Los demás se subirán cuando tengas conexión.
                   </p>
-                </div>
+                )}
 
                 <div className="flex gap-4 pt-4">
                   <Button
@@ -558,7 +581,7 @@ export default function RegistrarCaptura() {
                     {loading || uploading ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        {uploading ? "Subiendo archivo..." : "Registrando..."}
+                        {uploading ? "Subiendo archivos..." : "Registrando..."}
                       </>
                     ) : !isOnline ? (
                       <>

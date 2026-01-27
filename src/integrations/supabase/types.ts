@@ -44,6 +44,47 @@ export type Database = {
         }
         Relationships: []
       }
+      captura_media: {
+        Row: {
+          captura_id: string
+          created_at: string
+          file_size_bytes: number | null
+          id: string
+          media_type: string
+          media_url: string
+          original_date: string | null
+          original_filename: string | null
+        }
+        Insert: {
+          captura_id: string
+          created_at?: string
+          file_size_bytes?: number | null
+          id?: string
+          media_type: string
+          media_url: string
+          original_date?: string | null
+          original_filename?: string | null
+        }
+        Update: {
+          captura_id?: string
+          created_at?: string
+          file_size_bytes?: number | null
+          id?: string
+          media_type?: string
+          media_url?: string
+          original_date?: string | null
+          original_filename?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "captura_media_captura_id_fkey"
+            columns: ["captura_id"]
+            isOneToOne: false
+            referencedRelation: "capturas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       capturas: {
         Row: {
           created_at: string

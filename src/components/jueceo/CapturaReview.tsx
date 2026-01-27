@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -11,8 +11,8 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Check, X, Eye, Fish, Calendar, Award, Ruler, Weight, Loader2 } from "lucide-react";
-import { SignedImage } from "@/components/SignedImage";
+import { Check, X, Award, Ruler, Weight } from "lucide-react";
+import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
 
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
@@ -46,55 +46,6 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
   const [dialogOpen, setDialogOpen] = useState(false);
   const [action, setAction] = useState<"PUBLICADO" | "RECHAZADO">("PUBLICADO");
   const [loading, setLoading] = useState(false);
-  const [imageDialogOpen, setImageDialogOpen] = useState(false);
-  const [signedMediaUrl, setSignedMediaUrl] = useState<string | null>(null);
-  const [loadingMedia, setLoadingMedia] = useState(false);
-
-  // Load signed URL for private media
-  useEffect(() => {
-    const loadSignedUrl = async () => {
-      if (!captura.media_url) return;
-      
-      setLoadingMedia(true);
-      try {
-        // Extract path from URL
-        let filePath = captura.media_url;
-        if (filePath.includes('/capturas/')) {
-          const parts = filePath.split('/capturas/');
-          filePath = parts[1] || filePath;
-        }
-
-        // Already a signed URL
-        if (filePath.startsWith('http') && filePath.includes('token=')) {
-          setSignedMediaUrl(filePath);
-          setLoadingMedia(false);
-          return;
-        }
-
-        const { data, error } = await supabase.storage
-          .from('capturas')
-          .createSignedUrl(filePath, 3600); // 1 hour expiry
-
-        if (error) {
-          console.error('Error creating signed URL:', error);
-        } else {
-          setSignedMediaUrl(data.signedUrl);
-        }
-      } catch (err) {
-        console.error('Error generating signed URL:', err);
-      } finally {
-        setLoadingMedia(false);
-      }
-    };
-
-    loadSignedUrl();
-  }, [captura.media_url]);
-
-  // Detectar si el medio es un video
-  const isVideo = (url: string) => {
-    const videoExtensions = ['.mp4', '.mov', '.avi', '.webm'];
-    return videoExtensions.some(ext => url.toLowerCase().includes(ext));
-  };
 
   // Calcular puntos según la tabla de reglas
   const calcularPuntos = (peso?: number | null, longitud?: number | null) => {
@@ -271,47 +222,11 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
         </CardHeader>
 
         <CardContent className="pt-6 space-y-4">
-          {/* Imagen o Video con URL firmada */}
-          {captura.media_url && (
-            <div className="relative aspect-video bg-muted rounded-lg overflow-hidden">
-              {loadingMedia ? (
-                <div className="w-full h-full flex items-center justify-center">
-                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                </div>
-              ) : signedMediaUrl ? (
-                isVideo(captura.media_url) ? (
-                  <video
-                    src={signedMediaUrl}
-                    className="w-full h-full object-cover cursor-pointer"
-                    controls
-                    onClick={() => setImageDialogOpen(true)}
-                  />
-                ) : (
-                  <img
-                    src={signedMediaUrl}
-                    alt="Captura"
-                    className="w-full h-full object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                    onClick={() => setImageDialogOpen(true)}
-                  />
-                )
-              ) : (
-                <div className="w-full h-full flex items-center justify-center text-muted-foreground">
-                  <p>No se pudo cargar el medio</p>
-                </div>
-              )}
-              {signedMediaUrl && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="absolute bottom-2 right-2"
-                  onClick={() => setImageDialogOpen(true)}
-                >
-                  <Eye className="h-4 w-4 mr-2" />
-                  {isVideo(captura.media_url) ? "Ver video" : "Ver imagen"}
-                </Button>
-              )}
-            </div>
-          )}
+          {/* Media Gallery */}
+          <CapturaMediaGallery 
+            capturaId={captura.id} 
+            primaryMediaUrl={captura.media_url} 
+          />
 
           {/* Información del equipo */}
           <div className="grid grid-cols-2 gap-4 p-4 bg-muted/50 rounded-lg">
@@ -514,34 +429,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
         </DialogContent>
       </Dialog>
 
-      {/* Dialog de medio completo */}
-      <Dialog open={imageDialogOpen} onOpenChange={setImageDialogOpen}>
-        <DialogContent className="max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>
-              {captura.media_url && isVideo(captura.media_url) ? "Video de la Captura" : "Imagen de la Captura"}
-            </DialogTitle>
-          </DialogHeader>
-          {signedMediaUrl && (
-            <div className="w-full">
-              {isVideo(captura.media_url || '') ? (
-                <video
-                  src={signedMediaUrl}
-                  controls
-                  className="w-full h-auto rounded-lg"
-                  autoPlay
-                />
-              ) : (
-                <img
-                  src={signedMediaUrl}
-                  alt="Captura completa"
-                  className="w-full h-auto rounded-lg"
-                />
-              )}
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Media gallery now handles its own fullscreen dialog */}
     </>
   );
 }
