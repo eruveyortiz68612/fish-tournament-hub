@@ -5,14 +5,15 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Loader2, AlertCircle, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle2, ShieldAlert, Clock } from "lucide-react";
 import { EquipoForm } from "@/components/inscripcion/EquipoForm";
 import { ParticipantesForm } from "@/components/inscripcion/ParticipantesForm";
 import { PollasSelection } from "@/components/inscripcion/PollasSelection";
 import { ResumenInscripcion } from "@/components/inscripcion/ResumenInscripcion";
+import { MetodoPagoSelection } from "@/components/inscripcion/MetodoPagoSelection";
 import { Badge } from "@/components/ui/badge";
 
-type Step = "equipo" | "participantes" | "pollas" | "resumen";
+type Step = "equipo" | "participantes" | "pollas" | "resumen" | "pago";
 
 
 export default function Inscripcion() {
@@ -170,7 +171,18 @@ export default function Inscripcion() {
     setCurrentStep("resumen");
   };
 
-  const handleFinalSubmit = async () => {
+  const handleResumenContinue = () => {
+    setCurrentStep("pago");
+  };
+
+  // Calculate total for payment selection
+  const calcularTotal = () => {
+    const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
+    const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
+    return (torneoActivo?.costo_inscripcion || 0) + totalPollas;
+  };
+
+  const handleMetodoPagoSubmit = async (metodo: "stripe" | "transferencia", comprobanteFile?: File) => {
     if (!torneoActivo || !user) return;
 
     setLoading(true);
@@ -182,7 +194,7 @@ export default function Inscripcion() {
         const fileName = `${user.id}-${Date.now()}.${fileExt}`;
         const filePath = `${fileName}`;
 
-        const { error: uploadError, data: uploadData } = await supabase.storage
+        const { error: uploadError } = await supabase.storage
           .from('permisos')
           .upload(filePath, equipoData.permisoFile);
 
@@ -191,7 +203,6 @@ export default function Inscripcion() {
           throw new Error("Error al subir la foto del permiso");
         }
 
-        // Get public URL
         const { data: { publicUrl } } = supabase.storage
           .from('permisos')
           .getPublicUrl(filePath);
@@ -199,10 +210,26 @@ export default function Inscripcion() {
         permisoFotoUrl = publicUrl;
       }
 
-      // 2. Crear equipo
-      // Importante: generamos el ID en el cliente y NO hacemos .select() aquí,
-      // porque leer el equipo inmediatamente después puede chocar con RLS
-      // (aún no existe el participante vinculado al user).
+      // 2. Subir comprobante de transferencia si existe
+      let comprobanteUrl = null;
+      if (metodo === "transferencia" && comprobanteFile) {
+        const fileExt = comprobanteFile.name.split('.').pop();
+        const fileName = `${user.id}-${Date.now()}.${fileExt}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('comprobantes')
+          .upload(fileName, comprobanteFile);
+
+        if (uploadError) {
+          console.error("Error uploading comprobante:", uploadError);
+          throw new Error("Error al subir el comprobante");
+        }
+
+        // Store just the filename for signed URL later
+        comprobanteUrl = fileName;
+      }
+
+      // 3. Crear equipo
       const equipoId = crypto.randomUUID();
 
       const { error: equipoError } = await supabase
@@ -220,10 +247,7 @@ export default function Inscripcion() {
 
       if (equipoError) throw equipoError;
 
-      // 3. Crear participantes
-      // Vincular el participante del usuario autenticado.
-      // Preferimos al que coincida con el nombre del capitán o rol que incluya "capit".
-      // Esto evita que el usuario quede sin acceso (RLS) a su propia inscripción/recibo.
+      // 4. Crear participantes
       const normalize = (s: string) => s.trim().toLowerCase();
       const linkedIndex = (() => {
         const capitan = normalize(equipoData.capitan || "");
@@ -248,93 +272,100 @@ export default function Inscripcion() {
 
       if (participantesError) throw participantesError;
 
-      // 4. Calcular total (inscripción base + pollas)
+      // 5. Calcular total
       const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
       const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
       const total = torneoActivo.costo_inscripcion + totalPollas;
 
-      // 5. Crear inscripción
+      // 6. Crear inscripción
       const { data: inscripcion, error: inscripcionError } = await supabase
         .from("inscripciones")
         .insert({
           equipo_id: equipoId,
           torneo_id: torneoActivo.id,
           total,
-          metodo_pago: "stripe",
+          metodo_pago: metodo,
           estado_pago: "EN_REVISION",
+          ficha_url: comprobanteUrl,
         })
         .select()
         .single();
 
       if (inscripcionError) throw inscripcionError;
 
-      // 6. Crear inscripcion_pollas
-      const inscripcionPollasInsert = pollas.map(p => ({
-        inscripcion_id: inscripcion.id,
-        polla_id: p.id,
-        aporte: p.monto,
-      }));
+      // 7. Crear inscripcion_pollas
+      if (pollas.length > 0) {
+        const inscripcionPollasInsert = pollas.map(p => ({
+          inscripcion_id: inscripcion.id,
+          polla_id: p.id,
+          aporte: p.monto,
+        }));
 
-      const { error: pollasError } = await supabase
-        .from("inscripcion_pollas")
-        .insert(inscripcionPollasInsert);
+        const { error: pollasError } = await supabase
+          .from("inscripcion_pollas")
+          .insert(inscripcionPollasInsert);
 
-      if (pollasError) throw pollasError;
-
-      // 6. Crear checkout de Stripe (inscripción base + pollas con precio)
-      // Validar que el torneo tenga un stripe_price_id configurado
-      if (!torneoActivo.stripe_price_id) {
-        throw new Error("El torneo no tiene un precio de Stripe configurado. Contacta al administrador.");
+        if (pollasError) throw pollasError;
       }
 
-      const pollasConPrecio = pollas.filter(p => p.stripe_price_id);
-      
-      const lineItems = [
-        {
-          price: torneoActivo.stripe_price_id,
-          quantity: 1,
-        },
-        ...pollasConPrecio.map(p => ({
-          price: p.stripe_price_id,
-          quantity: 1,
-        })),
-      ];
-
-      const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
-        "create-checkout",
-        {
-          body: {
-            inscripcionId: inscripcion.id,
-            line_items: lineItems,
-          },
+      // 8. Procesar según el método de pago
+      if (metodo === "stripe") {
+        // Validar que el torneo tenga un stripe_price_id configurado
+        if (!torneoActivo.stripe_price_id) {
+          throw new Error("El torneo no tiene un precio de Stripe configurado. Contacta al administrador.");
         }
-      );
 
-      console.log("Checkout response:", { checkoutData, checkoutError });
+        const pollasConPrecio = pollas.filter(p => p.stripe_price_id);
+        
+        const lineItems = [
+          {
+            price: torneoActivo.stripe_price_id,
+            quantity: 1,
+          },
+          ...pollasConPrecio.map(p => ({
+            price: p.stripe_price_id,
+            quantity: 1,
+          })),
+        ];
 
-      if (checkoutError) {
-        throw new Error(checkoutError.message || "Error al crear checkout");
+        const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
+          "create-checkout",
+          {
+            body: {
+              inscripcionId: inscripcion.id,
+              line_items: lineItems,
+            },
+          }
+        );
+
+        console.log("Checkout response:", { checkoutData, checkoutError });
+
+        if (checkoutError) {
+          throw new Error(checkoutError.message || "Error al crear checkout");
+        }
+
+        if (!checkoutData?.url) {
+          throw new Error("No se recibió URL de pago");
+        }
+
+        // Abrir Stripe Checkout en nueva pestaña
+        const paymentWindow = window.open(checkoutData.url, '_blank');
+        
+        if (!paymentWindow) {
+          throw new Error("Por favor, permite ventanas emergentes para procesar el pago");
+        }
+        
+        toast.success("Redirigiendo a la página de pago...");
+        setLoading(false);
+        
+        setTimeout(() => {
+          toast.info("Completa el pago en la ventana que se abrió");
+        }, 1000);
+      } else {
+        // Transferencia bancaria - mostrar mensaje de espera
+        toast.success("¡Inscripción enviada! Tu comprobante está en revisión.");
+        navigate("/inscripcion-pendiente");
       }
-
-      if (!checkoutData?.url) {
-        throw new Error("No se recibió URL de pago");
-      }
-
-      // Abrir Stripe Checkout en nueva pestaña
-      console.log("Opening Stripe Checkout:", checkoutData.url);
-      const paymentWindow = window.open(checkoutData.url, '_blank');
-      
-      if (!paymentWindow) {
-        throw new Error("Por favor, permite ventanas emergentes para procesar el pago");
-      }
-      
-      toast.success("Redirigiendo a la página de pago...");
-      setLoading(false);
-      
-      // Mostrar mensaje de confirmación
-      setTimeout(() => {
-        toast.info("Completa el pago en la ventana que se abrió");
-      }, 1000);
     } catch (error: any) {
       console.error("Error al crear inscripción:", error);
       toast.error("Error al procesar la inscripción: " + (error.message || "Error desconocido"));
@@ -469,6 +500,7 @@ export default function Inscripcion() {
               { id: "participantes", label: "Participantes" },
               { id: "pollas", label: "Pollas" },
               { id: "resumen", label: "Resumen" },
+              { id: "pago", label: "Pago" },
             ].map((step, idx) => (
               <div key={step.id} className="flex items-center flex-1">
                 <div
@@ -481,7 +513,7 @@ export default function Inscripcion() {
                   {idx + 1}
                 </div>
                 <span className="ml-2 text-sm font-medium hidden md:inline">{step.label}</span>
-                {idx < 3 && <div className="flex-1 h-0.5 bg-muted mx-2" />}
+                {idx < 4 && <div className="flex-1 h-0.5 bg-muted mx-2" />}
               </div>
             ))}
           </div>
@@ -516,7 +548,16 @@ export default function Inscripcion() {
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
               torneo={torneoActivo}
               onBack={() => setCurrentStep("pollas")}
-              onSubmit={handleFinalSubmit}
+              onSubmit={handleResumenContinue}
+              loading={loading}
+            />
+          )}
+
+          {currentStep === "pago" && (
+            <MetodoPagoSelection
+              total={calcularTotal()}
+              onBack={() => setCurrentStep("resumen")}
+              onSubmit={handleMetodoPagoSubmit}
               loading={loading}
             />
           )}
