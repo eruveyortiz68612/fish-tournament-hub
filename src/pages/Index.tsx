@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
@@ -7,12 +7,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Anchor, Trophy, Users, Calendar, MapPin, Award, Waves } from "lucide-react";
 import { DashboardStats } from "@/components/DashboardStats";
-
+import { toast } from "sonner";
 const Index = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasTeam, setHasTeam] = useState(false);
   const [checkingTeam, setCheckingTeam] = useState(true);
+  const alertShownRef = useRef(false);
 
   useEffect(() => {
     fetchTorneos();
@@ -44,6 +45,29 @@ const Index = () => {
         });
         
         setHasTeam(!!hasTeamWithPaidInscription);
+
+        // Show success alert only once per session
+        if (hasTeamWithPaidInscription && !alertShownRef.current) {
+          alertShownRef.current = true;
+          
+          // Get tournament name for the message
+          const { data: inscripcion } = await supabase
+            .from("inscripciones")
+            .select("torneo:torneos(nombre)")
+            .eq("equipo_id", participantes?.[0]?.equipo_id)
+            .eq("estado_pago", "PAGADO")
+            .maybeSingle();
+          
+          const torneoNombre = (inscripcion?.torneo as any)?.nombre || "el torneo";
+          
+          toast.success(
+            `¡Tu equipo está inscrito en ${torneoNombre}!`,
+            { 
+              description: "Tu pago fue aprobado. ¡Buena suerte!",
+              duration: 6000 
+            }
+          );
+        }
       }
     } catch (error) {
       console.error("Error checking user team:", error);
