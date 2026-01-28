@@ -73,12 +73,21 @@ serve(async (req) => {
       .eq("inscripcion_id", inscripcionId)
       .in("polla_id", pollaIds);
 
+    // Get pollas info for the response (needed for both cases)
+    const { data: pollasInfo } = await supabaseAdmin
+      .from("pollas")
+      .select("id, nombre, monto")
+      .in("id", pollaIds);
+
     if (existingPollas && existingPollas.length === pollaIds.length) {
       console.log("Pollas already added, returning success");
       return new Response(JSON.stringify({ 
         success: true, 
         message: "Pollas ya fueron agregadas",
-        alreadyProcessed: true
+        alreadyProcessed: true,
+        pollasAgregadas: pollasInfo || [],
+        totalPagado: totalMonto,
+        inscripcionId: inscripcionId
       }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
         status: 200,
@@ -88,7 +97,7 @@ serve(async (req) => {
     // Get polla info for each polla
     const { data: pollas } = await supabaseAdmin
       .from("pollas")
-      .select("id, monto")
+      .select("id, nombre, monto")
       .in("id", pollaIds);
 
     if (!pollas || pollas.length === 0) {
@@ -132,7 +141,9 @@ serve(async (req) => {
     return new Response(JSON.stringify({ 
       success: true, 
       message: "Pollas agregadas exitosamente",
-      pollasAgregadas: pollaIds.length
+      pollasAgregadas: pollas,
+      totalPagado: totalMonto,
+      inscripcionId: inscripcionId
     }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,
