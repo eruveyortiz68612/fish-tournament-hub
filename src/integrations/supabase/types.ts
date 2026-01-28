@@ -441,6 +441,7 @@ export type Database = {
           ficha_url: string | null
           id: string
           metodo_pago: string
+          motivo_rechazo: string | null
           referencia: string | null
           torneo_id: string
           total: number
@@ -453,6 +454,7 @@ export type Database = {
           ficha_url?: string | null
           id?: string
           metodo_pago: string
+          motivo_rechazo?: string | null
           referencia?: string | null
           torneo_id: string
           total: number
@@ -465,6 +467,7 @@ export type Database = {
           ficha_url?: string | null
           id?: string
           metodo_pago?: string
+          motivo_rechazo?: string | null
           referencia?: string | null
           torneo_id?: string
           total?: number
