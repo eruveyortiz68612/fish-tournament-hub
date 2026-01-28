@@ -18,6 +18,7 @@ interface Polla {
   monto: number;
   stripe_price_id: string | null;
   activa: boolean | null;
+  requiere_id: string | null;
 }
 
 interface InscripcionPolla {
@@ -86,7 +87,45 @@ export function MejorarPollasModal({
     }
   };
 
+  // Verificar si el usuario tiene (ya pagada o seleccionada) una polla específica
+  const tienePolla = (pollaId: string): boolean => {
+    return pollasYaPagadasIds.includes(pollaId) || selectedPollas.includes(pollaId);
+  };
+
+  // Verificar si una polla cumple con todos sus prerrequisitos
+  const cumplePrerequisitos = (polla: Polla): boolean => {
+    if (!polla.requiere_id) return true;
+    
+    // Verificar recursivamente los prerrequisitos
+    const pollaRequerida = pollasDisponibles.find(p => p.id === polla.requiere_id);
+    if (!pollaRequerida) return true;
+    
+    // Debe tener la polla requerida Y esa polla también debe cumplir sus prerrequisitos
+    return tienePolla(pollaRequerida.id) && cumplePrerequisitos(pollaRequerida);
+  };
+
   const togglePolla = (pollaId: string) => {
+    const polla = pollasDisponibles.find(p => p.id === pollaId);
+    if (!polla) return;
+
+    // Si está seleccionando, verificar prerrequisitos
+    if (!selectedPollas.includes(pollaId)) {
+      if (!cumplePrerequisitos(polla)) {
+        const pollaRequerida = pollasDisponibles.find(p => p.id === polla.requiere_id);
+        toast.error(`Primero necesitas tener "${pollaRequerida?.nombre}" para seleccionar "${polla.nombre}"`);
+        return;
+      }
+    } else {
+      // Si está deseleccionando, verificar que ninguna polla seleccionada dependa de esta
+      const pollasDependientes = pollasDisponibles.filter(p => 
+        p.requiere_id === pollaId && selectedPollas.includes(p.id)
+      );
+      if (pollasDependientes.length > 0) {
+        toast.error(`No puedes quitar "${polla.nombre}" porque "${pollasDependientes[0].nombre}" la requiere`);
+        return;
+      }
+    }
+
     setSelectedPollas(prev => 
       prev.includes(pollaId) 
         ? prev.filter(id => id !== pollaId)
@@ -300,36 +339,51 @@ export function MejorarPollasModal({
                       Pollas disponibles para agregar
                     </h4>
                     <div className="space-y-2">
-                      {pollasParaAgregar.map(polla => (
-                        <Card 
-                          key={polla.id} 
-                          className={`cursor-pointer transition-colors ${
-                            selectedPollas.includes(polla.id) 
-                              ? "border-primary bg-primary/5" 
-                              : "hover:border-muted-foreground/50"
-                          }`}
-                          onClick={() => togglePolla(polla.id)}
-                        >
-                          <CardContent className="p-3 flex items-center gap-3">
-                            <Checkbox 
-                              checked={selectedPollas.includes(polla.id)}
-                              onCheckedChange={() => togglePolla(polla.id)}
-                            />
-                            <div className="flex-1">
-                              <p className="font-medium">{polla.nombre}</p>
-                              {polla.descripcion && (
-                                <p className="text-sm text-muted-foreground">{polla.descripcion}</p>
-                              )}
-                            </div>
-                            <div className="text-right">
-                              <p className="font-bold text-primary">
-                                ${(polla.monto / 100).toLocaleString('es-MX')}
-                              </p>
-                              <p className="text-xs text-muted-foreground">MXN</p>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      ))}
+                      {pollasParaAgregar.map(polla => {
+                        const puedeSeleccionar = cumplePrerequisitos(polla);
+                        const pollaRequerida = polla.requiere_id 
+                          ? pollasDisponibles.find(p => p.id === polla.requiere_id) 
+                          : null;
+                        
+                        return (
+                          <Card 
+                            key={polla.id} 
+                            className={`transition-colors ${
+                              !puedeSeleccionar 
+                                ? "opacity-50 cursor-not-allowed"
+                                : selectedPollas.includes(polla.id) 
+                                  ? "border-primary bg-primary/5 cursor-pointer" 
+                                  : "hover:border-muted-foreground/50 cursor-pointer"
+                            }`}
+                            onClick={() => puedeSeleccionar && togglePolla(polla.id)}
+                          >
+                            <CardContent className="p-3 flex items-center gap-3">
+                              <Checkbox 
+                                checked={selectedPollas.includes(polla.id)}
+                                disabled={!puedeSeleccionar}
+                                onCheckedChange={() => puedeSeleccionar && togglePolla(polla.id)}
+                              />
+                              <div className="flex-1">
+                                <p className="font-medium">{polla.nombre}</p>
+                                {polla.descripcion && (
+                                  <p className="text-sm text-muted-foreground">{polla.descripcion}</p>
+                                )}
+                                {!puedeSeleccionar && pollaRequerida && (
+                                  <p className="text-xs text-destructive mt-1">
+                                    Requiere: {pollaRequerida.nombre}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="text-right">
+                                <p className="font-bold text-primary">
+                                  ${(polla.monto / 100).toLocaleString('es-MX')}
+                                </p>
+                                <p className="text-xs text-muted-foreground">MXN</p>
+                              </div>
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
                     </div>
                   </div>
                 ) : (
