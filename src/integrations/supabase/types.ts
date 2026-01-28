@@ -523,6 +523,54 @@ export type Database = {
           },
         ]
       }
+      notificaciones: {
+        Row: {
+          created_at: string | null
+          equipo_id: string | null
+          id: string
+          leida: boolean | null
+          mensaje: string
+          tipo: string
+          titulo: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          equipo_id?: string | null
+          id?: string
+          leida?: boolean | null
+          mensaje: string
+          tipo: string
+          titulo: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          equipo_id?: string | null
+          id?: string
+          leida?: boolean | null
+          mensaje?: string
+          tipo?: string
+          titulo?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notificaciones_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "notificaciones_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos_leaderboard"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       pagos: {
         Row: {
           beneficiario: string
