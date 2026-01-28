@@ -42,8 +42,8 @@ serve(async (req) => {
       throw new Error("Datos de upgrade inválidos");
     }
 
-    // Verify that the user owns this inscription
-    const { data: inscripcion, error: inscError } = await supabaseClient
+    // Verify that the user owns this inscription (use admin to bypass RLS for join)
+    const { data: inscripcion, error: inscError } = await supabaseAdmin
       .from("inscripciones")
       .select(`
         id,
@@ -76,8 +76,8 @@ serve(async (req) => {
       throw new Error("La inscripción original debe estar pagada primero");
     }
 
-    // Verify pollas exist and get their info
-    const { data: pollas, error: pollasError } = await supabaseClient
+    // Verify pollas exist and get their info (pollas table is public, but use admin for consistency)
+    const { data: pollas, error: pollasError } = await supabaseAdmin
       .from("pollas")
       .select("id, nombre, monto, stripe_price_id")
       .in("id", pollaIds);
@@ -87,7 +87,7 @@ serve(async (req) => {
     }
 
     // Check that none of these pollas are already purchased for this inscription
-    const { data: existingPollas } = await supabaseClient
+    const { data: existingPollas } = await supabaseAdmin
       .from("inscripcion_pollas")
       .select("polla_id")
       .eq("inscripcion_id", inscripcionId);
