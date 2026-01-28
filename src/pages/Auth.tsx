@@ -16,40 +16,6 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const [nombre, setNombre] = useState("");
 
-  const checkApprovedInscription = async (userId: string) => {
-    try {
-      // Find participante linked to this user
-      const { data: participante } = await supabase
-        .from("participantes")
-        .select("equipo_id")
-        .eq("user_id", userId)
-        .maybeSingle();
-
-      if (!participante) return;
-
-      // Check if team has an approved inscription
-      const { data: inscripcion } = await supabase
-        .from("inscripciones")
-        .select("estado_pago, torneo:torneos(nombre)")
-        .eq("equipo_id", participante.equipo_id)
-        .eq("estado_pago", "PAGADO")
-        .maybeSingle();
-
-      if (inscripcion) {
-        const torneoNombre = (inscripcion.torneo as any)?.nombre || "el torneo";
-        toast.success(
-          `¡Felicidades! Tu equipo está inscrito en ${torneoNombre}`,
-          { 
-            description: "Tu pago fue aprobado exitosamente.",
-            duration: 6000 
-          }
-        );
-      }
-    } catch (error) {
-      console.error("Error checking inscription:", error);
-    }
-  };
-
   useEffect(() => {
     // Check if user is already logged in
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -61,7 +27,6 @@ const Auth = () => {
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (session && event === "SIGNED_IN") {
-        await checkApprovedInscription(session.user.id);
         navigate("/");
       }
     });

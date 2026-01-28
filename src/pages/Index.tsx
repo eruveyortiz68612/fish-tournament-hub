@@ -56,16 +56,27 @@ const Index = () => {
           const inscripcionId = paidInscription?.id;
           
           if (inscripcionId) {
-            // Check localStorage BEFORE doing anything else
-            const notifiedKey = `inscription_notified_${inscripcionId}`;
-            const alreadyNotified = localStorage.getItem(notifiedKey);
-            
-            // Mark as shown immediately to prevent race conditions
+            // Mostrar este aviso SOLO UNA VEZ (global), no cada que el usuario entra
+            const notifiedKey = "inscription_success_notified";
+            let alreadyNotified = false;
+
+            try {
+              alreadyNotified = localStorage.getItem(notifiedKey) === "true";
+            } catch {
+              // Si el navegador bloquea storage, al menos evitamos duplicados en esta sesión
+              alreadyNotified = false;
+            }
+
+            // Mark as handled immediately to prevent race conditions
             alertShownRef.current = true;
-            
+
             if (!alreadyNotified) {
-              // Set localStorage IMMEDIATELY before any async operations
-              localStorage.setItem(notifiedKey, "true");
+              // Persist immediately before any async operations
+              try {
+                localStorage.setItem(notifiedKey, "true");
+              } catch {
+                // noop
+              }
               
               // Get tournament name for the message
               const { data: inscripcion } = await supabase
