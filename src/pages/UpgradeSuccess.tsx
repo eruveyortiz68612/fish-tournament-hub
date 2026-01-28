@@ -248,14 +248,16 @@ export default function UpgradeSuccess() {
                 <QRCodeSVG
                   value={JSON.stringify({
                     tipo: "recibo_pollas",
-                    inscripcion_id: receiptId,
+                    id: receiptId || "N/A",
                     equipo: equipo?.nombre || "N/A",
-                    pollas: pollasAgregadas.map(p => p?.nombre || ""),
-                    total: (totalPago / 100).toFixed(2),
-                    fecha: new Date().toISOString()
+                    pollas: pollasAgregadas
+                      .filter(p => p && p.nombre)
+                      .map(p => p.nombre),
+                    total_mxn: (totalPago / 100).toFixed(2),
+                    fecha: new Date().toISOString().split("T")[0]
                   })}
                   size={180}
-                  level="H"
+                  level="M"
                   includeMargin
                   bgColor="#FFFFFF"
                   fgColor="#000000"
