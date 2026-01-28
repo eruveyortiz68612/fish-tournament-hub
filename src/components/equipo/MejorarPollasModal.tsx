@@ -55,18 +55,25 @@ export function MejorarPollasModal({
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  // IDs de pollas que el usuario ya tiene pagadas
-  const pollasYaPagadasIds = pollasActuales.map(p => p.polla_id);
+  // IDs de pollas que el usuario ya tiene (puede cambiar si el estado local está desactualizado)
+  const [pollasYaPagadasIds, setPollasYaPagadasIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (open) {
+      setPollasYaPagadasIds(pollasActuales.map(p => p.polla_id));
       fetchPollas();
+      refreshPollasActualesIds();
       setSelectedPollas([]);
       setStep("selection");
       setPaymentMethod(null);
       setComprobanteFile(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    // Si el padre refresca pollasActuales mientras el modal está abierto
+    setPollasYaPagadasIds(pollasActuales.map(p => p.polla_id));
+  }, [pollasActuales]);
 
   const fetchPollas = async () => {
     setLoading(true);
@@ -84,6 +91,21 @@ export function MejorarPollasModal({
       toast.error("Error al cargar las pollas disponibles");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const refreshPollasActualesIds = async () => {
+    try {
+      const { data, error } = await supabase
+        .from("inscripcion_pollas")
+        .select("polla_id")
+        .eq("inscripcion_id", inscripcionId);
+
+      if (error) throw error;
+      setPollasYaPagadasIds((data || []).map((r: any) => r.polla_id));
+    } catch (e) {
+      // No bloquea el flujo: solo evita estado desactualizado
+      console.warn("No se pudo refrescar inscripcion_pollas:", e);
     }
   };
 
@@ -168,6 +190,22 @@ export function MejorarPollasModal({
 
     setProcessing(true);
     try {
+      // Guard: evitar intentar pagar una polla que ya existe (cuando el estado local está desactualizado)
+      const { data: existing, error: existingError } = await supabase
+        .from("inscripcion_pollas")
+        .select("polla_id")
+        .eq("inscripcion_id", inscripcionId);
+
+      if (!existingError) {
+        const existingIds = (existing || []).map((r: any) => r.polla_id);
+        const duplicates = selectedPollas.filter(id => existingIds.includes(id));
+        if (duplicates.length > 0) {
+          setPollasYaPagadasIds(existingIds);
+          toast.error("Ya tienes algunas de estas pollas. Actualiza la página e intenta de nuevo.");
+          return;
+        }
+      }
+
       const line_items = pollasSeleccionadas.map(p => ({
         price: p.stripe_price_id,
         quantity: 1,
@@ -181,7 +219,20 @@ export function MejorarPollasModal({
         },
       });
 
-      if (error) throw error;
+      if (error) {
+        let message = "Error al procesar el pago. Intenta de nuevo.";
+        try {
+          const body = await (error as any)?.context?.json?.();
+          if (body?.error) message = body.error;
+        } catch {
+          // ignore
+        }
+        toast.error(message);
+        if (message.includes("Ya tienes")) {
+          await refreshPollasActualesIds();
+        }
+        return;
+      }
 
       if (data?.url) {
         window.open(data.url, "_blank");

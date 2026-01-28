@@ -13,6 +13,12 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
+  const json = (status: number, body: Record<string, unknown>) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+
   const supabaseClient = createClient(
     Deno.env.get("SUPABASE_URL") ?? "",
     Deno.env.get("SUPABASE_ANON_KEY") ?? ""
@@ -25,13 +31,16 @@ serve(async (req) => {
 
   try {
     // Authenticate user
-    const authHeader = req.headers.get("Authorization")!;
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) {
+      return json(401, { error: "Unauthorized" });
+    }
     const token = authHeader.replace("Bearer ", "");
     const { data: userData } = await supabaseClient.auth.getUser(token);
     const user = userData.user;
     
     if (!user?.email) {
-      throw new Error("Usuario no autenticado");
+      return json(401, { error: "Usuario no autenticado" });
     }
 
     const { inscripcionId, pollaIds, line_items } = await req.json();
@@ -39,7 +48,7 @@ serve(async (req) => {
     console.log("Upgrade pollas request:", { inscripcionId, pollaIds, line_items });
 
     if (!inscripcionId || !pollaIds || pollaIds.length === 0 || !line_items || line_items.length === 0) {
-      throw new Error("Datos de upgrade inválidos");
+      return json(400, { error: "Datos de upgrade inválidos" });
     }
 
     // Verify that the user owns this inscription (use admin to bypass RLS for join)
@@ -61,7 +70,7 @@ serve(async (req) => {
 
     if (inscError || !inscripcion) {
       console.error("Error fetching inscripcion:", inscError);
-      throw new Error("Inscripción no encontrada");
+      return json(404, { error: "Inscripción no encontrada" });
     }
 
     // Check if user is part of the team
@@ -69,11 +78,11 @@ serve(async (req) => {
     const isTeamMember = equipoData?.participantes?.some((p: any) => p.user_id === user.id);
     
     if (!isTeamMember) {
-      throw new Error("No tienes permiso para modificar esta inscripción");
+      return json(403, { error: "No tienes permiso para modificar esta inscripción" });
     }
 
     if (inscripcion.estado_pago !== "PAGADO") {
-      throw new Error("La inscripción original debe estar pagada primero");
+      return json(400, { error: "La inscripción original debe estar pagada primero" });
     }
 
     // Verify pollas exist and get their info (pollas table is public, but use admin for consistency)
@@ -83,7 +92,7 @@ serve(async (req) => {
       .in("id", pollaIds);
 
     if (pollasError || !pollas || pollas.length !== pollaIds.length) {
-      throw new Error("Pollas no encontradas o inválidas");
+      return json(400, { error: "Pollas no encontradas o inválidas" });
     }
 
     // Check that none of these pollas are already purchased for this inscription
@@ -96,7 +105,10 @@ serve(async (req) => {
     const duplicatePollas = pollaIds.filter((id: string) => existingPollaIds.includes(id));
     
     if (duplicatePollas.length > 0) {
-      throw new Error("Ya tienes algunas de estas pollas. Actualiza la página e intenta de nuevo.");
+      return json(409, {
+        error: "Ya tienes algunas de estas pollas. Actualiza la página e intenta de nuevo.",
+        duplicatePollaIds: duplicatePollas,
+      });
     }
 
     // Initialize Stripe
@@ -133,16 +145,10 @@ serve(async (req) => {
 
     console.log("Upgrade checkout session created:", session.id);
 
-    return new Response(JSON.stringify({ url: session.url, sessionId: session.id }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 200,
-    });
+    return json(200, { url: session.url, sessionId: session.id });
   } catch (error) {
     console.error("Error en upgrade-pollas-checkout:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido";
-    return new Response(JSON.stringify({ error: errorMessage }), {
-      headers: { ...corsHeaders, "Content-Type": "application/json" },
-      status: 500,
-    });
+    return json(500, { error: errorMessage });
   }
 });
