@@ -114,13 +114,13 @@ serve(async (req) => {
     // Calculate total for metadata
     const totalMonto = pollas.reduce((sum, p) => sum + p.monto, 0);
 
-    // Create checkout session for upgrade
+    // Create checkout session for upgrade - redirect to dedicated success page
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       customer_email: customerId ? undefined : user.email,
       line_items,
       mode: "payment",
-      success_url: `${req.headers.get("origin")}/mi-equipo?upgrade=success&session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${req.headers.get("origin")}/upgrade-success?session_id={CHECKOUT_SESSION_ID}&inscripcion_id=${inscripcionId}`,
       cancel_url: `${req.headers.get("origin")}/mi-equipo?upgrade=cancelled`,
       metadata: {
         type: "polla_upgrade",

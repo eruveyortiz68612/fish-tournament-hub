@@ -56,7 +56,6 @@ const MiEquipo = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
-  const [verifyingUpgrade, setVerifyingUpgrade] = useState(false);
   const [equipo, setEquipo] = useState<Equipo | null>(null);
   const [participantes, setParticipantes] = useState<Participante[]>([]);
   const [inscripcion, setInscripcion] = useState<Inscripcion | null>(null);
@@ -69,45 +68,17 @@ const MiEquipo = () => {
     fetchMiEquipo();
   }, []);
 
-  // Handle upgrade payment verification
+  // Handle upgrade cancellation only (success is handled by UpgradeSuccess page)
   useEffect(() => {
     const upgradeStatus = searchParams.get("upgrade");
-    const sessionId = searchParams.get("session_id");
 
-    if (upgradeStatus === "success" && sessionId) {
-      verifyUpgradePayment(sessionId);
-    } else if (upgradeStatus === "cancelled") {
+    if (upgradeStatus === "cancelled") {
       toast.info("Pago cancelado");
       // Clear URL params
       setSearchParams({});
     }
-  }, [searchParams]);
+  }, [searchParams, setSearchParams]);
 
-  const verifyUpgradePayment = async (sessionId: string) => {
-    setVerifyingUpgrade(true);
-    try {
-      const { data, error } = await supabase.functions.invoke("verificar-upgrade-pago", {
-        body: { sessionId },
-      });
-
-      if (error) throw error;
-
-      if (data?.success) {
-        toast.success("¡Pollas agregadas exitosamente!");
-        // Refresh data
-        await fetchMiEquipo();
-      } else {
-        toast.error(data?.error || "Error al verificar el pago");
-      }
-    } catch (error) {
-      console.error("Error verifying upgrade:", error);
-      toast.error("Error al verificar el pago de upgrade");
-    } finally {
-      setVerifyingUpgrade(false);
-      // Clear URL params
-      setSearchParams({});
-    }
-  };
 
   const fetchMiEquipo = async () => {
     try {
@@ -230,14 +201,14 @@ const MiEquipo = () => {
     }
   };
 
-  if (loading || verifyingUpgrade) {
+  if (loading) {
     return (
       <Layout>
         <div className="container py-8">
           <div className="flex flex-col items-center justify-center gap-2">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             <p className="text-center text-muted-foreground">
-              {verifyingUpgrade ? "Verificando pago..." : "Cargando información del equipo..."}
+              Cargando información del equipo...
             </p>
           </div>
         </div>
