@@ -49,35 +49,41 @@ const Index = () => {
         setHasTeam(hasTeamWithPaidInscription);
 
         // Show success alert only once EVER (persisted in localStorage)
+        // Skip entirely if already shown in this session
         if (hasTeamWithPaidInscription && !alertShownRef.current) {
           const equipos = paidParticipante.equipos as any;
           const paidInscription = equipos?.inscripciones?.find((i: any) => i.estado_pago === "PAGADO");
           const inscripcionId = paidInscription?.id;
           
-          // Check if we already showed notification for this inscription
-          const notifiedKey = `inscription_notified_${inscripcionId}`;
-          const alreadyNotified = localStorage.getItem(notifiedKey);
-          
-          if (!alreadyNotified && inscripcionId) {
+          if (inscripcionId) {
+            // Check localStorage BEFORE doing anything else
+            const notifiedKey = `inscription_notified_${inscripcionId}`;
+            const alreadyNotified = localStorage.getItem(notifiedKey);
+            
+            // Mark as shown immediately to prevent race conditions
             alertShownRef.current = true;
-            localStorage.setItem(notifiedKey, "true");
             
-            // Get tournament name for the message
-            const { data: inscripcion } = await supabase
-              .from("inscripciones")
-              .select("torneo:torneos(nombre)")
-              .eq("id", inscripcionId)
-              .maybeSingle();
-            
-            const torneoNombre = (inscripcion?.torneo as any)?.nombre || "el torneo";
-            
-            toast.success(
-              `¡Tu equipo está inscrito en ${torneoNombre}!`,
-              { 
-                description: "Tu pago fue aprobado. ¡Buena suerte!",
-                duration: 6000 
-              }
-            );
+            if (!alreadyNotified) {
+              // Set localStorage IMMEDIATELY before any async operations
+              localStorage.setItem(notifiedKey, "true");
+              
+              // Get tournament name for the message
+              const { data: inscripcion } = await supabase
+                .from("inscripciones")
+                .select("torneo:torneos(nombre)")
+                .eq("id", inscripcionId)
+                .maybeSingle();
+              
+              const torneoNombre = (inscripcion?.torneo as any)?.nombre || "el torneo";
+              
+              toast.success(
+                `¡Felicidades! Tu equipo está inscrito en ${torneoNombre}`,
+                { 
+                  description: "Tu pago fue aprobado. ¡Buena suerte!",
+                  duration: 6000 
+                }
+              );
+            }
           }
         }
       }
