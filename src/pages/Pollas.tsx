@@ -5,7 +5,7 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DollarSign, Users, Trophy, Wifi, WifiOff, BarChart3, PieChart } from "lucide-react";
+import { DollarSign, Users, Trophy, Wifi, WifiOff, BarChart3, PieChart, RefreshCw } from "lucide-react";
 import { 
   BarChart, 
   Bar, 
@@ -49,6 +49,7 @@ const Pollas = () => {
   const [pollasStats, setPollasStats] = useState<PollaStats[]>([]);
   const [isRealtime, setIsRealtime] = useState(true);
   const [torneoActivo, setTorneoActivo] = useState<{ id: string; nombre: string } | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -115,7 +116,6 @@ const Pollas = () => {
     if (torneo) {
       setTorneoActivo(torneo);
       fetchPollasStats(torneo.id);
-      setupRealtimeSubscription(torneo.id);
     }
   };
 
@@ -166,29 +166,64 @@ const Pollas = () => {
     });
 
     setPollasStats(stats);
+    setLastUpdated(new Date());
   };
 
-  const setupRealtimeSubscription = (torneoId: string) => {
+  // Realtime + fallback polling (para cuando un bloqueador impide el websocket)
+  useEffect(() => {
+    if (!torneoActivo?.id) return;
+
+    let pollIntervalId: number | null = null;
+    const startPolling = () => {
+      if (pollIntervalId) return;
+      pollIntervalId = window.setInterval(() => {
+        fetchPollasStats(torneoActivo.id);
+      }, 15000);
+    };
+    const stopPolling = () => {
+      if (pollIntervalId) {
+        clearInterval(pollIntervalId);
+        pollIntervalId = null;
+      }
+    };
+
+    const refreshNow = () => fetchPollasStats(torneoActivo.id);
+    const handleVisibility = () => {
+      if (!document.hidden) refreshNow();
+    };
+
+    // Always refresh once when arriving / returning
+    refreshNow();
+    window.addEventListener("focus", refreshNow);
+    document.addEventListener("visibilitychange", handleVisibility);
+
     const channel = supabase
-      .channel('pollas-stats')
+      .channel("pollas-stats")
       .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'inscripcion_pollas' },
-        () => fetchPollasStats(torneoId)
+        "postgres_changes",
+        { event: "*", schema: "public", table: "inscripcion_pollas" },
+        refreshNow
       )
       .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'inscripciones' },
-        () => fetchPollasStats(torneoId)
+        "postgres_changes",
+        { event: "*", schema: "public", table: "inscripciones" },
+        refreshNow
       )
       .subscribe((status) => {
-        setIsRealtime(status === 'SUBSCRIBED');
+        const subscribed = status === "SUBSCRIBED";
+        setIsRealtime(subscribed);
+        // If realtime isn't connected, keep data fresh via polling.
+        if (subscribed) stopPolling();
+        else startPolling();
       });
 
     return () => {
+      stopPolling();
+      window.removeEventListener("focus", refreshNow);
+      document.removeEventListener("visibilitychange", handleVisibility);
       supabase.removeChannel(channel);
     };
-  };
+  }, [torneoActivo?.id]);
 
   // Chart data
   const barChartData = pollasStats.map(p => ({
@@ -300,22 +335,33 @@ const Pollas = () => {
               <p className="text-muted-foreground">{torneoActivo.nombre}</p>
             )}
           </div>
-          <Badge 
-            variant={isRealtime ? "default" : "secondary"} 
-            className="w-fit flex items-center gap-1"
-          >
-            {isRealtime ? (
-              <>
-                <Wifi className="h-3 w-3 animate-pulse" />
-                Tiempo Real
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3 w-3" />
-                Sin conexión
-              </>
-            )}
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Badge
+              variant={isRealtime ? "default" : "secondary"}
+              className="w-fit flex items-center gap-1"
+              title={lastUpdated ? `Última actualización: ${lastUpdated.toLocaleTimeString()}` : undefined}
+            >
+              {isRealtime ? (
+                <>
+                  <Wifi className="h-3 w-3 animate-pulse" />
+                  Tiempo Real
+                </>
+              ) : (
+                <>
+                  <WifiOff className="h-3 w-3" />
+                  Actualización manual
+                </>
+              )}
+            </Badge>
+            <button
+              type="button"
+              onClick={() => torneoActivo?.id && fetchPollasStats(torneoActivo.id)}
+              className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:opacity-90 transition-opacity"
+            >
+              <RefreshCw className="h-4 w-4" />
+              Refrescar
+            </button>
+          </div>
         </div>
 
         {/* Summary Cards */}
