@@ -163,6 +163,9 @@ const Leaderboard = () => {
       const equiposMap = new Map();
       
       data.forEach((captura: any) => {
+        // Skip capturas with null equipo (RLS might hide some teams)
+        if (!captura.equipo) return;
+        
         const equipoId = captura.equipo.id;
         
         if (!equiposMap.has(equipoId)) {
