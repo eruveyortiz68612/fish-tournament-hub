@@ -5,7 +5,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
-import { Loader2, TrendingUp, Plus, CreditCard } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Loader2, TrendingUp, Plus, CreditCard, Building2, Upload, ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -33,6 +35,9 @@ interface MejorarPollasModalProps {
   onSuccess: () => void;
 }
 
+type PaymentMethod = "stripe" | "transferencia" | null;
+type Step = "selection" | "payment-method" | "transferencia-upload";
+
 export function MejorarPollasModal({
   open,
   onOpenChange,
@@ -44,6 +49,10 @@ export function MejorarPollasModal({
   const [processing, setProcessing] = useState(false);
   const [pollasDisponibles, setPollasDisponibles] = useState<Polla[]>([]);
   const [selectedPollas, setSelectedPollas] = useState<string[]>([]);
+  const [step, setStep] = useState<Step>("selection");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(null);
+  const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
 
   // IDs de pollas que el usuario ya tiene pagadas
   const pollasYaPagadasIds = pollasActuales.map(p => p.polla_id);
@@ -52,6 +61,9 @@ export function MejorarPollasModal({
     if (open) {
       fetchPollas();
       setSelectedPollas([]);
+      setStep("selection");
+      setPaymentMethod(null);
+      setComprobanteFile(null);
     }
   }, [open]);
 
@@ -90,28 +102,38 @@ export function MejorarPollasModal({
   const pollasSeleccionadas = pollasDisponibles.filter(p => selectedPollas.includes(p.id));
   const totalAPagar = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
 
-  const handlePagar = async () => {
+  const handleContinueToPayment = () => {
     if (selectedPollas.length === 0) {
       toast.error("Selecciona al menos una polla para agregar");
       return;
     }
+    setStep("payment-method");
+  };
 
+  const handleSelectPaymentMethod = (method: PaymentMethod) => {
+    setPaymentMethod(method);
+    if (method === "stripe") {
+      handlePayStripe();
+    } else if (method === "transferencia") {
+      setStep("transferencia-upload");
+    }
+  };
+
+  const handlePayStripe = async () => {
     // Verificar que todas las pollas tienen stripe_price_id
     const pollaSinStripe = pollasSeleccionadas.find(p => !p.stripe_price_id);
     if (pollaSinStripe) {
-      toast.error(`La polla "${pollaSinStripe.nombre}" no está configurada para pagos. Contacta al administrador.`);
+      toast.error(`La polla "${pollaSinStripe.nombre}" no está configurada para pagos con tarjeta. Usa transferencia bancaria.`);
       return;
     }
 
     setProcessing(true);
     try {
-      // Crear line_items para Stripe
       const line_items = pollasSeleccionadas.map(p => ({
         price: p.stripe_price_id,
         quantity: 1,
       }));
 
-      // Llamar a la edge function para crear checkout de upgrade
       const { data, error } = await supabase.functions.invoke("upgrade-pollas-checkout", {
         body: {
           inscripcionId,
@@ -137,16 +159,96 @@ export function MejorarPollasModal({
     }
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 10 * 1024 * 1024) {
+        toast.error("El archivo es muy grande (máximo 10MB)");
+        return;
+      }
+      setComprobanteFile(file);
+    }
+  };
+
+  const handleTransferenciaSubmit = async () => {
+    if (!comprobanteFile) {
+      toast.error("Por favor sube el comprobante de pago");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      // Upload comprobante
+      const fileExt = comprobanteFile.name.split(".").pop();
+      const fileName = `upgrade_${inscripcionId}_${Date.now()}.${fileExt}`;
+      
+      const { error: uploadError } = await supabase.storage
+        .from("comprobantes")
+        .upload(fileName, comprobanteFile);
+
+      if (uploadError) throw uploadError;
+
+      // Get signed URL
+      const { data: urlData } = await supabase.storage
+        .from("comprobantes")
+        .createSignedUrl(fileName, 60 * 60 * 24 * 365); // 1 year
+
+      const comprobanteUrl = urlData?.signedUrl || fileName;
+
+      // Insert inscripcion_pollas with estado "pendiente"
+      const pollasToInsert = pollasSeleccionadas.map(polla => ({
+        inscripcion_id: inscripcionId,
+        polla_id: polla.id,
+        aporte: polla.monto,
+        estado: "pendiente_revision",
+      }));
+
+      const { error: insertError } = await supabase
+        .from("inscripcion_pollas")
+        .insert(pollasToInsert);
+
+      if (insertError) throw insertError;
+
+      toast.success("Comprobante enviado. Las pollas se activarán cuando finanzas apruebe el pago.");
+      onOpenChange(false);
+      onSuccess();
+    } catch (error) {
+      console.error("Error al enviar comprobante:", error);
+      toast.error("Error al enviar el comprobante. Intenta de nuevo.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleBack = () => {
+    if (step === "payment-method") {
+      setStep("selection");
+      setPaymentMethod(null);
+    } else if (step === "transferencia-upload") {
+      setStep("payment-method");
+      setComprobanteFile(null);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
+            {step !== "selection" && (
+              <Button variant="ghost" size="icon" className="h-6 w-6 mr-1" onClick={handleBack}>
+                <ArrowLeft className="h-4 w-4" />
+              </Button>
+            )}
             <TrendingUp className="h-5 w-5 text-primary" />
-            Mejorar o Agregar Pollas
+            {step === "selection" && "Mejorar o Agregar Pollas"}
+            {step === "payment-method" && "Método de Pago"}
+            {step === "transferencia-upload" && "Subir Comprobante"}
           </DialogTitle>
           <DialogDescription>
-            Selecciona las pollas que quieres agregar a tu inscripción. Pagarás el precio completo de cada polla seleccionada.
+            {step === "selection" && "Selecciona las pollas que quieres agregar a tu inscripción."}
+            {step === "payment-method" && "Elige cómo deseas pagar las pollas seleccionadas."}
+            {step === "transferencia-upload" && "Sube la foto del comprobante de transferencia o depósito."}
           </DialogDescription>
         </DialogHeader>
 
@@ -156,114 +258,221 @@ export function MejorarPollasModal({
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Pollas actuales */}
-            {pollasActuales.length > 0 && (
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-2">
-                  Tus pollas actuales
-                </h4>
-                <div className="space-y-2">
-                  {pollasActuales.map(ip => {
-                    const polla = pollasDisponibles.find(p => p.id === ip.polla_id);
-                    return (
-                      <Card key={ip.id} className="bg-muted/50">
-                        <CardContent className="p-3 flex items-center justify-between">
-                          <div>
-                            <p className="font-medium">{polla?.nombre || "Polla"}</p>
-                            <p className="text-sm text-muted-foreground">
-                              ${(ip.aporte / 100).toLocaleString('es-MX')} MXN
-                            </p>
-                          </div>
-                          <Badge variant="secondary">Pagada</Badge>
-                        </CardContent>
-                      </Card>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {pollasActuales.length > 0 && pollasParaAgregar.length > 0 && (
-              <Separator />
-            )}
-
-            {/* Pollas disponibles para agregar */}
-            {pollasParaAgregar.length > 0 ? (
-              <div>
-                <h4 className="text-sm font-medium text-muted-foreground mb-2 flex items-center gap-1">
-                  <Plus className="h-4 w-4" />
-                  Pollas disponibles para agregar
-                </h4>
-                <div className="space-y-2">
-                  {pollasParaAgregar.map(polla => (
-                    <Card 
-                      key={polla.id} 
-                      className={`cursor-pointer transition-colors ${
-                        selectedPollas.includes(polla.id) 
-                          ? "border-primary bg-primary/5" 
-                          : "hover:border-muted-foreground/50"
-                      }`}
-                      onClick={() => togglePolla(polla.id)}
-                    >
-                      <CardContent className="p-3 flex items-center gap-3">
-                        <Checkbox 
-                          checked={selectedPollas.includes(polla.id)}
-                          onCheckedChange={() => togglePolla(polla.id)}
-                        />
-                        <div className="flex-1">
-                          <p className="font-medium">{polla.nombre}</p>
-                          {polla.descripcion && (
-                            <p className="text-sm text-muted-foreground">{polla.descripcion}</p>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <p className="font-bold text-primary">
-                            ${(polla.monto / 100).toLocaleString('es-MX')}
-                          </p>
-                          <p className="text-xs text-muted-foreground">MXN</p>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <div className="text-center py-6 text-muted-foreground">
-                <p>Ya tienes todas las pollas disponibles.</p>
-              </div>
-            )}
-
-            {/* Total y botón de pago */}
-            {selectedPollas.length > 0 && (
+            {/* Step 1: Selection */}
+            {step === "selection" && (
               <>
-                <Separator />
-                <div className="space-y-4">
-                  <div className="flex justify-between items-center">
-                    <span className="font-medium">Total a pagar:</span>
-                    <span className="text-2xl font-bold text-primary">
-                      ${(totalAPagar / 100).toLocaleString('es-MX')} MXN
-                    </span>
+                {/* Pollas actuales */}
+                {pollasActuales.length > 0 && (
+                  <div>
+                    <h4 className="text-sm font-medium text-muted-foreground mb-2">
+                      Tus pollas actuales
+                    </h4>
+                    <div className="space-y-2">
+                      {pollasActuales.map(ip => {
+                        const polla = pollasDisponibles.find(p => p.id === ip.polla_id);
+                        return (
+                          <Card key={ip.id} className="bg-muted/50">
+                            <CardContent className="p-3 flex items-center justify-between">
+                              <div>
+                                <p className="font-medium">{polla?.nombre || "Polla"}</p>
+                                <p className="text-sm text-muted-foreground">
+                                  ${(ip.aporte / 100).toLocaleString('es-MX')} MXN
+                                </p>
+                              </div>
+                              <Badge variant="secondary">Pagada</Badge>
+                            </CardContent>
+                          </Card>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <Button 
-                    className="w-full" 
-                    size="lg"
-                    onClick={handlePagar}
-                    disabled={processing}
-                  >
-                    {processing ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Procesando...
-                      </>
-                    ) : (
-                      <>
-                        <CreditCard className="mr-2 h-4 w-4" />
-                        Pagar con Stripe
-                      </>
-                    )}
-                  </Button>
-                </div>
+                )}
+
+                {pollasActuales.length > 0 && pollasParaAgregar.length > 0 && (
+                  <Separator />
+                )}
+
+                {/* Pollas disponibles para agregar */}
+                {pollasParaAgregar.length > 0 ? (
+                  <div>
+                    <h4 className="text-sm font-medium text-muted-foreground mb-2 flex items-center gap-1">
+                      <Plus className="h-4 w-4" />
+                      Pollas disponibles para agregar
+                    </h4>
+                    <div className="space-y-2">
+                      {pollasParaAgregar.map(polla => (
+                        <Card 
+                          key={polla.id} 
+                          className={`cursor-pointer transition-colors ${
+                            selectedPollas.includes(polla.id) 
+                              ? "border-primary bg-primary/5" 
+                              : "hover:border-muted-foreground/50"
+                          }`}
+                          onClick={() => togglePolla(polla.id)}
+                        >
+                          <CardContent className="p-3 flex items-center gap-3">
+                            <Checkbox 
+                              checked={selectedPollas.includes(polla.id)}
+                              onCheckedChange={() => togglePolla(polla.id)}
+                            />
+                            <div className="flex-1">
+                              <p className="font-medium">{polla.nombre}</p>
+                              {polla.descripcion && (
+                                <p className="text-sm text-muted-foreground">{polla.descripcion}</p>
+                              )}
+                            </div>
+                            <div className="text-right">
+                              <p className="font-bold text-primary">
+                                ${(polla.monto / 100).toLocaleString('es-MX')}
+                              </p>
+                              <p className="text-xs text-muted-foreground">MXN</p>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-6 text-muted-foreground">
+                    <p>Ya tienes todas las pollas disponibles.</p>
+                  </div>
+                )}
+
+                {/* Total y botón continuar */}
+                {selectedPollas.length > 0 && (
+                  <>
+                    <Separator />
+                    <div className="space-y-4">
+                      <div className="flex justify-between items-center">
+                        <span className="font-medium">Total a pagar:</span>
+                        <span className="text-2xl font-bold text-primary">
+                          ${(totalAPagar / 100).toLocaleString('es-MX')} MXN
+                        </span>
+                      </div>
+                      <Button 
+                        className="w-full" 
+                        size="lg"
+                        onClick={handleContinueToPayment}
+                      >
+                        Continuar al Pago
+                      </Button>
+                    </div>
+                  </>
+                )}
               </>
+            )}
+
+            {/* Step 2: Payment Method */}
+            {step === "payment-method" && (
+              <div className="space-y-4">
+                <div className="bg-muted/50 rounded-lg p-4 mb-4">
+                  <p className="text-sm text-muted-foreground">Pollas seleccionadas: {selectedPollas.length}</p>
+                  <p className="text-xl font-bold text-primary">
+                    Total: ${(totalAPagar / 100).toLocaleString('es-MX')} MXN
+                  </p>
+                </div>
+
+                <Card 
+                  className="cursor-pointer hover:border-primary transition-colors"
+                  onClick={() => handleSelectPaymentMethod("stripe")}
+                >
+                  <CardContent className="p-4 flex items-center gap-4">
+                    <div className="p-3 bg-primary/10 rounded-full">
+                      <CreditCard className="h-6 w-6 text-primary" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-medium">Pagar con Tarjeta</p>
+                      <p className="text-sm text-muted-foreground">Visa, Mastercard, American Express</p>
+                    </div>
+                    {processing && paymentMethod === "stripe" && (
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                    )}
+                  </CardContent>
+                </Card>
+
+                <Card 
+                  className="cursor-pointer hover:border-primary transition-colors"
+                  onClick={() => handleSelectPaymentMethod("transferencia")}
+                >
+                  <CardContent className="p-4 flex items-center gap-4">
+                    <div className="p-3 bg-secondary/10 rounded-full">
+                      <Building2 className="h-6 w-6 text-secondary" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-medium">Transferencia / Depósito Bancario</p>
+                      <p className="text-sm text-muted-foreground">Sube tu comprobante para revisión</p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+
+            {/* Step 3: Transferencia Upload */}
+            {step === "transferencia-upload" && (
+              <div className="space-y-4">
+                <div className="bg-muted/50 rounded-lg p-4">
+                  <p className="text-sm font-medium mb-2">Datos para transferencia:</p>
+                  <p className="text-sm text-muted-foreground">Banco: BBVA</p>
+                  <p className="text-sm text-muted-foreground">CLABE: 012180001234567890</p>
+                  <p className="text-sm text-muted-foreground">Beneficiario: Torneos de Pesca SA</p>
+                  <Separator className="my-3" />
+                  <p className="text-sm font-medium">
+                    Monto a depositar: <span className="text-primary">${(totalAPagar / 100).toLocaleString('es-MX')} MXN</span>
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="comprobante">Foto del comprobante</Label>
+                  <div className="border-2 border-dashed rounded-lg p-6 text-center">
+                    {comprobanteFile ? (
+                      <div className="space-y-2">
+                        <p className="text-sm font-medium text-primary">{comprobanteFile.name}</p>
+                        <Button 
+                          variant="outline" 
+                          size="sm"
+                          onClick={() => setComprobanteFile(null)}
+                        >
+                          Cambiar archivo
+                        </Button>
+                      </div>
+                    ) : (
+                      <label htmlFor="comprobante" className="cursor-pointer">
+                        <Upload className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
+                        <p className="text-sm text-muted-foreground">
+                          Haz clic o arrastra tu comprobante aquí
+                        </p>
+                        <Input
+                          id="comprobante"
+                          type="file"
+                          accept="image/*,.pdf"
+                          className="hidden"
+                          onChange={handleFileChange}
+                        />
+                      </label>
+                    )}
+                  </div>
+                </div>
+
+                <Button 
+                  className="w-full" 
+                  size="lg"
+                  onClick={handleTransferenciaSubmit}
+                  disabled={!comprobanteFile || uploading}
+                >
+                  {uploading ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Enviando...
+                    </>
+                  ) : (
+                    "Enviar Comprobante"
+                  )}
+                </Button>
+
+                <p className="text-xs text-center text-muted-foreground">
+                  Las pollas se activarán cuando el equipo de finanzas apruebe tu pago.
+                </p>
+              </div>
             )}
           </div>
         )}
