@@ -19,6 +19,7 @@ import {
 import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X, PiggyBank } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
+import { NotificacionesBell } from "@/components/NotificacionesBell";
 
 interface LayoutProps {
   children: ReactNode;
@@ -211,7 +212,9 @@ const Layout = ({ children }: LayoutProps) => {
           </nav>
 
           <div className="flex items-center space-x-2">
-            {/* Mobile Menu Button */}
+            {/* Notifications Bell */}
+            {user && <NotificacionesBell />}
+            
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
               <SheetTrigger asChild className="md:hidden">
                 <Button variant="ghost" size="icon">

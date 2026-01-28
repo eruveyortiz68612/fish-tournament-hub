@@ -276,22 +276,14 @@ export function InscripcionesPendientes() {
 
       if (error) throw error;
 
-      // Send rejection notification
+      // Create in-app notification
       if (inscripcion?.equipo) {
-        try {
-          await supabase.functions.invoke("notificar-rechazo", {
-            body: {
-              tipo: "inscripcion",
-              equipoNombre: inscripcion.equipo.nombre,
-              equipoContacto: inscripcion.equipo.contacto,
-              equipoEmail: inscripcion.equipo.email,
-              motivo: motivoRechazo,
-              detalles: `Torneo: ${inscripcion.torneo?.nombre}`,
-            },
-          });
-        } catch (notifError) {
-          console.error("Error sending rejection notification:", notifError);
-        }
+        await supabase.from("notificaciones").insert({
+          equipo_id: inscripcion.equipo.id,
+          tipo: "rechazo_inscripcion",
+          titulo: "Inscripción Rechazada",
+          mensaje: `Tu inscripción al torneo "${inscripcion.torneo?.nombre}" ha sido rechazada. Motivo: ${motivoRechazo}`,
+        });
       }
 
       toast.success("Inscripción rechazada y notificación enviada");
@@ -335,7 +327,7 @@ export function InscripcionesPendientes() {
     const polla = pollasPendientes.find((p) => p.id === rejectPollaDialog.pollaId);
     setProcessing(rejectPollaDialog.pollaId);
     try {
-      // First update with rejection reason, then delete
+      // First update with rejection reason
       const { error: updateError } = await supabase
         .from("inscripcion_pollas")
         .update({ motivo_rechazo: motivoRechazoPollas })
@@ -343,22 +335,14 @@ export function InscripcionesPendientes() {
 
       if (updateError) throw updateError;
 
-      // Send rejection notification before deleting
+      // Create in-app notification before deleting
       if (polla?.inscripcion?.equipo) {
-        try {
-          await supabase.functions.invoke("notificar-rechazo", {
-            body: {
-              tipo: "polla",
-              equipoNombre: polla.inscripcion.equipo.nombre,
-              equipoContacto: polla.inscripcion.equipo.contacto,
-              equipoEmail: polla.inscripcion.equipo.email,
-              motivo: motivoRechazoPollas,
-              detalles: `Polla: ${polla.polla?.nombre}`,
-            },
-          });
-        } catch (notifError) {
-          console.error("Error sending rejection notification:", notifError);
-        }
+        await supabase.from("notificaciones").insert({
+          equipo_id: polla.inscripcion.equipo.id,
+          tipo: "rechazo_polla",
+          titulo: "Polla Rechazada",
+          mensaje: `Tu solicitud para la polla "${polla.polla?.nombre}" ha sido rechazada. Motivo: ${motivoRechazoPollas}`,
+        });
       }
 
       const { error } = await supabase
