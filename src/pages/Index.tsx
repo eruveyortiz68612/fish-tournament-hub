@@ -5,7 +5,7 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Anchor, Trophy, Users, Calendar, MapPin, Award, Waves } from "lucide-react";
+import { Anchor, Trophy, Users, Calendar, MapPin, Award, Waves, FileText } from "lucide-react";
 import { DashboardStats } from "@/components/DashboardStats";
 import { toast } from "sonner";
 const Index = () => {
@@ -160,6 +160,12 @@ const Index = () => {
               <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/30 text-white">
                 <Link to="/leaderboard">
                   Ver Leaderboard
+                </Link>
+              </Button>
+              <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/30 text-white">
+                <Link to="/reglamento">
+                  <FileText className="h-4 w-4 mr-2" />
+                  Ver Reglamento
                 </Link>
               </Button>
             </div>
