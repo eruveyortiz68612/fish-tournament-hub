@@ -15,6 +15,9 @@ verify_jwt = true
 [functions.generar-recibo-pdf]
 verify_jwt = false
 
+[functions.generar-recibo-pollas-pdf]
+verify_jwt = false
+
 [functions.chatbot-ayuda]
 verify_jwt = false
 

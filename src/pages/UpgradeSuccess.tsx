@@ -8,7 +8,6 @@ import { Loader2, CheckCircle2, FileText, ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
-import jsPDF from "jspdf";
 
 export default function UpgradeSuccess() {
   const [searchParams] = useSearchParams();
@@ -91,116 +90,30 @@ export default function UpgradeSuccess() {
     verificarPago();
   }, [sessionId, inscripcionId, navigate]);
 
+  // Generar URL del recibo PDF
+  const getReciboPdfUrl = () => {
+    if (!receiptId || pollasAgregadas.length === 0) return null;
+    
+    const pollaIds = pollasAgregadas.filter(p => p?.id).map(p => p.id);
+    const params = new URLSearchParams({
+      inscripcion_id: receiptId,
+      polla_ids: encodeURIComponent(JSON.stringify(pollaIds)),
+      total: String(totalPago),
+      fecha: new Date().toISOString()
+    });
+    
+    return `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generar-recibo-pollas-pdf?${params.toString()}`;
+  };
+
+  const receiptId = inscripcion?.id || inscripcionId;
+  const reciboPdfUrl = getReciboPdfUrl();
+
   const descargarReciboPDF = () => {
-    if (!equipo || pollasAgregadas.length === 0) {
+    if (!reciboPdfUrl) {
       toast.error("No hay datos para generar el recibo");
       return;
     }
-    
-    try {
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.getWidth();
-      let yPos = 20;
-
-      // Título
-      doc.setFontSize(24);
-      doc.setFont("helvetica", "bold");
-      doc.text("RECIBO DE POLLAS", pageWidth / 2, yPos, { align: "center" });
-      
-      yPos += 15;
-      
-      // ID de Inscripción
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "normal");
-      doc.text(`ID Inscripcion: ${inscripcion?.id}`, pageWidth / 2, yPos, { align: "center" });
-      
-      yPos += 15;
-      
-      // Datos del Torneo
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text("DATOS DEL TORNEO", 20, yPos);
-      yPos += 8;
-      
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      doc.text(`Torneo: ${torneo?.nombre || "N/A"}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Fechas: ${torneo?.fechas || "N/A"}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Sede: ${torneo?.sede || "N/A"}`, 20, yPos);
-      
-      yPos += 15;
-      
-      // Datos del Equipo
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text("DATOS DEL EQUIPO", 20, yPos);
-      yPos += 8;
-      
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      doc.text(`Equipo: ${equipo?.nombre || "N/A"}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Capitan: ${equipo?.capitan || "N/A"}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Contacto: ${equipo?.contacto || "N/A"}`, 20, yPos);
-      
-      yPos += 15;
-      
-      // Pollas Agregadas
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text("POLLAS PAGADAS", 20, yPos);
-      yPos += 8;
-      
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      
-      pollasAgregadas.forEach((polla) => {
-        if (polla) {
-          const montoFormateado = (polla.monto / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
-          doc.text(`- ${polla.nombre}`, 25, yPos);
-          doc.text(`$${montoFormateado} MXN`, pageWidth - 20, yPos, { align: "right" });
-          yPos += 6;
-        }
-      });
-      
-      yPos += 5;
-      doc.setDrawColor(0);
-      doc.line(20, yPos, pageWidth - 20, yPos);
-      yPos += 8;
-      
-      const totalFormateado = (totalPago / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text("TOTAL PAGADO:", 20, yPos);
-      doc.text(`$${totalFormateado} MXN`, pageWidth - 20, yPos, { align: "right" });
-      
-      yPos += 15;
-      
-      // Información de Pago
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      doc.text(`Metodo de Pago: STRIPE`, 20, yPos);
-      yPos += 6;
-      doc.text(`Estado: PAGADO`, 20, yPos);
-      yPos += 6;
-      doc.text(`Fecha: ${new Date().toLocaleString("es-MX")}`, 20, yPos);
-      
-      // Footer
-      yPos = doc.internal.pageSize.getHeight() - 20;
-      doc.setFontSize(9);
-      doc.setFont("helvetica", "italic");
-      doc.text("Conserve este recibo como comprobante de pago", pageWidth / 2, yPos, { align: "center" });
-      
-      // Guardar PDF
-      doc.save(`recibo-pollas-${equipo?.nombre || "upgrade"}.pdf`);
-      toast.success("Recibo PDF descargado exitosamente");
-    } catch (error) {
-      console.error("Error generando PDF:", error);
-      toast.error("Error al generar el recibo PDF");
-    }
+    window.open(reciboPdfUrl, "_blank");
   };
 
   if (loading) {
@@ -215,8 +128,6 @@ export default function UpgradeSuccess() {
       </Layout>
     );
   }
-
-  const receiptId = inscripcion?.id || inscripcionId;
 
   return (
     <Layout>
@@ -242,22 +153,13 @@ export default function UpgradeSuccess() {
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* QR Code - contiene solo la info de este recibo de upgrade */}
+            {/* QR Code - apunta al PDF del recibo */}
             <div className="flex justify-center">
               <div className="p-4 bg-card rounded-lg shadow-sm border">
                 <QRCodeSVG
-                  value={JSON.stringify({
-                    tipo: "recibo_pollas",
-                    id: receiptId || "N/A",
-                    equipo: equipo?.nombre || "N/A",
-                    pollas: pollasAgregadas
-                      .filter(p => p && p.nombre)
-                      .map(p => p.nombre),
-                    total_mxn: (totalPago / 100).toFixed(2),
-                    fecha: new Date().toISOString().split("T")[0]
-                  })}
-                  size={180}
-                  level="M"
+                  value={reciboPdfUrl || ""}
+                  size={200}
+                  level="H"
                   includeMargin
                   bgColor="#FFFFFF"
                   fgColor="#000000"
