@@ -232,6 +232,17 @@ export function InscripcionesPendientes() {
       if (error) throw error;
 
       const inscripcion = inscripciones.find((i) => i.id === inscripcionId);
+      
+      // Create in-app success notification
+      if (inscripcion?.equipo) {
+        await supabase.from("notificaciones").insert({
+          equipo_id: inscripcion.equipo.id,
+          tipo: "exito_inscripcion",
+          titulo: "¡Inscripción Aprobada!",
+          mensaje: `Tu inscripción al torneo "${inscripcion.torneo?.nombre}" ha sido aprobada exitosamente. ¡Bienvenido al torneo! Ya puedes registrar tus capturas.`,
+        });
+      }
+
       if (inscripcion?.equipo?.email) {
         try {
           await supabase.functions.invoke("enviar-confirmacion-inscripcion", {
@@ -299,6 +310,7 @@ export function InscripcionesPendientes() {
   };
 
   const handleAprobarPolla = async (pollaId: string) => {
+    const polla = pollasPendientes.find((p) => p.id === pollaId);
     setProcessing(pollaId);
     try {
       const { error } = await supabase
@@ -307,6 +319,16 @@ export function InscripcionesPendientes() {
         .eq("id", pollaId);
 
       if (error) throw error;
+
+      // Create in-app success notification
+      if (polla?.inscripcion?.equipo) {
+        await supabase.from("notificaciones").insert({
+          equipo_id: polla.inscripcion.equipo.id,
+          tipo: "exito_polla",
+          titulo: "¡Pago de Polla Aprobado!",
+          mensaje: `Tu pago para la polla "${polla.polla?.nombre}" ha sido aprobado exitosamente. ¡Ya estás participando!`,
+        });
+      }
 
       toast.success("Polla aprobada exitosamente");
       fetchPollasPendientes();
