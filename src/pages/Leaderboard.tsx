@@ -405,6 +405,7 @@ const Leaderboard = () => {
         onOpenChange={setDialogOpen}
         equipo={selectedEquipo}
         capturas={equipoCapturas}
+        userRoles={userRoles}
       />
     </Layout>
   );
