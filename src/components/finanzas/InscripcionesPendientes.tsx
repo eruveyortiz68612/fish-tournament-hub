@@ -1,14 +1,14 @@
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Check, X, Eye, Loader2, RefreshCw, ChevronDown, ChevronUp, Users, Trophy } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Check, X, Eye, Loader2, RefreshCw, ChevronDown, ChevronUp, Users, Trophy, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import { SignedImage } from "@/components/SignedImage";
 
@@ -50,9 +50,36 @@ interface InscripcionPendiente {
   pollas: PollaSeleccionada[];
 }
 
+interface PollaPendiente {
+  id: string;
+  inscripcion_id: string;
+  polla_id: string;
+  aporte: number;
+  estado: string;
+  created_at: string;
+  polla: {
+    nombre: string;
+  };
+  inscripcion: {
+    id: string;
+    equipo: {
+      id: string;
+      nombre: string;
+      capitan: string;
+      email: string;
+      contacto: string;
+    };
+    torneo: {
+      nombre: string;
+    };
+  };
+}
+
 export function InscripcionesPendientes() {
   const [inscripciones, setInscripciones] = useState<InscripcionPendiente[]>([]);
+  const [pollasPendientes, setPollasPendientes] = useState<PollaPendiente[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingPollas, setLoadingPollas] = useState(true);
   const [processing, setProcessing] = useState<string | null>(null);
   const [viewingComprobante, setViewingComprobante] = useState<string | null>(null);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
@@ -60,10 +87,15 @@ export function InscripcionesPendientes() {
     open: false,
     inscripcionId: "",
   });
+  const [rejectPollaDialog, setRejectPollaDialog] = useState<{ open: boolean; pollaId: string }>({
+    open: false,
+    pollaId: "",
+  });
   const [motivoRechazo, setMotivoRechazo] = useState("");
 
   useEffect(() => {
     fetchInscripciones();
+    fetchPollasPendientes();
   }, []);
 
   const toggleRow = (id: string) => {
@@ -81,7 +113,6 @@ export function InscripcionesPendientes() {
   const fetchInscripciones = async () => {
     setLoading(true);
     try {
-      // Fetch inscriptions with basic info
       const { data: inscripcionesData, error } = await supabase
         .from("inscripciones")
         .select(`
@@ -109,16 +140,13 @@ export function InscripcionesPendientes() {
 
       if (error) throw error;
 
-      // Fetch participantes and pollas for each inscription
       const enrichedInscripciones = await Promise.all(
         (inscripcionesData || []).map(async (inscripcion: any) => {
-          // Fetch participantes for this team
           const { data: participantes } = await supabase
             .from("participantes")
             .select("id, nombre, rol_en_equipo")
             .eq("equipo_id", inscripcion.equipo?.id);
 
-          // Fetch pollas for this inscription
           const { data: pollasData } = await supabase
             .from("inscripcion_pollas")
             .select(`
@@ -149,6 +177,47 @@ export function InscripcionesPendientes() {
     }
   };
 
+  const fetchPollasPendientes = async () => {
+    setLoadingPollas(true);
+    try {
+      const { data, error } = await supabase
+        .from("inscripcion_pollas")
+        .select(`
+          id,
+          inscripcion_id,
+          polla_id,
+          aporte,
+          estado,
+          created_at,
+          polla:pollas (
+            nombre
+          ),
+          inscripcion:inscripciones (
+            id,
+            equipo:equipos (
+              id,
+              nombre,
+              capitan,
+              email,
+              contacto
+            ),
+            torneo:torneos (
+              nombre
+            )
+          )
+        `)
+        .eq("estado", "pendiente_revision")
+        .order("created_at", { ascending: true });
+
+      if (error) throw error;
+      setPollasPendientes((data as any) || []);
+    } catch (error: any) {
+      console.error("Error fetching pollas pendientes:", error);
+    } finally {
+      setLoadingPollas(false);
+    }
+  };
+
   const handleAprobar = async (inscripcionId: string) => {
     setProcessing(inscripcionId);
     try {
@@ -159,10 +228,8 @@ export function InscripcionesPendientes() {
 
       if (error) throw error;
 
-      // Get inscription details to send notification
       const inscripcion = inscripciones.find((i) => i.id === inscripcionId);
       if (inscripcion?.equipo?.email) {
-        // Send confirmation email
         try {
           await supabase.functions.invoke("enviar-confirmacion-inscripcion", {
             body: {
@@ -217,6 +284,47 @@ export function InscripcionesPendientes() {
     }
   };
 
+  const handleAprobarPolla = async (pollaId: string) => {
+    setProcessing(pollaId);
+    try {
+      const { error } = await supabase
+        .from("inscripcion_pollas")
+        .update({ estado: "activa" })
+        .eq("id", pollaId);
+
+      if (error) throw error;
+
+      toast.success("Polla aprobada exitosamente");
+      fetchPollasPendientes();
+    } catch (error: any) {
+      console.error("Error approving polla:", error);
+      toast.error("Error al aprobar la polla");
+    } finally {
+      setProcessing(null);
+    }
+  };
+
+  const handleRechazarPolla = async () => {
+    setProcessing(rejectPollaDialog.pollaId);
+    try {
+      const { error } = await supabase
+        .from("inscripcion_pollas")
+        .delete()
+        .eq("id", rejectPollaDialog.pollaId);
+
+      if (error) throw error;
+
+      toast.success("Polla rechazada y eliminada");
+      setRejectPollaDialog({ open: false, pollaId: "" });
+      fetchPollasPendientes();
+    } catch (error: any) {
+      console.error("Error rejecting polla:", error);
+      toast.error("Error al rechazar la polla");
+    } finally {
+      setProcessing(null);
+    }
+  };
+
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat("es-MX", {
       style: "currency",
@@ -234,88 +342,247 @@ export function InscripcionesPendientes() {
     });
   };
 
-  if (loading) {
-    return (
-      <Card>
-        <CardContent className="py-8">
-          <div className="flex items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
+  const handleRefresh = () => {
+    fetchInscripciones();
+    fetchPollasPendientes();
+  };
+
+  const totalPendientes = inscripciones.length + pollasPendientes.length;
 
   return (
     <>
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <div>
-            <CardTitle>Inscripciones Pendientes de Revisión</CardTitle>
+            <CardTitle>Inscripciones/Pollas Pendientes</CardTitle>
             <CardDescription>
-              Revisa los comprobantes de transferencia y aprueba o rechaza las inscripciones
+              Revisa los comprobantes y aprueba o rechaza las inscripciones y pollas
             </CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={fetchInscripciones}>
+          <Button variant="outline" size="sm" onClick={handleRefresh}>
             <RefreshCw className="h-4 w-4 mr-2" />
             Actualizar
           </Button>
         </CardHeader>
         <CardContent>
-          {inscripciones.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              No hay inscripciones pendientes de revisión
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {inscripciones.map((inscripcion) => (
-                <Card key={inscripcion.id} className="border">
-                  <Collapsible open={expandedRows.has(inscripcion.id)}>
-                    <div className="p-4">
-                      {/* Header row */}
+          <Tabs defaultValue="inscripciones" className="w-full">
+            <TabsList className="mb-4">
+              <TabsTrigger value="inscripciones" className="flex items-center gap-2">
+                <Trophy className="h-4 w-4" />
+                Inscripciones
+                {inscripciones.length > 0 && (
+                  <Badge variant="secondary" className="ml-1">{inscripciones.length}</Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="pollas" className="flex items-center gap-2">
+                <TrendingUp className="h-4 w-4" />
+                Pollas
+                {pollasPendientes.length > 0 && (
+                  <Badge variant="secondary" className="ml-1">{pollasPendientes.length}</Badge>
+                )}
+              </TabsTrigger>
+            </TabsList>
+
+            {/* Tab: Inscripciones */}
+            <TabsContent value="inscripciones">
+              {loading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                </div>
+              ) : inscripciones.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  No hay inscripciones pendientes de revisión
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {inscripciones.map((inscripcion) => (
+                    <Card key={inscripcion.id} className="border">
+                      <Collapsible open={expandedRows.has(inscripcion.id)}>
+                        <div className="p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div className="flex items-center gap-4">
+                              <CollapsibleTrigger asChild>
+                                <Button variant="ghost" size="sm" onClick={() => toggleRow(inscripcion.id)}>
+                                  {expandedRows.has(inscripcion.id) ? (
+                                    <ChevronUp className="h-4 w-4" />
+                                  ) : (
+                                    <ChevronDown className="h-4 w-4" />
+                                  )}
+                                </Button>
+                              </CollapsibleTrigger>
+                              <div>
+                                <p className="font-semibold">{inscripcion.equipo?.nombre}</p>
+                                <p className="text-sm text-muted-foreground">
+                                  Cap: {inscripcion.equipo?.capitan} • {formatDate(inscripcion.created_at)}
+                                </p>
+                              </div>
+                            </div>
+                            
+                            <div className="flex items-center gap-3">
+                              <Badge variant="secondary">{inscripcion.torneo?.nombre}</Badge>
+                              <span className="font-bold text-lg">{formatCurrency(inscripcion.total)}</span>
+                              
+                              {inscripcion.ficha_url ? (
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setViewingComprobante(inscripcion.ficha_url)}
+                                >
+                                  <Eye className="h-4 w-4 mr-1" />
+                                  Ver Comprobante
+                                </Button>
+                              ) : (
+                                <Badge variant="outline">Sin comprobante</Badge>
+                              )}
+                              
+                              <Button
+                                size="sm"
+                                variant="default"
+                                onClick={() => handleAprobar(inscripcion.id)}
+                                disabled={processing === inscripcion.id}
+                              >
+                                {processing === inscripcion.id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <>
+                                    <Check className="h-4 w-4 mr-1" />
+                                    Aprobar
+                                  </>
+                                )}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() =>
+                                  setRejectDialog({ open: true, inscripcionId: inscripcion.id })
+                                }
+                                disabled={processing === inscripcion.id}
+                              >
+                                <X className="h-4 w-4 mr-1" />
+                                Rechazar
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+
+                        <CollapsibleContent>
+                          <div className="px-4 pb-4 pt-2 border-t bg-muted/30">
+                            <div className="grid md:grid-cols-3 gap-6">
+                              <div>
+                                <h4 className="font-medium mb-2 text-sm text-muted-foreground">Contacto</h4>
+                                <div className="text-sm space-y-1">
+                                  <p>{inscripcion.equipo?.email}</p>
+                                  <p>{inscripcion.equipo?.contacto}</p>
+                                </div>
+                              </div>
+
+                              <div>
+                                <h4 className="font-medium mb-2 text-sm text-muted-foreground flex items-center gap-1">
+                                  <Users className="h-4 w-4" />
+                                  Miembros del Equipo ({inscripcion.participantes.length})
+                                </h4>
+                                <div className="space-y-1">
+                                  {inscripcion.participantes.length > 0 ? (
+                                    inscripcion.participantes.map((p) => (
+                                      <div key={p.id} className="flex items-center gap-2 text-sm">
+                                        <Badge variant="outline" className="text-xs">
+                                          {p.rol_en_equipo}
+                                        </Badge>
+                                        <span>{p.nombre}</span>
+                                      </div>
+                                    ))
+                                  ) : (
+                                    <p className="text-sm text-muted-foreground">Sin miembros registrados</p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div>
+                                <h4 className="font-medium mb-2 text-sm text-muted-foreground flex items-center gap-1">
+                                  <Trophy className="h-4 w-4" />
+                                  Desglose de Costos
+                                </h4>
+                                <div className="space-y-1 text-sm">
+                                  <div className="flex justify-between">
+                                    <span>Inscripción Base</span>
+                                    <span className="font-medium">
+                                      {formatCurrency(inscripcion.torneo?.costo_inscripcion || 0)}
+                                    </span>
+                                  </div>
+                                  
+                                  {inscripcion.pollas.length > 0 ? (
+                                    <>
+                                      <div className="text-xs text-muted-foreground pt-1">Pollas:</div>
+                                      {inscripcion.pollas.map((ip) => (
+                                        <div key={ip.id} className="flex justify-between pl-2">
+                                          <span>{ip.polla?.nombre}</span>
+                                          <span className="font-medium">
+                                            {formatCurrency(ip.aporte)}
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </>
+                                  ) : (
+                                    <p className="text-muted-foreground text-xs">Sin pollas adicionales</p>
+                                  )}
+                                  
+                                  <div className="flex justify-between pt-2 border-t font-semibold">
+                                    <span>Total</span>
+                                    <span>{formatCurrency(inscripcion.total)}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </CollapsibleContent>
+                      </Collapsible>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </TabsContent>
+
+            {/* Tab: Pollas Pendientes */}
+            <TabsContent value="pollas">
+              {loadingPollas ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                </div>
+              ) : pollasPendientes.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  No hay pollas pendientes de revisión
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {pollasPendientes.map((polla) => (
+                    <Card key={polla.id} className="border p-4">
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div className="flex items-center gap-4">
-                          <CollapsibleTrigger asChild>
-                            <Button variant="ghost" size="sm" onClick={() => toggleRow(inscripcion.id)}>
-                              {expandedRows.has(inscripcion.id) ? (
-                                <ChevronUp className="h-4 w-4" />
-                              ) : (
-                                <ChevronDown className="h-4 w-4" />
-                              )}
-                            </Button>
-                          </CollapsibleTrigger>
+                          <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+                            <TrendingUp className="h-5 w-5 text-primary" />
+                          </div>
                           <div>
-                            <p className="font-semibold">{inscripcion.equipo?.nombre}</p>
+                            <p className="font-semibold">{polla.polla?.nombre}</p>
                             <p className="text-sm text-muted-foreground">
-                              Cap: {inscripcion.equipo?.capitan} • {formatDate(inscripcion.created_at)}
+                              {polla.inscripcion?.equipo?.nombre} • Cap: {polla.inscripcion?.equipo?.capitan}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {formatDate(polla.created_at)}
                             </p>
                           </div>
                         </div>
                         
                         <div className="flex items-center gap-3">
-                          <Badge variant="secondary">{inscripcion.torneo?.nombre}</Badge>
-                          <span className="font-bold text-lg">{formatCurrency(inscripcion.total)}</span>
-                          
-                          {inscripcion.ficha_url ? (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => setViewingComprobante(inscripcion.ficha_url)}
-                            >
-                              <Eye className="h-4 w-4 mr-1" />
-                              Ver Comprobante
-                            </Button>
-                          ) : (
-                            <Badge variant="outline">Sin comprobante</Badge>
-                          )}
+                          <Badge variant="secondary">{polla.inscripcion?.torneo?.nombre}</Badge>
+                          <span className="font-bold text-lg">{formatCurrency(polla.aporte)}</span>
                           
                           <Button
                             size="sm"
                             variant="default"
-                            onClick={() => handleAprobar(inscripcion.id)}
-                            disabled={processing === inscripcion.id}
+                            onClick={() => handleAprobarPolla(polla.id)}
+                            disabled={processing === polla.id}
                           >
-                            {processing === inscripcion.id ? (
+                            {processing === polla.id ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
                             ) : (
                               <>
@@ -327,97 +594,20 @@ export function InscripcionesPendientes() {
                           <Button
                             size="sm"
                             variant="destructive"
-                            onClick={() =>
-                              setRejectDialog({ open: true, inscripcionId: inscripcion.id })
-                            }
-                            disabled={processing === inscripcion.id}
+                            onClick={() => setRejectPollaDialog({ open: true, pollaId: polla.id })}
+                            disabled={processing === polla.id}
                           >
                             <X className="h-4 w-4 mr-1" />
                             Rechazar
                           </Button>
                         </div>
                       </div>
-                    </div>
-
-                    <CollapsibleContent>
-                      <div className="px-4 pb-4 pt-2 border-t bg-muted/30">
-                        <div className="grid md:grid-cols-3 gap-6">
-                          {/* Contacto */}
-                          <div>
-                            <h4 className="font-medium mb-2 text-sm text-muted-foreground">Contacto</h4>
-                            <div className="text-sm space-y-1">
-                              <p>{inscripcion.equipo?.email}</p>
-                              <p>{inscripcion.equipo?.contacto}</p>
-                            </div>
-                          </div>
-
-                          {/* Miembros del Equipo */}
-                          <div>
-                            <h4 className="font-medium mb-2 text-sm text-muted-foreground flex items-center gap-1">
-                              <Users className="h-4 w-4" />
-                              Miembros del Equipo ({inscripcion.participantes.length})
-                            </h4>
-                            <div className="space-y-1">
-                              {inscripcion.participantes.length > 0 ? (
-                                inscripcion.participantes.map((p) => (
-                                  <div key={p.id} className="flex items-center gap-2 text-sm">
-                                    <Badge variant="outline" className="text-xs">
-                                      {p.rol_en_equipo}
-                                    </Badge>
-                                    <span>{p.nombre}</span>
-                                  </div>
-                                ))
-                              ) : (
-                                <p className="text-sm text-muted-foreground">Sin miembros registrados</p>
-                              )}
-                            </div>
-                          </div>
-
-                          {/* Pollas Seleccionadas */}
-                          <div>
-                            <h4 className="font-medium mb-2 text-sm text-muted-foreground flex items-center gap-1">
-                              <Trophy className="h-4 w-4" />
-                              Desglose de Costos
-                            </h4>
-                            <div className="space-y-1 text-sm">
-                              {/* Inscripción base */}
-                              <div className="flex justify-between">
-                                <span>Inscripción Base</span>
-                                <span className="font-medium">
-                                  {formatCurrency(inscripcion.torneo?.costo_inscripcion || 0)}
-                                </span>
-                              </div>
-                              
-                              {inscripcion.pollas.length > 0 ? (
-                                <>
-                                  <div className="text-xs text-muted-foreground pt-1">Pollas:</div>
-                                  {inscripcion.pollas.map((ip) => (
-                                    <div key={ip.id} className="flex justify-between pl-2">
-                                      <span>{ip.polla?.nombre}</span>
-                                      <span className="font-medium">
-                                        {formatCurrency(ip.aporte)}
-                                      </span>
-                                    </div>
-                                  ))}
-                                </>
-                              ) : (
-                                <p className="text-muted-foreground text-xs">Sin pollas adicionales</p>
-                              )}
-                              
-                              <div className="flex justify-between pt-2 border-t font-semibold">
-                                <span>Total</span>
-                                <span>{formatCurrency(inscripcion.total)}</span>
-                              </div>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </CollapsibleContent>
-                  </Collapsible>
-                </Card>
-              ))}
-            </div>
-          )}
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </TabsContent>
+          </Tabs>
         </CardContent>
       </Card>
 
@@ -440,7 +630,7 @@ export function InscripcionesPendientes() {
         </DialogContent>
       </Dialog>
 
-      {/* Dialog para rechazar */}
+      {/* Dialog para rechazar inscripción */}
       <Dialog open={rejectDialog.open} onOpenChange={(open) => !open && setRejectDialog({ open: false, inscripcionId: "" })}>
         <DialogContent>
           <DialogHeader>
@@ -465,6 +655,27 @@ export function InscripcionesPendientes() {
               Cancelar
             </Button>
             <Button variant="destructive" onClick={handleRechazar} disabled={!!processing}>
+              {processing ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+              Confirmar Rechazo
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog para rechazar polla */}
+      <Dialog open={rejectPollaDialog.open} onOpenChange={(open) => !open && setRejectPollaDialog({ open: false, pollaId: "" })}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rechazar Polla</DialogTitle>
+            <DialogDescription>
+              ¿Estás seguro de que quieres rechazar esta polla? Se eliminará el registro.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRejectPollaDialog({ open: false, pollaId: "" })}>
+              Cancelar
+            </Button>
+            <Button variant="destructive" onClick={handleRechazarPolla} disabled={!!processing}>
               {processing ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
               Confirmar Rechazo
             </Button>
