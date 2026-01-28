@@ -136,7 +136,7 @@ const Pollas = () => {
         inscripcion:inscripciones!inner(
           torneo_id,
           estado_pago,
-          equipo:equipos(nombre, capitan)
+          equipo:equipos_leaderboard(nombre, capitan)
         )
       `)
       .eq("estado", "activa");
