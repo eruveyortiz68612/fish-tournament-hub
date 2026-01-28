@@ -263,19 +263,38 @@ export function InscripcionesPendientes() {
       return;
     }
 
+    const inscripcion = inscripciones.find((i) => i.id === rejectDialog.inscripcionId);
     setProcessing(rejectDialog.inscripcionId);
     try {
       const { error } = await supabase
         .from("inscripciones")
         .update({ 
           estado_pago: "RECHAZADO",
-          referencia: motivoRechazo
+          motivo_rechazo: motivoRechazo
         })
         .eq("id", rejectDialog.inscripcionId);
 
       if (error) throw error;
 
-      toast.success("Inscripción rechazada");
+      // Send rejection notification
+      if (inscripcion?.equipo) {
+        try {
+          await supabase.functions.invoke("notificar-rechazo", {
+            body: {
+              tipo: "inscripcion",
+              equipoNombre: inscripcion.equipo.nombre,
+              equipoContacto: inscripcion.equipo.contacto,
+              equipoEmail: inscripcion.equipo.email,
+              motivo: motivoRechazo,
+              detalles: `Torneo: ${inscripcion.torneo?.nombre}`,
+            },
+          });
+        } catch (notifError) {
+          console.error("Error sending rejection notification:", notifError);
+        }
+      }
+
+      toast.success("Inscripción rechazada y notificación enviada");
       setRejectDialog({ open: false, inscripcionId: "" });
       setMotivoRechazo("");
       fetchInscripciones();
@@ -313,6 +332,7 @@ export function InscripcionesPendientes() {
       return;
     }
 
+    const polla = pollasPendientes.find((p) => p.id === rejectPollaDialog.pollaId);
     setProcessing(rejectPollaDialog.pollaId);
     try {
       // First update with rejection reason, then delete
@@ -323,6 +343,24 @@ export function InscripcionesPendientes() {
 
       if (updateError) throw updateError;
 
+      // Send rejection notification before deleting
+      if (polla?.inscripcion?.equipo) {
+        try {
+          await supabase.functions.invoke("notificar-rechazo", {
+            body: {
+              tipo: "polla",
+              equipoNombre: polla.inscripcion.equipo.nombre,
+              equipoContacto: polla.inscripcion.equipo.contacto,
+              equipoEmail: polla.inscripcion.equipo.email,
+              motivo: motivoRechazoPollas,
+              detalles: `Polla: ${polla.polla?.nombre}`,
+            },
+          });
+        } catch (notifError) {
+          console.error("Error sending rejection notification:", notifError);
+        }
+      }
+
       const { error } = await supabase
         .from("inscripcion_pollas")
         .delete()
@@ -330,7 +368,7 @@ export function InscripcionesPendientes() {
 
       if (error) throw error;
 
-      toast.success("Polla rechazada y eliminada");
+      toast.success("Polla rechazada y notificación enviada");
       setRejectPollaDialog({ open: false, pollaId: "" });
       setMotivoRechazoPollas("");
       fetchPollasPendientes();

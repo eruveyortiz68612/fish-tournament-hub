@@ -181,6 +181,24 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
         }
       }
 
+      // Si fue rechazada, enviar notificación al equipo
+      if (data.estado === "RECHAZADO" && data.motivo_rechazo && equipo) {
+        try {
+          await supabase.functions.invoke("notificar-rechazo", {
+            body: {
+              tipo: "captura",
+              equipoNombre: equipo.nombre,
+              equipoContacto: equipo.contacto || "",
+              equipoEmail: equipo.email || "",
+              motivo: data.motivo_rechazo,
+              detalles: `Especie: ${captura.especie} (${captura.tipo})`,
+            },
+          });
+        } catch (notifError) {
+          console.error("Error sending rejection notification:", notifError);
+        }
+      }
+
       toast.success(`Captura ${data.estado === "PUBLICADO" ? "aprobada" : "rechazada"} exitosamente`);
       handleCloseDialog();
       onSuccess();
