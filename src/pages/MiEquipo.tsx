@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon } from "lucide-react";
+import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 
 interface Equipo {
   id: string;
@@ -41,18 +42,72 @@ interface Inscripcion {
   };
 }
 
+interface InscripcionPolla {
+  id: string;
+  polla_id: string;
+  aporte: number;
+  estado: string;
+  pollas: {
+    nombre: string;
+  };
+}
+
 const MiEquipo = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
+  const [verifyingUpgrade, setVerifyingUpgrade] = useState(false);
   const [equipo, setEquipo] = useState<Equipo | null>(null);
   const [participantes, setParticipantes] = useState<Participante[]>([]);
   const [inscripcion, setInscripcion] = useState<Inscripcion | null>(null);
+  const [inscripcionPollas, setInscripcionPollas] = useState<InscripcionPolla[]>([]);
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
+  const [showMejorarModal, setShowMejorarModal] = useState(false);
   const [torneoFinalizado, setTorneoFinalizado] = useState(false);
 
   useEffect(() => {
     fetchMiEquipo();
   }, []);
+
+  // Handle upgrade payment verification
+  useEffect(() => {
+    const upgradeStatus = searchParams.get("upgrade");
+    const sessionId = searchParams.get("session_id");
+
+    if (upgradeStatus === "success" && sessionId) {
+      verifyUpgradePayment(sessionId);
+    } else if (upgradeStatus === "cancelled") {
+      toast.info("Pago cancelado");
+      // Clear URL params
+      setSearchParams({});
+    }
+  }, [searchParams]);
+
+  const verifyUpgradePayment = async (sessionId: string) => {
+    setVerifyingUpgrade(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("verificar-upgrade-pago", {
+        body: { sessionId },
+      });
+
+      if (error) throw error;
+
+      if (data?.success) {
+        toast.success("¡Pollas agregadas exitosamente!");
+        // Refresh data
+        await fetchMiEquipo();
+      } else {
+        toast.error(data?.error || "Error al verificar el pago");
+      }
+    } catch (error) {
+      console.error("Error verifying upgrade:", error);
+      toast.error("Error al verificar el pago de upgrade");
+    } finally {
+      setVerifyingUpgrade(false);
+      // Clear URL params
+      setSearchParams({});
+    }
+  };
 
   const fetchMiEquipo = async () => {
     try {
@@ -149,6 +204,22 @@ const MiEquipo = () => {
           ...inscripcionData,
           torneo: torneo
         });
+
+        // Fetch inscripcion_pollas
+        const { data: pollasData } = await supabase
+          .from("inscripcion_pollas")
+          .select(`
+            id,
+            polla_id,
+            aporte,
+            estado,
+            pollas (
+              nombre
+            )
+          `)
+          .eq("inscripcion_id", inscripcionData.id);
+
+        setInscripcionPollas((pollasData as any) || []);
       }
 
     } catch (error) {
@@ -159,11 +230,16 @@ const MiEquipo = () => {
     }
   };
 
-  if (loading) {
+  if (loading || verifyingUpgrade) {
     return (
       <Layout>
         <div className="container py-8">
-          <p className="text-center text-muted-foreground">Cargando información del equipo...</p>
+          <div className="flex flex-col items-center justify-center gap-2">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <p className="text-center text-muted-foreground">
+              {verifyingUpgrade ? "Verificando pago..." : "Cargando información del equipo..."}
+            </p>
+          </div>
         </div>
       </Layout>
     );
@@ -221,9 +297,9 @@ const MiEquipo = () => {
                 <div>
                   <p className="text-sm text-muted-foreground mb-1 flex items-center gap-1">
                     <FileText className="h-4 w-4" />
-                    Permiso de Pesca
+                    Matrícula de la Lancha
                   </p>
-                  <p className="font-medium">{equipo.permiso_num}</p>
+                  <p className="font-medium">{equipo.permiso_num || "No registrada"}</p>
                 </div>
                 <div>
                   <p className="text-sm text-muted-foreground mb-1 flex items-center gap-1">
@@ -305,6 +381,60 @@ const MiEquipo = () => {
             </CardContent>
           </Card>
 
+          {/* Pollas del equipo */}
+          {inscripcion && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2">
+                    <TrendingUp className="h-5 w-5 text-primary" />
+                    Pollas Inscritas
+                  </CardTitle>
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => setShowMejorarModal(true)}
+                  >
+                    <TrendingUp className="mr-2 h-4 w-4" />
+                    Agregar Pollas
+                  </Button>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {inscripcionPollas.length > 0 ? (
+                  <div className="space-y-3">
+                    {inscripcionPollas.map((ip, index) => (
+                      <div key={ip.id}>
+                        <div className="flex items-center justify-between py-2">
+                          <div>
+                            <p className="font-medium">{ip.pollas?.nombre || "Polla"}</p>
+                            <p className="text-sm text-muted-foreground">
+                              ${(ip.aporte / 100).toLocaleString('es-MX')} MXN
+                            </p>
+                          </div>
+                          <Badge variant="default">Pagada</Badge>
+                        </div>
+                        {index < inscripcionPollas.length - 1 && <Separator />}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-4">
+                    <p className="text-muted-foreground mb-3">No tienes pollas inscritas</p>
+                    <Button 
+                      variant="default" 
+                      size="sm"
+                      onClick={() => setShowMejorarModal(true)}
+                    >
+                      <TrendingUp className="mr-2 h-4 w-4" />
+                      Inscribirse a Pollas
+                    </Button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           {/* Inscripción Info */}
           {inscripcion && (
             <Card>
@@ -330,7 +460,7 @@ const MiEquipo = () => {
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground mb-1">Total Pagado</p>
-                     <p className="font-medium text-primary">${(inscripcion.total / 100).toLocaleString('es-MX')}</p>
+                     <p className="font-medium text-primary">${(inscripcion.total / 100).toLocaleString('es-MX')} MXN</p>
                   </div>
                   <div>
                     <p className="text-sm text-muted-foreground mb-1">Estado de Pago</p>
@@ -358,6 +488,25 @@ const MiEquipo = () => {
             </Card>
           )}
         </div>
+
+        {/* Modal para mejorar/agregar pollas */}
+        {inscripcion && (
+          <MejorarPollasModal
+            open={showMejorarModal}
+            onOpenChange={setShowMejorarModal}
+            inscripcionId={inscripcion.id}
+            pollasActuales={inscripcionPollas.map(ip => ({
+              id: ip.id,
+              polla_id: ip.polla_id,
+              aporte: ip.aporte,
+              estado: ip.estado,
+            }))}
+            onSuccess={() => {
+              setShowMejorarModal(false);
+              fetchMiEquipo();
+            }}
+          />
+        )}
       </div>
     </Layout>
   );
