@@ -10,9 +10,36 @@ export interface OfflineState {
   lastSyncTime: Date | null;
 }
 
+// Check actual connectivity by pinging the server
+async function checkRealConnectivity(): Promise<boolean> {
+  if (!navigator.onLine) return false;
+  
+  try {
+    // Use a simple HEAD request to Supabase to check real connectivity
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    
+    const response = await fetch(
+      `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/`,
+      {
+        method: 'HEAD',
+        signal: controller.signal,
+        headers: {
+          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        },
+      }
+    );
+    
+    clearTimeout(timeoutId);
+    return response.ok || response.status === 400; // 400 is expected for root endpoint
+  } catch {
+    return false;
+  }
+}
+
 export function useOffline() {
   const [state, setState] = useState<OfflineState>({
-    isOnline: navigator.onLine,
+    isOnline: true, // Assume online initially, will verify
     pendingSync: 0,
     isSyncing: false,
     lastSyncTime: null,
@@ -21,24 +48,33 @@ export function useOffline() {
   const syncInProgress = useRef(false);
   const initialized = useRef(false);
 
-  // Initialize offline DB
+  // Initialize offline DB and verify connectivity
   useEffect(() => {
     if (!initialized.current) {
       initialized.current = true;
       offlineDB.init().then(() => {
         updatePendingCount();
       }).catch(console.error);
+      
+      // Verify real connectivity on mount
+      checkRealConnectivity().then((isOnline) => {
+        setState(prev => ({ ...prev, isOnline }));
+      });
     }
   }, []);
 
   // Monitor online/offline status
   useEffect(() => {
-    const handleOnline = () => {
-      setState(prev => ({ ...prev, isOnline: true }));
-      toast.success('Conexión restaurada', {
-        description: 'Sincronizando datos pendientes...',
-      });
-      syncPendingData();
+    const handleOnline = async () => {
+      // Verify real connectivity before announcing online
+      const reallyOnline = await checkRealConnectivity();
+      if (reallyOnline) {
+        setState(prev => ({ ...prev, isOnline: true }));
+        toast.success('Conexión restaurada', {
+          description: 'Sincronizando datos pendientes...',
+        });
+        syncPendingData();
+      }
     };
 
     const handleOffline = () => {
@@ -51,11 +87,22 @@ export function useOffline() {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
+    // Periodic connectivity check every 30 seconds when supposedly offline
+    const intervalId = setInterval(async () => {
+      if (!state.isOnline) {
+        const reallyOnline = await checkRealConnectivity();
+        if (reallyOnline) {
+          handleOnline();
+        }
+      }
+    }, 30000);
+
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      clearInterval(intervalId);
     };
-  }, []);
+  }, [state.isOnline]);
 
   // Auto-sync when coming online
   useEffect(() => {
