@@ -109,12 +109,42 @@ export default function UpgradeSuccess() {
 
   const reciboPdfUrl = getReciboPdfUrl();
 
-  const descargarReciboPDF = () => {
+  const descargarReciboPDF = async () => {
     if (!reciboPdfUrl) {
       toast.error("No hay datos para generar el recibo");
       return;
     }
-    window.open(reciboPdfUrl, "_blank");
+
+    try {
+      // Evita navegación a supabase.co (algunos adblockers la bloquean) descargando como archivo.
+      const res = await fetch(reciboPdfUrl, {
+        method: "GET",
+        headers: { Accept: "application/pdf" },
+      });
+
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(text || `Error descargando PDF (${res.status})`);
+      }
+
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+
+      const filename = `recibo-pollas-${receiptId || "upgrade"}.pdf`;
+      const a = document.createElement("a");
+      a.href = objectUrl;
+      a.download = filename;
+      a.rel = "noopener";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (err: any) {
+      console.error("Error descargando recibo PDF:", err);
+      toast.error(
+        "No se pudo descargar el PDF (posible bloqueador). Intenta desactivar el adblock para este sitio y vuelve a intentar."
+      );
+    }
   };
 
   if (loading) {
