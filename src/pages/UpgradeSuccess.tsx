@@ -147,7 +147,7 @@ export default function UpgradeSuccess() {
           <CardHeader>
             <div className="flex items-center justify-between">
               <CardTitle>Recibo de Pollas</CardTitle>
-              <Button onClick={descargarReciboPDF} variant="outline" disabled={!inscripcion}>
+              <Button onClick={descargarReciboPDF} variant="outline" disabled={!reciboPdfUrl}>
                 <FileText className="mr-2 h-4 w-4" />
                 Descargar PDF
               </Button>
