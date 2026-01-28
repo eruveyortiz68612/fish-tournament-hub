@@ -28,14 +28,19 @@ interface EquipoCapturasDialogProps {
     capturas: number;
   } | null;
   capturas: Captura[];
+  userRoles?: string[];
 }
+
+const STAFF_ROLES = ['ADMIN', 'JUEZ', 'OPERACIONES', 'MARKETING', 'FINANZAS'];
 
 export default function EquipoCapturasDialog({ 
   open, 
   onOpenChange, 
   equipo, 
-  capturas 
+  capturas,
+  userRoles = []
 }: EquipoCapturasDialogProps) {
+  const isStaff = userRoles.some(role => STAFF_ROLES.includes(role));
   const [selectedMedia, setSelectedMedia] = useState<string | null>(null);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [loadingMedia, setLoadingMedia] = useState(false);
@@ -155,7 +160,7 @@ export default function EquipoCapturasDialog({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Media</TableHead>
+                    {isStaff && <TableHead>Media</TableHead>}
                     <TableHead>Especie</TableHead>
                     <TableHead>Tipo</TableHead>
                     <TableHead>Peso (lb)</TableHead>
@@ -168,29 +173,31 @@ export default function EquipoCapturasDialog({
                 <TableBody>
                   {capturas.map((captura) => (
                     <TableRow key={captura.id}>
-                      <TableCell>
-                        {captura.media_url ? (
-                          <button
-                            onClick={() => handleMediaClick(captura)}
-                            className="flex items-center gap-1 text-primary hover:underline"
-                            disabled={loadingMedia}
-                          >
-                            {isVideo(captura.media_url) ? (
-                              <>
-                                <Video className="h-4 w-4" />
-                                <span className="text-xs">Ver video</span>
-                              </>
-                            ) : (
-                              <>
-                                <ImageIcon className="h-4 w-4" />
-                                <span className="text-xs">Ver foto</span>
-                              </>
-                            )}
-                          </button>
-                        ) : (
-                          <span className="text-muted-foreground text-xs">Sin media</span>
-                        )}
-                      </TableCell>
+                      {isStaff && (
+                        <TableCell>
+                          {captura.media_url ? (
+                            <button
+                              onClick={() => handleMediaClick(captura)}
+                              className="flex items-center gap-1 text-primary hover:underline"
+                              disabled={loadingMedia}
+                            >
+                              {isVideo(captura.media_url) ? (
+                                <>
+                                  <Video className="h-4 w-4" />
+                                  <span className="text-xs">Ver video</span>
+                                </>
+                              ) : (
+                                <>
+                                  <ImageIcon className="h-4 w-4" />
+                                  <span className="text-xs">Ver foto</span>
+                                </>
+                              )}
+                            </button>
+                          ) : (
+                            <span className="text-muted-foreground text-xs">Sin media</span>
+                          )}
+                        </TableCell>
+                      )}
                       <TableCell>
                         <Badge variant="outline">{captura.especie}</Badge>
                       </TableCell>
@@ -235,45 +242,47 @@ export default function EquipoCapturasDialog({
         </DialogContent>
       </Dialog>
 
-      {/* Modal para ver imagen/video en tamaño completo */}
-      <Dialog open={!!selectedMedia} onOpenChange={() => {
-        setSelectedMedia(null);
-        setSignedUrl(null);
-      }}>
-        <DialogContent className="max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>Vista de captura</DialogTitle>
-          </DialogHeader>
-          {loadingMedia ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-            </div>
-          ) : signedUrl && selectedMedia ? (
-            <div className="mt-4">
-              {isVideo(selectedMedia) ? (
-                <video 
-                  src={signedUrl} 
-                  controls 
-                  className="w-full rounded-lg"
-                  autoPlay
-                >
-                  Tu navegador no soporta el elemento de video.
-                </video>
-              ) : (
-                <img 
-                  src={signedUrl} 
-                  alt="Captura" 
-                  className="w-full rounded-lg object-contain max-h-[70vh]"
-                />
-              )}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-muted-foreground">
-              No se pudo cargar el medio
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      {/* Modal para ver imagen/video en tamaño completo - Solo staff */}
+      {isStaff && (
+        <Dialog open={!!selectedMedia} onOpenChange={() => {
+          setSelectedMedia(null);
+          setSignedUrl(null);
+        }}>
+          <DialogContent className="max-w-4xl">
+            <DialogHeader>
+              <DialogTitle>Vista de captura</DialogTitle>
+            </DialogHeader>
+            {loadingMedia ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              </div>
+            ) : signedUrl && selectedMedia ? (
+              <div className="mt-4">
+                {isVideo(selectedMedia) ? (
+                  <video 
+                    src={signedUrl} 
+                    controls 
+                    className="w-full rounded-lg"
+                    autoPlay
+                  >
+                    Tu navegador no soporta el elemento de video.
+                  </video>
+                ) : (
+                  <img 
+                    src={signedUrl} 
+                    alt="Captura" 
+                    className="w-full rounded-lg object-contain max-h-[70vh]"
+                  />
+                )}
+              </div>
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                No se pudo cargar el medio
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+      )}
     </>
   );
 }
