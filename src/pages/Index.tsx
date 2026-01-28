@@ -32,41 +32,53 @@ const Index = () => {
               id,
               inscripciones (
                 id,
-                estado_pago
+                estado_pago,
+                torneo_id
               )
             )
           `)
           .eq("user_id", user.id);
         
         // Check if user has any team with PAGADO inscription
-        const hasTeamWithPaidInscription = participantes?.some(p => {
+        const paidParticipante = participantes?.find(p => {
           const equipos = p.equipos as any;
           return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
         });
         
-        setHasTeam(!!hasTeamWithPaidInscription);
+        const hasTeamWithPaidInscription = !!paidParticipante;
+        setHasTeam(hasTeamWithPaidInscription);
 
-        // Show success alert only once per session
+        // Show success alert only once EVER (persisted in localStorage)
         if (hasTeamWithPaidInscription && !alertShownRef.current) {
-          alertShownRef.current = true;
+          const equipos = paidParticipante.equipos as any;
+          const paidInscription = equipos?.inscripciones?.find((i: any) => i.estado_pago === "PAGADO");
+          const inscripcionId = paidInscription?.id;
           
-          // Get tournament name for the message
-          const { data: inscripcion } = await supabase
-            .from("inscripciones")
-            .select("torneo:torneos(nombre)")
-            .eq("equipo_id", participantes?.[0]?.equipo_id)
-            .eq("estado_pago", "PAGADO")
-            .maybeSingle();
+          // Check if we already showed notification for this inscription
+          const notifiedKey = `inscription_notified_${inscripcionId}`;
+          const alreadyNotified = localStorage.getItem(notifiedKey);
           
-          const torneoNombre = (inscripcion?.torneo as any)?.nombre || "el torneo";
-          
-          toast.success(
-            `¡Tu equipo está inscrito en ${torneoNombre}!`,
-            { 
-              description: "Tu pago fue aprobado. ¡Buena suerte!",
-              duration: 6000 
-            }
-          );
+          if (!alreadyNotified && inscripcionId) {
+            alertShownRef.current = true;
+            localStorage.setItem(notifiedKey, "true");
+            
+            // Get tournament name for the message
+            const { data: inscripcion } = await supabase
+              .from("inscripciones")
+              .select("torneo:torneos(nombre)")
+              .eq("id", inscripcionId)
+              .maybeSingle();
+            
+            const torneoNombre = (inscripcion?.torneo as any)?.nombre || "el torneo";
+            
+            toast.success(
+              `¡Tu equipo está inscrito en ${torneoNombre}!`,
+              { 
+                description: "Tu pago fue aprobado. ¡Buena suerte!",
+                duration: 6000 
+              }
+            );
+          }
         }
       }
     } catch (error) {
