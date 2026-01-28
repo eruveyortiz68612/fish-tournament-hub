@@ -383,7 +383,12 @@ const MiEquipo = () => {
                               ${(ip.aporte / 100).toLocaleString('es-MX')} MXN
                             </p>
                           </div>
-                          <Badge variant="default">Pagada</Badge>
+                          <Badge 
+                            variant={ip.estado === "pendiente_revision" ? "secondary" : "default"}
+                            className={ip.estado === "pendiente_revision" ? "bg-amber-100 text-amber-800 border-amber-300" : ""}
+                          >
+                            {ip.estado === "pendiente_revision" ? "Por Confirmar" : "Pagada"}
+                          </Badge>
                         </div>
                         {index < inscripcionPollas.length - 1 && <Separator />}
                       </div>
