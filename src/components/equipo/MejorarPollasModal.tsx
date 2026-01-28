@@ -301,7 +301,7 @@ export function MejorarPollasModal({
 
       const comprobanteUrl = urlData?.signedUrl || fileName;
 
-      // Insert inscripcion_pollas with estado "pendiente"
+      // Insert inscripcion_pollas with estado "pendiente_revision"
       const pollasToInsert = pollasSeleccionadas.map(polla => ({
         inscripcion_id: inscripcionId,
         polla_id: polla.id,
@@ -315,9 +315,13 @@ export function MejorarPollasModal({
 
       if (insertError) throw insertError;
 
-      toast.success("Comprobante enviado. Las pollas se activarán cuando finanzas apruebe el pago.");
+      // Para transferencia, mostrar mensaje de pendiente y redirigir a página de revisión
+      toast.info("Comprobante enviado. Tu solicitud está en revisión por el equipo de finanzas.");
       onOpenChange(false);
       onSuccess();
+      
+      // Redirigir a página de inscripción pendiente
+      window.location.href = "/inscripcion-pendiente";
     } catch (error) {
       console.error("Error al enviar comprobante:", error);
       toast.error("Error al enviar el comprobante. Intenta de nuevo.");
