@@ -304,9 +304,9 @@ const Leaderboard = () => {
           )}
 
           {/* Disclaimer - Resultados no oficiales */}
-          <Alert className="mb-4 border-warning/50 bg-warning/10">
-            <AlertCircle className="h-4 w-4 text-warning" />
-            <AlertDescription className="text-warning-foreground">
+          <Alert className="mb-4 border-warning bg-warning/10">
+            <AlertCircle className="h-4 w-4 text-amber-600" />
+            <AlertDescription className="text-amber-800">
               <strong>Resultados en vivo no oficiales.</strong> Los resultados serán oficiales una vez que se cierre la báscula y se validen todas las capturas.
             </AlertDescription>
           </Alert>
