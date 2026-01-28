@@ -90,6 +90,8 @@ export default function UpgradeSuccess() {
     verificarPago();
   }, [sessionId, inscripcionId, navigate]);
 
+  const receiptId = inscripcion?.id || inscripcionId;
+
   // Generar URL del recibo PDF
   const getReciboPdfUrl = () => {
     if (!receiptId || pollasAgregadas.length === 0) return null;
@@ -105,7 +107,6 @@ export default function UpgradeSuccess() {
     return `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generar-recibo-pollas-pdf?${params.toString()}`;
   };
 
-  const receiptId = inscripcion?.id || inscripcionId;
   const reciboPdfUrl = getReciboPdfUrl();
 
   const descargarReciboPDF = () => {
