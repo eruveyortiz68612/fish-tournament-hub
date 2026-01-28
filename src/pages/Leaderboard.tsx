@@ -208,16 +208,9 @@ const Leaderboard = () => {
   };
 
   const handleEquipoClick = async (equipo: any) => {
-    // Verificar si el usuario tiene rol ADMIN o JUEZ
-    const canViewDetails = userRoles.includes('ADMIN') || userRoles.includes('JUEZ');
-    
-    if (!canViewDetails) {
-      return; // No hacer nada si no tiene permisos
-    }
-
     setSelectedEquipo(equipo);
     
-    // Fetch capturas del equipo
+    // Fetch capturas del equipo - visible para todos
     const { data } = await supabase
       .from("capturas")
       .select("*")
@@ -340,12 +333,10 @@ const Leaderboard = () => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {equipos.map((equipo: any, index: number) => {
-                        const canViewDetails = userRoles.includes('ADMIN') || userRoles.includes('JUEZ');
-                        return (
+                      {equipos.map((equipo: any, index: number) => (
                           <TableRow 
                             key={equipo.id} 
-                            className={`${index < 3 ? "bg-muted/50" : ""} ${canViewDetails ? "cursor-pointer hover:bg-accent transition-colors" : ""}`}
+                            className={`${index < 3 ? "bg-muted/50" : ""} cursor-pointer hover:bg-accent transition-colors`}
                             onClick={() => handleEquipoClick(equipo)}
                           >
                             <TableCell className="font-medium">
@@ -368,8 +359,7 @@ const Leaderboard = () => {
                             <span className="font-bold text-primary text-lg">{equipo.puntos}</span>
                           </TableCell>
                         </TableRow>
-                      );
-                      })}
+                      ))}
                     </TableBody>
                   </Table>
                 </div>
