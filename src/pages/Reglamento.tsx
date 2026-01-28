@@ -1,7 +1,7 @@
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { FileText, Download, ExternalLink, BookOpen } from "lucide-react";
+import { FileText, Download, BookOpen } from "lucide-react";
 
 const Reglamento = () => {
   const pdfUrl = "/docs/reglamento-marlin-2026.pdf";
@@ -13,10 +13,6 @@ const Reglamento = () => {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-  };
-
-  const handleOpenInNewTab = () => {
-    window.open(pdfUrl, "_blank");
   };
 
   return (
@@ -43,20 +39,14 @@ const Reglamento = () => {
             <CardContent className="pt-6">
               <div className="text-center space-y-6">
                 <p className="text-muted-foreground">
-                  Descarga o visualiza el reglamento completo del torneo. 
+                  Descarga el reglamento completo del torneo. 
                   Contiene todas las reglas, puntuación y normativas oficiales.
                 </p>
                 
-                <div className="flex flex-col sm:flex-row gap-3 justify-center">
-                  <Button size="lg" onClick={handleOpenInNewTab} className="gap-2">
-                    <ExternalLink className="h-5 w-5" />
-                    Ver Reglamento
-                  </Button>
-                  <Button size="lg" variant="outline" onClick={handleDownload} className="gap-2">
-                    <Download className="h-5 w-5" />
-                    Descargar PDF
-                  </Button>
-                </div>
+                <Button size="lg" onClick={handleDownload} className="gap-2">
+                  <Download className="h-5 w-5" />
+                  Descargar Reglamento PDF
+                </Button>
 
                 <div className="pt-4 border-t">
                   <p className="text-sm text-muted-foreground">
