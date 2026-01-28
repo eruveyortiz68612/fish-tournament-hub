@@ -18,7 +18,6 @@ export default function UpgradeSuccess() {
   const [equipo, setEquipo] = useState<any>(null);
   const [torneo, setTorneo] = useState<any>(null);
   const [pollasAgregadas, setPollasAgregadas] = useState<any[]>([]);
-  const [allPollas, setAllPollas] = useState<any[]>([]);
   const [totalPago, setTotalPago] = useState(0);
 
   const sessionId = searchParams.get("session_id");
@@ -35,7 +34,7 @@ export default function UpgradeSuccess() {
       try {
         setLoading(true);
 
-        // Verificar el pago con Stripe
+        // Verificar el pago con Stripe y obtener datos de las pollas agregadas
         const { data: verificacionData, error: verificacionError } = await supabase.functions.invoke(
           "verificar-upgrade-pago",
           {
@@ -51,24 +50,27 @@ export default function UpgradeSuccess() {
           return;
         }
 
-        // Obtener datos de la inscripción
+        // Obtener las pollas agregadas y total del response de verificación
+        const pollasFromVerification = verificacionData.pollasAgregadas || [];
+        const totalFromVerification = verificacionData.totalPagado || 0;
+        
+        setPollasAgregadas(pollasFromVerification);
+        setTotalPago(totalFromVerification);
+
+        // Obtener datos de la inscripción para equipo y torneo
         const { data: inscripcionData, error: inscripcionError } = await supabase
           .from("inscripciones")
           .select(`
             *,
             equipo:equipos(*),
-            torneo:torneos(*),
-            inscripcion_pollas(
-              *,
-              polla:pollas(*)
-            )
+            torneo:torneos(*)
           `)
           .eq("id", inscripcionId)
           .maybeSingle();
 
         if (inscripcionError || !inscripcionData) {
           console.error("Error obteniendo inscripción:", inscripcionError);
-          toast.warning("Pago confirmado. Puedes ver tus pollas en Mi Equipo.");
+          toast.success("¡Pago confirmado! Pollas agregadas exitosamente.");
           setLoading(false);
           return;
         }
@@ -76,29 +78,6 @@ export default function UpgradeSuccess() {
         setInscripcion(inscripcionData);
         setEquipo(inscripcionData.equipo);
         setTorneo(inscripcionData.torneo);
-        
-        // Get all pollas for this inscription
-        const todasPollas = inscripcionData.inscripcion_pollas?.map((ip: any) => ip.polla) || [];
-        setAllPollas(todasPollas);
-
-        // Calculate the upgrade amount (the new pollas just added)
-        // We'll show only the recently added pollas based on created_at
-        const recentPollas = inscripcionData.inscripcion_pollas
-          ?.filter((ip: any) => {
-            const createdAt = new Date(ip.created_at);
-            const now = new Date();
-            // Pollas created in the last 5 minutes
-            return (now.getTime() - createdAt.getTime()) < 5 * 60 * 1000;
-          })
-          .map((ip: any) => ip.polla) || [];
-        
-        setPollasAgregadas(recentPollas.length > 0 ? recentPollas : todasPollas);
-        
-        // Calculate total of recently added pollas
-        const total = recentPollas.length > 0 
-          ? recentPollas.reduce((sum: number, p: any) => sum + (p?.monto || 0), 0)
-          : todasPollas.reduce((sum: number, p: any) => sum + (p?.monto || 0), 0);
-        setTotalPago(total);
 
         toast.success("¡Pago confirmado exitosamente!");
       } catch (error: any) {
@@ -113,6 +92,11 @@ export default function UpgradeSuccess() {
   }, [sessionId, inscripcionId, navigate]);
 
   const descargarReciboPDF = () => {
+    if (!equipo || pollasAgregadas.length === 0) {
+      toast.error("No hay datos para generar el recibo");
+      return;
+    }
+    
     try {
       const doc = new jsPDF();
       const pageWidth = doc.internal.pageSize.getWidth();
@@ -175,8 +159,9 @@ export default function UpgradeSuccess() {
       
       pollasAgregadas.forEach((polla) => {
         if (polla) {
+          const montoFormateado = (polla.monto / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
           doc.text(`- ${polla.nombre}`, 25, yPos);
-          doc.text(`$${((polla.monto || 0) / 100).toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
+          doc.text(`$${montoFormateado} MXN`, pageWidth - 20, yPos, { align: "right" });
           yPos += 6;
         }
       });
@@ -186,10 +171,11 @@ export default function UpgradeSuccess() {
       doc.line(20, yPos, pageWidth - 20, yPos);
       yPos += 8;
       
+      const totalFormateado = (totalPago / 100).toLocaleString("en-US", { minimumFractionDigits: 2 });
       doc.setFontSize(14);
       doc.setFont("helvetica", "bold");
       doc.text("TOTAL PAGADO:", 20, yPos);
-      doc.text(`$${(totalPago / 100).toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
+      doc.text(`$${totalFormateado} MXN`, pageWidth - 20, yPos, { align: "right" });
       
       yPos += 15;
       
@@ -256,11 +242,18 @@ export default function UpgradeSuccess() {
             </div>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* QR Code */}
+            {/* QR Code - contiene solo la info de este recibo de upgrade */}
             <div className="flex justify-center">
               <div className="p-4 bg-card rounded-lg shadow-sm border">
                 <QRCodeSVG
-                  value={`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/generar-recibo-pdf?id=${receiptId}`}
+                  value={JSON.stringify({
+                    tipo: "recibo_pollas",
+                    inscripcion_id: receiptId,
+                    equipo: equipo?.nombre || "N/A",
+                    pollas: pollasAgregadas.map(p => p?.nombre || ""),
+                    total: (totalPago / 100).toFixed(2),
+                    fecha: new Date().toISOString()
+                  })}
                   size={180}
                   level="H"
                   includeMargin
@@ -305,7 +298,7 @@ export default function UpgradeSuccess() {
                   <div key={polla.id} className="flex justify-between text-sm">
                     <span>{polla.nombre}</span>
                     <span className="font-medium">
-                      ${((polla.monto || 0) / 100).toLocaleString()} MXN
+                      ${(polla.monto / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} MXN
                     </span>
                   </div>
                 ))}
@@ -315,7 +308,7 @@ export default function UpgradeSuccess() {
                 <div className="flex justify-between text-lg font-bold pt-2">
                   <span>Total Pagado</span>
                   <span className="text-primary">
-                    ${(totalPago / 100).toLocaleString()} MXN
+                    ${(totalPago / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })} MXN
                   </span>
                 </div>
               </div>
