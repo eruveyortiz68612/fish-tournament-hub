@@ -35,3 +35,12 @@ verify_jwt = true
 
 [functions.publish-social-post]
 verify_jwt = false
+
+[functions.upgrade-pollas-checkout]
+verify_jwt = true
+
+[functions.verificar-upgrade-pago]
+verify_jwt = false
+
+[functions.delete-user]
+verify_jwt = true

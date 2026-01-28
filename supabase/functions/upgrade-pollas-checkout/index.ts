@@ -1,0 +1,148 @@
+import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
+import Stripe from "https://esm.sh/stripe@18.5.0";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
+};
+
+serve(async (req) => {
+  // Handle CORS preflight
+  if (req.method === "OPTIONS") {
+    return new Response(null, { headers: corsHeaders });
+  }
+
+  const supabaseClient = createClient(
+    Deno.env.get("SUPABASE_URL") ?? "",
+    Deno.env.get("SUPABASE_ANON_KEY") ?? ""
+  );
+
+  const supabaseAdmin = createClient(
+    Deno.env.get("SUPABASE_URL") ?? "",
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+  );
+
+  try {
+    // Authenticate user
+    const authHeader = req.headers.get("Authorization")!;
+    const token = authHeader.replace("Bearer ", "");
+    const { data: userData } = await supabaseClient.auth.getUser(token);
+    const user = userData.user;
+    
+    if (!user?.email) {
+      throw new Error("Usuario no autenticado");
+    }
+
+    const { inscripcionId, pollaIds, line_items } = await req.json();
+    
+    console.log("Upgrade pollas request:", { inscripcionId, pollaIds, line_items });
+
+    if (!inscripcionId || !pollaIds || pollaIds.length === 0 || !line_items || line_items.length === 0) {
+      throw new Error("Datos de upgrade inválidos");
+    }
+
+    // Verify that the user owns this inscription
+    const { data: inscripcion, error: inscError } = await supabaseClient
+      .from("inscripciones")
+      .select(`
+        id,
+        equipo_id,
+        estado_pago,
+        equipos!inner (
+          id,
+          participantes!inner (
+            user_id
+          )
+        )
+      `)
+      .eq("id", inscripcionId)
+      .single();
+
+    if (inscError || !inscripcion) {
+      console.error("Error fetching inscripcion:", inscError);
+      throw new Error("Inscripción no encontrada");
+    }
+
+    // Check if user is part of the team
+    const equipoData = inscripcion.equipos as any;
+    const isTeamMember = equipoData?.participantes?.some((p: any) => p.user_id === user.id);
+    
+    if (!isTeamMember) {
+      throw new Error("No tienes permiso para modificar esta inscripción");
+    }
+
+    if (inscripcion.estado_pago !== "PAGADO") {
+      throw new Error("La inscripción original debe estar pagada primero");
+    }
+
+    // Verify pollas exist and get their info
+    const { data: pollas, error: pollasError } = await supabaseClient
+      .from("pollas")
+      .select("id, nombre, monto, stripe_price_id")
+      .in("id", pollaIds);
+
+    if (pollasError || !pollas || pollas.length !== pollaIds.length) {
+      throw new Error("Pollas no encontradas o inválidas");
+    }
+
+    // Check that none of these pollas are already purchased for this inscription
+    const { data: existingPollas } = await supabaseClient
+      .from("inscripcion_pollas")
+      .select("polla_id")
+      .eq("inscripcion_id", inscripcionId);
+
+    const existingPollaIds = existingPollas?.map(ep => ep.polla_id) || [];
+    const duplicatePollas = pollaIds.filter((id: string) => existingPollaIds.includes(id));
+    
+    if (duplicatePollas.length > 0) {
+      throw new Error("Ya tienes algunas de estas pollas. Actualiza la página e intenta de nuevo.");
+    }
+
+    // Initialize Stripe
+    const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") || "", {
+      apiVersion: "2025-08-27.basil",
+    });
+
+    // Find or create Stripe customer
+    const customers = await stripe.customers.list({ email: user.email, limit: 1 });
+    let customerId;
+    if (customers.data.length > 0) {
+      customerId = customers.data[0].id;
+    }
+
+    // Calculate total for metadata
+    const totalMonto = pollas.reduce((sum, p) => sum + p.monto, 0);
+
+    // Create checkout session for upgrade
+    const session = await stripe.checkout.sessions.create({
+      customer: customerId,
+      customer_email: customerId ? undefined : user.email,
+      line_items,
+      mode: "payment",
+      success_url: `${req.headers.get("origin")}/mi-equipo?upgrade=success&session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${req.headers.get("origin")}/mi-equipo?upgrade=cancelled`,
+      metadata: {
+        type: "polla_upgrade",
+        inscripcion_id: inscripcionId,
+        polla_ids: JSON.stringify(pollaIds),
+        total_monto: totalMonto.toString(),
+        user_id: user.id,
+      },
+    });
+
+    console.log("Upgrade checkout session created:", session.id);
+
+    return new Response(JSON.stringify({ url: session.url, sessionId: session.id }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      status: 200,
+    });
+  } catch (error) {
+    console.error("Error en upgrade-pollas-checkout:", error);
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido";
+    return new Response(JSON.stringify({ error: errorMessage }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+      status: 500,
+    });
+  }
+});
