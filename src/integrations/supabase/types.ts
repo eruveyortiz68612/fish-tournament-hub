@@ -388,26 +388,32 @@ export type Database = {
       inscripcion_pollas: {
         Row: {
           aporte: number
+          comprobante_url: string | null
           created_at: string
           estado: string
           id: string
           inscripcion_id: string
+          motivo_rechazo: string | null
           polla_id: string
         }
         Insert: {
           aporte: number
+          comprobante_url?: string | null
           created_at?: string
           estado?: string
           id?: string
           inscripcion_id: string
+          motivo_rechazo?: string | null
           polla_id: string
         }
         Update: {
           aporte?: number
+          comprobante_url?: string | null
           created_at?: string
           estado?: string
           id?: string
           inscripcion_id?: string
+          motivo_rechazo?: string | null
           polla_id?: string
         }
         Relationships: [
