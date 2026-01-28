@@ -57,6 +57,7 @@ interface PollaPendiente {
   aporte: number;
   estado: string;
   created_at: string;
+  comprobante_url: string | null;
   polla: {
     nombre: string;
   };
@@ -92,6 +93,7 @@ export function InscripcionesPendientes() {
     pollaId: "",
   });
   const [motivoRechazo, setMotivoRechazo] = useState("");
+  const [motivoRechazoPollas, setMotivoRechazoPollas] = useState("");
 
   useEffect(() => {
     fetchInscripciones();
@@ -189,6 +191,7 @@ export function InscripcionesPendientes() {
           aporte,
           estado,
           created_at,
+          comprobante_url,
           polla:pollas (
             nombre
           ),
@@ -305,8 +308,21 @@ export function InscripcionesPendientes() {
   };
 
   const handleRechazarPolla = async () => {
+    if (!motivoRechazoPollas.trim()) {
+      toast.error("Debes indicar el motivo del rechazo");
+      return;
+    }
+
     setProcessing(rejectPollaDialog.pollaId);
     try {
+      // First update with rejection reason, then delete
+      const { error: updateError } = await supabase
+        .from("inscripcion_pollas")
+        .update({ motivo_rechazo: motivoRechazoPollas })
+        .eq("id", rejectPollaDialog.pollaId);
+
+      if (updateError) throw updateError;
+
       const { error } = await supabase
         .from("inscripcion_pollas")
         .delete()
@@ -316,6 +332,7 @@ export function InscripcionesPendientes() {
 
       toast.success("Polla rechazada y eliminada");
       setRejectPollaDialog({ open: false, pollaId: "" });
+      setMotivoRechazoPollas("");
       fetchPollasPendientes();
     } catch (error: any) {
       console.error("Error rejecting polla:", error);
@@ -576,6 +593,19 @@ export function InscripcionesPendientes() {
                           <Badge variant="secondary">{polla.inscripcion?.torneo?.nombre}</Badge>
                           <span className="font-bold text-lg">{formatCurrency(polla.aporte)}</span>
                           
+                          {polla.comprobante_url ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setViewingComprobante(polla.comprobante_url)}
+                            >
+                              <Eye className="h-4 w-4 mr-1" />
+                              Ver Comprobante
+                            </Button>
+                          ) : (
+                            <Badge variant="outline">Sin comprobante</Badge>
+                          )}
+                          
                           <Button
                             size="sm"
                             variant="default"
@@ -663,16 +693,35 @@ export function InscripcionesPendientes() {
       </Dialog>
 
       {/* Dialog para rechazar polla */}
-      <Dialog open={rejectPollaDialog.open} onOpenChange={(open) => !open && setRejectPollaDialog({ open: false, pollaId: "" })}>
+      <Dialog open={rejectPollaDialog.open} onOpenChange={(open) => {
+        if (!open) {
+          setRejectPollaDialog({ open: false, pollaId: "" });
+          setMotivoRechazoPollas("");
+        }
+      }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Rechazar Polla</DialogTitle>
             <DialogDescription>
-              ¿Estás seguro de que quieres rechazar esta polla? Se eliminará el registro.
+              Indica el motivo del rechazo. Esta acción eliminará la solicitud.
             </DialogDescription>
           </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="motivo-polla">Motivo del rechazo</Label>
+              <Textarea
+                id="motivo-polla"
+                placeholder="Ej: El comprobante no corresponde al monto, la imagen está ilegible..."
+                value={motivoRechazoPollas}
+                onChange={(e) => setMotivoRechazoPollas(e.target.value)}
+              />
+            </div>
+          </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRejectPollaDialog({ open: false, pollaId: "" })}>
+            <Button variant="outline" onClick={() => {
+              setRejectPollaDialog({ open: false, pollaId: "" });
+              setMotivoRechazoPollas("");
+            }}>
               Cancelar
             </Button>
             <Button variant="destructive" onClick={handleRechazarPolla} disabled={!!processing}>

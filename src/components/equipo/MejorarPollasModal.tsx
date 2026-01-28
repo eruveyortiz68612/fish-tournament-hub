@@ -301,12 +301,13 @@ export function MejorarPollasModal({
 
       const comprobanteUrl = urlData?.signedUrl || fileName;
 
-      // Insert inscripcion_pollas with estado "pendiente_revision"
+      // Insert inscripcion_pollas with estado "pendiente_revision" and comprobante_url
       const pollasToInsert = pollasSeleccionadas.map(polla => ({
         inscripcion_id: inscripcionId,
         polla_id: polla.id,
         aporte: polla.monto,
         estado: "pendiente_revision",
+        comprobante_url: fileName, // Save the file path for later retrieval
       }));
 
       const { error: insertError } = await supabase
