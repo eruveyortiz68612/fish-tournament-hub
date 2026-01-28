@@ -190,7 +190,7 @@ export function MejorarPollasModal({
 
     setProcessing(true);
     try {
-      // Guard: evitar intentar pagar una polla que ya existe (cuando el estado local está desactualizado)
+      // Guard: sincronizar pollas actuales y quitar duplicados de la selección
       const { data: existing, error: existingError } = await supabase
         .from("inscripcion_pollas")
         .select("polla_id")
@@ -199,10 +199,26 @@ export function MejorarPollasModal({
       if (!existingError) {
         const existingIds = (existing || []).map((r: any) => r.polla_id);
         const duplicates = selectedPollas.filter(id => existingIds.includes(id));
+        
         if (duplicates.length > 0) {
+          // Actualizar estado: mover duplicados a "ya pagadas" y quitarlos de selección
           setPollasYaPagadasIds(existingIds);
-          toast.error("Ya tienes algunas de estas pollas. Actualiza la página e intenta de nuevo.");
-          return;
+          setSelectedPollas(prev => prev.filter(id => !existingIds.includes(id)));
+          
+          const nombresMovidos = pollasDisponibles
+            .filter(p => duplicates.includes(p.id))
+            .map(p => p.nombre)
+            .join(", ");
+          
+          toast.info(`${nombresMovidos} ya estaba(n) pagada(s). Se actualizó la lista.`);
+          
+          // Si no quedan pollas por pagar, volver a selección
+          const remaining = selectedPollas.filter(id => !existingIds.includes(id));
+          if (remaining.length === 0) {
+            setStep("selection");
+            setProcessing(false);
+            return;
+          }
         }
       }
 
