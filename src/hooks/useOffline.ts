@@ -12,8 +12,6 @@ export interface OfflineState {
 
 // Check actual connectivity by pinging the server
 async function checkRealConnectivity(): Promise<boolean> {
-  if (!navigator.onLine) return false;
-  
   try {
     // Use a simple HEAD request to Supabase to check real connectivity
     const controller = new AbortController();
@@ -31,7 +29,9 @@ async function checkRealConnectivity(): Promise<boolean> {
     );
     
     clearTimeout(timeoutId);
-    return response.ok || response.status === 400; // 400 is expected for root endpoint
+    // If we got any HTTP response at all, we are online.
+    // (Some environments report navigator.onLine=false even with working network.)
+    return response.status > 0;
   } catch {
     return false;
   }
@@ -121,7 +121,7 @@ export function useOffline() {
   }, []);
 
   const syncPendingData = useCallback(async () => {
-    if (syncInProgress.current || !navigator.onLine) return;
+    if (syncInProgress.current || !state.isOnline) return;
     
     syncInProgress.current = true;
     setState(prev => ({ ...prev, isSyncing: true }));
@@ -188,7 +188,7 @@ export function useOffline() {
     } finally {
       syncInProgress.current = false;
     }
-  }, [updatePendingCount]);
+  }, [state.isOnline, updatePendingCount]);
 
   const syncCaptura = async (item: SyncQueueItem): Promise<void> => {
     const captura = item.data as OfflineCaptura;
@@ -264,12 +264,12 @@ export function useOffline() {
     await updatePendingCount();
 
     // Try to sync immediately if online
-    if (navigator.onLine) {
+    if (state.isOnline) {
       setTimeout(() => syncPendingData(), 1000);
     }
 
     return id;
-  }, [updatePendingCount, syncPendingData]);
+  }, [state.isOnline, updatePendingCount, syncPendingData]);
 
   const cacheTorneoData = useCallback(async (torneo: any) => {
     await offlineDB.cacheTorneo({
@@ -334,14 +334,14 @@ export function useOffline() {
   }, []);
 
   const forcSync = useCallback(() => {
-    if (navigator.onLine) {
+    if (state.isOnline) {
       syncPendingData();
     } else {
       toast.error('Sin conexión', {
         description: 'No se puede sincronizar sin conexión a internet',
       });
     }
-  }, [syncPendingData]);
+  }, [state.isOnline, syncPendingData]);
 
   return {
     ...state,
