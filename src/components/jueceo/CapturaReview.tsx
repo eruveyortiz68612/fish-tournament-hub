@@ -168,7 +168,7 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
 
       if (error) throw error;
 
-      // Si fue aprobada y publicada, agregar al leaderboard
+      // Si fue aprobada y publicada, agregar al leaderboard y notificar éxito
       if (data.estado === "PUBLICADO") {
         const { error: leaderboardError } = await supabase
           .from("leaderboard_publicado")
@@ -178,6 +178,16 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaRev
         
         if (leaderboardError) {
           console.error("Error al publicar en leaderboard:", leaderboardError);
+        }
+
+        // Crear notificación de éxito
+        if (equipo) {
+          await supabase.from("notificaciones").insert({
+            equipo_id: equipo.id,
+            tipo: "exito_captura",
+            titulo: "¡Captura Validada!",
+            mensaje: `Tu captura de ${captura.especie} (${captura.tipo}) ha sido validada y publicada en el leaderboard. ¡Felicidades! Puntos obtenidos: ${data.puntos}`,
+          });
         }
       }
 
