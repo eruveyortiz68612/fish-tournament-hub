@@ -5,20 +5,7 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DollarSign, Users, Trophy, Wifi, WifiOff, BarChart3, PieChart, RefreshCw } from "lucide-react";
-import { 
-  BarChart, 
-  Bar, 
-  XAxis, 
-  YAxis, 
-  CartesianGrid, 
-  Tooltip, 
-  ResponsiveContainer,
-  PieChart as RechartsPieChart,
-  Pie,
-  Cell,
-  Legend
-} from "recharts";
+import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw } from "lucide-react";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 
 interface PollaStats {
@@ -31,16 +18,6 @@ interface PollaStats {
   equipos: { nombre: string; capitan: string; logo_url: string | null }[];
 }
 
-const CHART_COLORS = [
-  "hsl(var(--primary))",
-  "hsl(var(--secondary))",
-  "hsl(210, 70%, 50%)",
-  "hsl(150, 60%, 45%)",
-  "hsl(45, 80%, 50%)",
-  "hsl(280, 60%, 55%)",
-  "hsl(0, 70%, 55%)",
-  "hsl(190, 70%, 50%)",
-];
 
 const Pollas = () => {
   const navigate = useNavigate();
@@ -227,46 +204,8 @@ const Pollas = () => {
     };
   }, [torneoActivo?.id]);
 
-  // Chart data
-  const barChartData = pollasStats.map(p => ({
-    nombre: p.nombre.length > 12 ? p.nombre.substring(0, 12) + "..." : p.nombre,
-    fullName: p.nombre,
-    acumulado: p.totalAcumulado,
-    equipos: p.equiposCount
-  }));
-
-  const pieChartData = pollasStats
-    .filter(p => p.totalAcumulado > 0)
-    .map(p => ({
-      name: p.nombre,
-      value: p.totalAcumulado
-    }));
-
-  const teamsPerPollaData = pollasStats.map(p => ({
-    nombre: p.nombre.length > 12 ? p.nombre.substring(0, 12) + "..." : p.nombre,
-    fullName: p.nombre,
-    equipos: p.equiposCount
-  }));
-
   const totalGeneral = pollasStats.reduce((sum, p) => sum + p.totalAcumulado, 0);
   const totalEquiposUnicos = new Set(pollasStats.flatMap(p => p.equipos.map(e => e.nombre))).size;
-
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-background border rounded-lg p-3 shadow-lg">
-          <p className="font-medium">{payload[0]?.payload?.fullName || label}</p>
-          {payload.map((entry: any, index: number) => (
-            <p key={index} className="text-sm" style={{ color: entry.color }}>
-              {entry.name === "acumulado" ? "Acumulado" : "Equipos"}: 
-              {entry.name === "acumulado" ? ` $${entry.value.toLocaleString()}` : ` ${entry.value}`}
-            </p>
-          ))}
-        </div>
-      );
-    }
-    return null;
-  };
 
   if (loading) {
     return (
@@ -410,132 +349,6 @@ const Pollas = () => {
           </Card>
         </div>
 
-        {/* Charts Section */}
-        {pollasStats.length > 0 && (
-          <div className="grid gap-6 lg:grid-cols-2 animate-fade-in">
-            {/* Bar Chart - Montos Acumulados */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <BarChart3 className="h-5 w-5" />
-                  Montos Acumulados por Polla
-                </CardTitle>
-                <CardDescription>
-                  Comparativa de acumulados en cada categoría
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[300px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={barChartData} margin={{ top: 20, right: 30, left: 20, bottom: 60 }}>
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                      <XAxis 
-                        dataKey="nombre" 
-                        tick={{ fontSize: 12 }}
-                        angle={-45}
-                        textAnchor="end"
-                        height={60}
-                        className="fill-muted-foreground"
-                      />
-                      <YAxis 
-                        tickFormatter={(value) => `$${value.toLocaleString()}`}
-                        className="fill-muted-foreground"
-                      />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Bar 
-                        dataKey="acumulado" 
-                        fill="hsl(var(--primary))" 
-                        radius={[4, 4, 0, 0]}
-                        name="acumulado"
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Pie Chart - Distribución */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <PieChart className="h-5 w-5" />
-                  Distribución de Fondos
-                </CardTitle>
-                <CardDescription>
-                  Porcentaje del total por cada polla
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[300px]">
-                  {pieChartData.length > 0 ? (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <RechartsPieChart>
-                        <Pie
-                          data={pieChartData}
-                          cx="50%"
-                          cy="50%"
-                          labelLine={false}
-                          label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(0)}%`}
-                          outerRadius={100}
-                          fill="#8884d8"
-                          dataKey="value"
-                        >
-                          {pieChartData.map((_, index) => (
-                            <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
-                          ))}
-                        </Pie>
-                        <Tooltip 
-                          formatter={(value: number) => [`$${value.toLocaleString()}`, "Monto"]}
-                        />
-                        <Legend />
-                      </RechartsPieChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <div className="h-full flex items-center justify-center text-muted-foreground">
-                      Sin datos para mostrar
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Bar Chart - Equipos por Polla */}
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Users className="h-5 w-5" />
-                  Participación por Polla
-                </CardTitle>
-                <CardDescription>
-                  Número de equipos inscritos en cada categoría
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[250px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={teamsPerPollaData} layout="vertical" margin={{ top: 5, right: 30, left: 100, bottom: 5 }}>
-                      <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                      <XAxis type="number" className="fill-muted-foreground" />
-                      <YAxis 
-                        dataKey="nombre" 
-                        type="category" 
-                        className="fill-muted-foreground"
-                        tick={{ fontSize: 12 }}
-                      />
-                      <Tooltip content={<CustomTooltip />} />
-                      <Bar 
-                        dataKey="equipos" 
-                        fill="hsl(var(--secondary))" 
-                        radius={[0, 4, 4, 0]}
-                        name="equipos"
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
 
         {/* Pollas Detail Cards */}
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
