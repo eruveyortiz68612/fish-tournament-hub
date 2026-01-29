@@ -1,13 +1,22 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, Tag } from "lucide-react";
+
+interface PrecioEscalonado {
+  id: string;
+  nombre: string;
+  monto: number;
+  fecha_fin: string;
+}
 
 interface ResumenInscripcionProps {
   equipo: any;
   participantes: any[];
   pollas: any[];
   torneo: any;
+  precioVigente?: PrecioEscalonado | null;
   onBack: () => void;
   onSubmit: () => void;
   loading: boolean;
@@ -18,13 +27,16 @@ export function ResumenInscripcion({
   participantes,
   pollas,
   torneo,
+  precioVigente,
   onBack,
   onSubmit,
   loading,
 }: ResumenInscripcionProps) {
   const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
-  const costoInscripcion = torneo?.costo_inscripcion || 200000;
+  const costoInscripcion = precioVigente?.monto || torneo?.costo_inscripcion || 200000;
+  const precioBase = torneo?.costo_inscripcion || 200000;
   const total = costoInscripcion + totalPollas;
+  const ahorro = precioVigente ? precioBase - precioVigente.monto : 0;
 
   return (
     <Card>
@@ -64,11 +76,41 @@ export function ResumenInscripcion({
         <div>
           <h3 className="font-semibold mb-2">Desglose de Costos</h3>
           
-          {/* Inscripción base */}
-          <div className="flex justify-between text-sm mb-2 pb-2 border-b">
-            <span className="font-medium">Inscripción Base al Torneo</span>
-            <span className="font-medium">${(costoInscripcion / 100).toLocaleString('en-US')} MXN</span>
+          {/* Inscripción base o precio especial */}
+          <div className="flex justify-between items-center text-sm mb-2 pb-2 border-b">
+            <div className="flex items-center gap-2">
+              <span className="font-medium">
+                {precioVigente ? (
+                  <span className="flex items-center gap-2">
+                    <Tag className="h-4 w-4 text-green-500" />
+                    {precioVigente.nombre}
+                  </span>
+                ) : (
+                  "Inscripción Base al Torneo"
+                )}
+              </span>
+              {precioVigente && (
+                <Badge variant="secondary" className="text-xs bg-green-100 text-green-700">
+                  ¡Precio especial!
+                </Badge>
+              )}
+            </div>
+            <div className="text-right">
+              <span className="font-medium">${(costoInscripcion / 100).toLocaleString('en-US')} MXN</span>
+              {precioVigente && ahorro > 0 && (
+                <div className="text-xs text-green-600">
+                  Ahorras ${(ahorro / 100).toLocaleString('en-US')} MXN
+                </div>
+              )}
+            </div>
           </div>
+
+          {/* Show original price if using early bird */}
+          {precioVigente && ahorro > 0 && (
+            <div className="flex justify-between text-xs text-muted-foreground mb-2">
+              <span className="line-through">Precio regular: ${(precioBase / 100).toLocaleString('en-US')} MXN</span>
+            </div>
+          )}
 
           {/* Pollas */}
           {pollas.length > 0 && (
@@ -93,6 +135,20 @@ export function ResumenInscripcion({
           <span>Total a Pagar:</span>
           <span className="text-primary text-2xl">${(total / 100).toLocaleString('en-US')} MXN</span>
         </div>
+
+        {precioVigente && (
+          <div className="bg-green-50 dark:bg-green-950/30 p-3 rounded-lg text-sm text-center">
+            <p className="text-green-700 dark:text-green-400">
+              ⏰ Precio "{precioVigente.nombre}" válido hasta el{" "}
+              {new Date(precioVigente.fecha_fin).toLocaleDateString('es-MX', {
+                day: '2-digit',
+                month: 'short',
+                hour: '2-digit',
+                minute: '2-digit'
+              })}
+            </p>
+          </div>
+        )}
 
         <div className="flex justify-between pt-4">
           <Button variant="outline" onClick={onBack} disabled={loading}>

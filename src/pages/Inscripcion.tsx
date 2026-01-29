@@ -5,7 +5,7 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Loader2, AlertCircle, CheckCircle2, ShieldAlert, Clock } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle2, ShieldAlert, Clock, Tag } from "lucide-react";
 import { EquipoForm } from "@/components/inscripcion/EquipoForm";
 import { ParticipantesForm } from "@/components/inscripcion/ParticipantesForm";
 import { PollasSelection } from "@/components/inscripcion/PollasSelection";
@@ -15,6 +15,16 @@ import { Badge } from "@/components/ui/badge";
 
 type Step = "equipo" | "participantes" | "pollas" | "resumen" | "pago";
 
+interface PrecioEscalonado {
+  id: string;
+  torneo_id: string;
+  nombre: string;
+  monto: number;
+  fecha_inicio: string;
+  fecha_fin: string;
+  stripe_price_id: string | null;
+  activo: boolean;
+}
 
 export default function Inscripcion() {
   const navigate = useNavigate();
@@ -25,6 +35,7 @@ export default function Inscripcion() {
   const [torneoActivo, setTorneoActivo] = useState<any>(null);
   const [existingInscripcion, setExistingInscripcion] = useState<any>(null);
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
+  const [precioVigente, setPrecioVigente] = useState<PrecioEscalonado | null>(null);
   // Datos del formulario
   const [equipoData, setEquipoData] = useState({
     nombre: "",
@@ -44,13 +55,41 @@ export default function Inscripcion() {
     fetchPollas();
   }, []);
 
-  // Verificar inscripción existente y roles cuando tengamos user y torneo
+  // Verificar inscripción existente, roles y precios escalonados cuando tengamos user y torneo
   useEffect(() => {
     if (user && torneoActivo) {
       checkExistingInscripcion();
       checkRestrictedRoles();
+      fetchPrecioVigente();
     }
   }, [user, torneoActivo]);
+
+  const fetchPrecioVigente = async () => {
+    if (!torneoActivo) return;
+
+    try {
+      const now = new Date().toISOString();
+      const { data, error } = await supabase
+        .from("precios_inscripcion")
+        .select("*")
+        .eq("torneo_id", torneoActivo.id)
+        .eq("activo", true)
+        .lte("fecha_inicio", now)
+        .gte("fecha_fin", now)
+        .order("monto", { ascending: true })
+        .limit(1);
+
+      if (error) throw error;
+      
+      if (data && data.length > 0) {
+        setPrecioVigente(data[0]);
+      } else {
+        setPrecioVigente(null);
+      }
+    } catch (error) {
+      console.error("Error fetching precio vigente:", error);
+    }
+  };
 
   const checkRestrictedRoles = async () => {
     if (!user) return;
@@ -180,11 +219,26 @@ export default function Inscripcion() {
     setCurrentStep("pago");
   };
 
-  // Calculate total for payment selection
+  // Calculate total for payment selection - use precio vigente if available
+  const getCostoInscripcion = () => {
+    if (precioVigente) {
+      return precioVigente.monto;
+    }
+    return torneoActivo?.costo_inscripcion || 0;
+  };
+
   const calcularTotal = () => {
     const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
     const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
-    return (torneoActivo?.costo_inscripcion || 0) + totalPollas;
+    return getCostoInscripcion() + totalPollas;
+  };
+
+  // Get the stripe price ID to use
+  const getStripePriceId = () => {
+    if (precioVigente && precioVigente.stripe_price_id) {
+      return precioVigente.stripe_price_id;
+    }
+    return torneoActivo?.stripe_price_id;
   };
 
   const handleMetodoPagoSubmit = async (metodo: "stripe" | "transferencia", comprobanteFile?: File) => {
@@ -277,10 +331,11 @@ export default function Inscripcion() {
 
       if (participantesError) throw participantesError;
 
-      // 5. Calcular total
+      // 5. Calcular total usando precio vigente o base
       const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
       const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
-      const total = torneoActivo.costo_inscripcion + totalPollas;
+      const costoInscripcion = getCostoInscripcion();
+      const total = costoInscripcion + totalPollas;
 
       // 6. Crear inscripción
       const { data: inscripcion, error: inscripcionError } = await supabase
@@ -315,8 +370,10 @@ export default function Inscripcion() {
 
       // 8. Procesar según el método de pago
       if (metodo === "stripe") {
-        // Validar que el torneo tenga un stripe_price_id configurado
-        if (!torneoActivo.stripe_price_id) {
+        // Usar precio escalonado o base
+        const stripePriceId = getStripePriceId();
+        
+        if (!stripePriceId) {
           throw new Error("El torneo no tiene un precio de Stripe configurado. Contacta al administrador.");
         }
 
@@ -324,7 +381,7 @@ export default function Inscripcion() {
         
         const lineItems = [
           {
-            price: torneoActivo.stripe_price_id,
+            price: stripePriceId,
             quantity: 1,
           },
           ...pollasConPrecio.map(p => ({
@@ -588,6 +645,7 @@ export default function Inscripcion() {
               pollas={pollasDisponibles}
               selected={pollasSeleccionadas}
               torneo={torneoActivo}
+              precioVigente={precioVigente}
               onSubmit={handlePollasSubmit}
               onBack={() => setCurrentStep("participantes")}
             />
@@ -599,6 +657,7 @@ export default function Inscripcion() {
               participantes={participantes}
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
               torneo={torneoActivo}
+              precioVigente={precioVigente}
               onBack={() => setCurrentStep("pollas")}
               onSubmit={handleResumenContinue}
               loading={loading}
