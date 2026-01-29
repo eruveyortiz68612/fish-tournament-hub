@@ -131,7 +131,7 @@ export function EquipoForm({ initialData, onSubmit }: EquipoFormProps) {
               name="permisoNum"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Matrícula de la Lancha (opcional)</FormLabel>
+                  <FormLabel>Matrícula de la Lancha</FormLabel>
                   <FormControl>
                     <Input placeholder="Ej: ABC-1234" {...field} />
                   </FormControl>
