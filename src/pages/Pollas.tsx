@@ -67,6 +67,7 @@ const getSpeciesFilter = (pollaNombre: string): (especie: string) => boolean => 
 const Pollas = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<any>(null);
+  const [hasAccess, setHasAccess] = useState(false);
   const [loading, setLoading] = useState(true);
   const [pollasLeaderboards, setPollasLeaderboards] = useState<PollaLeaderboard[]>([]);
   const [isRealtime, setIsRealtime] = useState(true);
@@ -76,9 +77,10 @@ const Pollas = () => {
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
-      setLoading(false);
       if (session?.user) {
-        fetchTorneoActivo();
+        checkAccess(session.user.id);
+      } else {
+        setLoading(false);
       }
     });
 
@@ -86,13 +88,45 @@ const Pollas = () => {
       (event, session) => {
         setUser(session?.user ?? null);
         if (session?.user) {
-          fetchTorneoActivo();
+          checkAccess(session.user.id);
+        } else {
+          setHasAccess(false);
+          setLoading(false);
         }
       }
     );
 
     return () => subscription.unsubscribe();
   }, []);
+
+  const checkAccess = async (userId: string) => {
+    const [inscriptionsResult, rolesResult] = await Promise.all([
+      supabase
+        .from("participantes")
+        .select("equipo_id, equipos(inscripciones(estado_pago))")
+        .eq("user_id", userId),
+      supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId)
+    ]);
+
+    const hasPaidInscription = inscriptionsResult.data?.some(p => {
+      const equipos = p.equipos as any;
+      return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
+    });
+
+    const isStaff = rolesResult.data?.some(r => 
+      ["ADMIN", "FINANZAS", "JUEZ", "OPERACIONES", "MARKETING"].includes(r.role)
+    );
+
+    setHasAccess(!!hasPaidInscription || !!isStaff);
+    setLoading(false);
+
+    if (hasPaidInscription || isStaff) {
+      fetchTorneoActivo();
+    }
+  };
 
   const fetchTorneoActivo = async () => {
     const { data: torneo } = await supabase
@@ -322,6 +356,25 @@ const Pollas = () => {
     );
   }
 
+  if (!hasAccess) {
+    return (
+      <Layout>
+        <div className="container py-16 text-center animate-fade-in">
+          <Users className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
+          <h1 className="text-2xl font-bold mb-2">Solo Participantes</h1>
+          <p className="text-muted-foreground mb-4">
+            Esta sección es exclusiva para participantes con inscripción pagada.
+          </p>
+          <button
+            onClick={() => navigate("/inscripcion")}
+            className="bg-primary text-primary-foreground px-6 py-2 rounded-lg hover:opacity-90 transition-opacity"
+          >
+            Inscribirse
+          </button>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
