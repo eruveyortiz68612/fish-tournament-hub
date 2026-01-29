@@ -89,7 +89,12 @@ export default function Inscripcion() {
       .limit(1);
     
     if (data && data.length > 0) {
-      setTorneoActivo(data[0]);
+      const torneo = data[0];
+      // Check if registrations are closed
+      if (torneo.cierre_inscripciones && new Date(torneo.cierre_inscripciones) <= new Date()) {
+        toast.error("Las inscripciones para este torneo están cerradas");
+      }
+      setTorneoActivo(torneo);
     } else {
       toast.error("No hay torneos activos en este momento");
       setCheckingExisting(false);
@@ -465,6 +470,10 @@ export default function Inscripcion() {
     );
   }
 
+  // Check if registrations are closed
+  const inscripcionesCerradas = torneoActivo?.cierre_inscripciones && 
+    new Date(torneoActivo.cierre_inscripciones) <= new Date();
+
   if (!torneoActivo) {
     return (
       <Layout>
@@ -475,6 +484,49 @@ export default function Inscripcion() {
               <CardDescription>Por favor, vuelve más tarde</CardDescription>
             </CardHeader>
           </Card>
+        </div>
+      </Layout>
+    );
+  }
+
+  // Show closed registrations message
+  if (inscripcionesCerradas) {
+    return (
+      <Layout>
+        <div className="container py-12">
+          <div className="max-w-2xl mx-auto">
+            <Card>
+              <CardHeader className="text-center">
+                <Clock className="h-16 w-16 text-red-500 mx-auto mb-4" />
+                <CardTitle className="text-2xl">
+                  Inscripciones Cerradas
+                </CardTitle>
+                <CardDescription className="text-base">
+                  El período de inscripción para <strong>{torneoActivo.nombre}</strong> ha finalizado.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="bg-muted/50 p-4 rounded-lg text-center">
+                  <p className="text-muted-foreground">
+                    Las inscripciones cerraron el{" "}
+                    <strong className="text-foreground">
+                      {new Date(torneoActivo.cierre_inscripciones).toLocaleString('es-MX', {
+                        dateStyle: 'full',
+                        timeStyle: 'short'
+                      })}
+                    </strong>
+                  </p>
+                </div>
+                <Button 
+                  variant="outline" 
+                  className="w-full"
+                  onClick={() => navigate("/")}
+                >
+                  Volver al Inicio
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </Layout>
     );

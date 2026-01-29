@@ -936,6 +936,7 @@ export type Database = {
         Row: {
           activo: boolean | null
           cerrado_capturas: boolean | null
+          cierre_inscripciones: string | null
           costo_inscripcion: number
           created_at: string
           descripcion: string | null
@@ -950,6 +951,7 @@ export type Database = {
         Insert: {
           activo?: boolean | null
           cerrado_capturas?: boolean | null
+          cierre_inscripciones?: string | null
           costo_inscripcion?: number
           created_at?: string
           descripcion?: string | null
@@ -964,6 +966,7 @@ export type Database = {
         Update: {
           activo?: boolean | null
           cerrado_capturas?: boolean | null
+          cierre_inscripciones?: string | null
           costo_inscripcion?: number
           created_at?: string
           descripcion?: string | null
