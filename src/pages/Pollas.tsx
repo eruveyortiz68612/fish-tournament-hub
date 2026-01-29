@@ -5,26 +5,71 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw } from "lucide-react";
+import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw, Medal, Fish } from "lucide-react";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 
-interface PollaStats {
+interface TeamRanking {
+  equipoId: string;
+  nombre: string;
+  capitan: string;
+  logo_url: string | null;
+  puntos: number;
+  capturas: number;
+}
+
+interface PollaLeaderboard {
   id: string;
   nombre: string;
   descripcion: string | null;
   monto: number;
   totalAcumulado: number;
   equiposCount: number;
-  equipos: { nombre: string; capitan: string; logo_url: string | null }[];
+  rankings: TeamRanking[];
 }
 
+// Especies que califican para cada tipo de polla
+const MARLIN_SPECIES = ["marlin", "marlin azul", "marlin negro", "marlin rayado", "pez vela", "sailfish", "blue marlin", "black marlin", "striped marlin"];
+const TUNA_SPECIES = ["atun", "atún", "tuna", "yellowfin tuna", "atún aleta amarilla", "bluefin tuna", "atún aleta azul"];
+
+const getSpeciesFilter = (pollaNombre: string): (especie: string) => boolean => {
+  const nombreLower = pollaNombre.toLowerCase();
+  
+  // Billfish pollas (Mamastrosa, Media, Mini) - solo Marlin
+  if (nombreLower.includes("billfish") || nombreLower.includes("mamastrosa") || nombreLower.includes("media") || nombreLower.includes("mini")) {
+    return (especie: string) => {
+      const especieLower = especie.toLowerCase();
+      return MARLIN_SPECIES.some(m => especieLower.includes(m));
+    };
+  }
+  
+  // Atún polla - solo atunes
+  if (nombreLower.includes("atún") || nombreLower.includes("atun") || nombreLower.includes("tuna")) {
+    return (especie: string) => {
+      const especieLower = especie.toLowerCase();
+      return TUNA_SPECIES.some(t => especieLower.includes(t));
+    };
+  }
+  
+  // Especies Varias - cualquier pez EXCEPTO marlin y atún
+  if (nombreLower.includes("especies") || nombreLower.includes("varias")) {
+    return (especie: string) => {
+      const especieLower = especie.toLowerCase();
+      const isMarlin = MARLIN_SPECIES.some(m => especieLower.includes(m));
+      const isTuna = TUNA_SPECIES.some(t => especieLower.includes(t));
+      return !isMarlin && !isTuna;
+    };
+  }
+  
+  // Default: todas las especies califican
+  return () => true;
+};
 
 const Pollas = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<any>(null);
   const [hasAccess, setHasAccess] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [pollasStats, setPollasStats] = useState<PollaStats[]>([]);
+  const [pollasLeaderboards, setPollasLeaderboards] = useState<PollaLeaderboard[]>([]);
   const [isRealtime, setIsRealtime] = useState(true);
   const [torneoActivo, setTorneoActivo] = useState<{ id: string; nombre: string } | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -93,11 +138,12 @@ const Pollas = () => {
 
     if (torneo) {
       setTorneoActivo(torneo);
-      fetchPollasStats(torneo.id);
+      fetchPollasLeaderboards(torneo.id);
     }
   };
 
-  const fetchPollasStats = async (torneoId: string) => {
+  const fetchPollasLeaderboards = async (torneoId: string) => {
+    // Fetch pollas activas
     const { data: pollas } = await supabase
       .from("pollas")
       .select("id, nombre, descripcion, monto")
@@ -106,6 +152,7 @@ const Pollas = () => {
 
     if (!pollas) return;
 
+    // Fetch inscripciones a pollas con datos del equipo
     const { data: inscripcionPollas } = await supabase
       .from("inscripcion_pollas")
       .select(`
@@ -114,12 +161,21 @@ const Pollas = () => {
         inscripcion:inscripciones!inner(
           torneo_id,
           estado_pago,
-          equipo:equipos(nombre, capitan, logo_url)
+          equipo_id,
+          equipo:equipos(id, nombre, capitan, logo_url)
         )
       `)
       .eq("estado", "activa");
 
-    const stats: PollaStats[] = pollas.map(polla => {
+    // Fetch capturas validadas o publicadas del torneo
+    const { data: capturas } = await supabase
+      .from("capturas")
+      .select("equipo_id, especie, puntos, estado")
+      .eq("torneo_id", torneoId)
+      .in("estado", ["VALIDADO", "PUBLICADO"]);
+
+    const leaderboards: PollaLeaderboard[] = pollas.map(polla => {
+      // Filtrar inscripciones de esta polla
       const inscripcionesPolla = inscripcionPollas?.filter(ip => 
         ip.polla_id === polla.id && 
         (ip.inscripcion as any)?.torneo_id === torneoId &&
@@ -127,11 +183,41 @@ const Pollas = () => {
       ) || [];
 
       const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
-      const equipos = inscripcionesPolla.map(ip => ({
-        nombre: (ip.inscripcion as any)?.equipo?.nombre || "Equipo",
-        capitan: (ip.inscripcion as any)?.equipo?.capitan || "Sin capitán",
-        logo_url: (ip.inscripcion as any)?.equipo?.logo_url || null
-      }));
+      
+      // Obtener el filtro de especies para esta polla
+      const speciesFilter = getSpeciesFilter(polla.nombre);
+      
+      // Calcular rankings por equipo
+      const equiposMap = new Map<string, TeamRanking>();
+      
+      inscripcionesPolla.forEach(ip => {
+        const equipo = (ip.inscripcion as any)?.equipo;
+        if (!equipo) return;
+        
+        const equipoId = equipo.id;
+        
+        if (!equiposMap.has(equipoId)) {
+          // Filtrar capturas de este equipo que califican para esta polla
+          const capturasEquipo = capturas?.filter(c => 
+            c.equipo_id === equipoId && speciesFilter(c.especie)
+          ) || [];
+          
+          const totalPuntos = capturasEquipo.reduce((sum, c) => sum + (c.puntos || 0), 0);
+          
+          equiposMap.set(equipoId, {
+            equipoId,
+            nombre: equipo.nombre || "Equipo",
+            capitan: equipo.capitan || "Sin capitán",
+            logo_url: equipo.logo_url || null,
+            puntos: totalPuntos,
+            capturas: capturasEquipo.length
+          });
+        }
+      });
+
+      // Convertir a array y ordenar por puntos (descendente)
+      const rankings = Array.from(equiposMap.values())
+        .sort((a, b) => b.puntos - a.puntos);
 
       return {
         id: polla.id,
@@ -139,16 +225,16 @@ const Pollas = () => {
         descripcion: polla.descripcion,
         monto: polla.monto,
         totalAcumulado,
-        equiposCount: equipos.length,
-        equipos
+        equiposCount: rankings.length,
+        rankings
       };
     });
 
-    setPollasStats(stats);
+    setPollasLeaderboards(leaderboards);
     setLastUpdated(new Date());
   };
 
-  // Realtime + fallback polling (para cuando un bloqueador impide el websocket)
+  // Realtime + fallback polling
   useEffect(() => {
     if (!torneoActivo?.id) return;
 
@@ -156,7 +242,7 @@ const Pollas = () => {
     const startPolling = () => {
       if (pollIntervalId) return;
       pollIntervalId = window.setInterval(() => {
-        fetchPollasStats(torneoActivo.id);
+        fetchPollasLeaderboards(torneoActivo.id);
       }, 15000);
     };
     const stopPolling = () => {
@@ -166,18 +252,17 @@ const Pollas = () => {
       }
     };
 
-    const refreshNow = () => fetchPollasStats(torneoActivo.id);
+    const refreshNow = () => fetchPollasLeaderboards(torneoActivo.id);
     const handleVisibility = () => {
       if (!document.hidden) refreshNow();
     };
 
-    // Always refresh once when arriving / returning
     refreshNow();
     window.addEventListener("focus", refreshNow);
     document.addEventListener("visibilitychange", handleVisibility);
 
     const channel = supabase
-      .channel("pollas-stats")
+      .channel("pollas-leaderboard")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "inscripcion_pollas" },
@@ -188,10 +273,14 @@ const Pollas = () => {
         { event: "*", schema: "public", table: "inscripciones" },
         refreshNow
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "capturas" },
+        refreshNow
+      )
       .subscribe((status) => {
         const subscribed = status === "SUBSCRIBED";
         setIsRealtime(subscribed);
-        // If realtime isn't connected, keep data fresh via polling.
         if (subscribed) stopPolling();
         else startPolling();
       });
@@ -204,8 +293,30 @@ const Pollas = () => {
     };
   }, [torneoActivo?.id]);
 
-  const totalGeneral = pollasStats.reduce((sum, p) => sum + p.totalAcumulado, 0);
-  const totalEquiposUnicos = new Set(pollasStats.flatMap(p => p.equipos.map(e => e.nombre))).size;
+  const totalGeneral = pollasLeaderboards.reduce((sum, p) => sum + p.totalAcumulado, 0);
+  const totalEquiposUnicos = new Set(pollasLeaderboards.flatMap(p => p.rankings.map(r => r.equipoId))).size;
+
+  const getMedalColor = (rank: number) => {
+    switch (rank) {
+      case 1: return "text-amber-500";
+      case 2: return "text-slate-400";
+      case 3: return "text-amber-700";
+      default: return "text-muted-foreground";
+    }
+  };
+
+  const getRankBadge = (rank: number) => {
+    if (rank <= 3) {
+      return (
+        <Medal className={`h-5 w-5 ${getMedalColor(rank)}`} />
+      );
+    }
+    return (
+      <span className="text-sm font-bold text-muted-foreground w-5 text-center">
+        {rank}
+      </span>
+    );
+  };
 
   if (loading) {
     return (
@@ -232,7 +343,7 @@ const Pollas = () => {
           <Trophy className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
           <h1 className="text-2xl font-bold mb-2">Acceso Restringido</h1>
           <p className="text-muted-foreground mb-4">
-            Debes iniciar sesión para ver las estadísticas de pollas.
+            Debes iniciar sesión para ver el leaderboard de pollas.
           </p>
           <button
             onClick={() => navigate("/auth")}
@@ -271,7 +382,7 @@ const Pollas = () => {
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 animate-fade-in">
           <div>
-            <h1 className="text-3xl font-bold">Tablero de Pollas</h1>
+            <h1 className="text-3xl font-bold">Leaderboard de Pollas</h1>
             {torneoActivo && (
               <p className="text-muted-foreground">{torneoActivo.nombre}</p>
             )}
@@ -296,7 +407,7 @@ const Pollas = () => {
             </Badge>
             <button
               type="button"
-              onClick={() => torneoActivo?.id && fetchPollasStats(torneoActivo.id)}
+              onClick={() => torneoActivo?.id && fetchPollasLeaderboards(torneoActivo.id)}
               className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:opacity-90 transition-opacity"
             >
               <RefreshCw className="h-4 w-4" />
@@ -328,36 +439,35 @@ const Pollas = () => {
               <Trophy className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{pollasStats.length}</div>
+              <div className="text-2xl font-bold">{pollasLeaderboards.length}</div>
               <p className="text-xs text-muted-foreground">
-                Categorías disponibles
+                Categorías con rankings
               </p>
             </CardContent>
           </Card>
 
           <Card className="hover-scale">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Equipos Participando</CardTitle>
+              <CardTitle className="text-sm font-medium">Equipos Compitiendo</CardTitle>
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{totalEquiposUnicos}</div>
               <p className="text-xs text-muted-foreground">
-                Equipos con pollas activas
+                Equipos en pollas activas
               </p>
             </CardContent>
           </Card>
         </div>
 
-
-        {/* Pollas Detail Cards */}
+        {/* Pollas Leaderboard Cards */}
         <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {pollasStats.map((polla, index) => (
+          {pollasLeaderboards.map((polla, index) => (
             <Card key={polla.id} className="flex flex-col animate-fade-in hover-scale" style={{ animationDelay: `${index * 100}ms` }}>
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-lg">{polla.nombre}</CardTitle>
-                  <Badge variant="outline">${polla.monto}</Badge>
+                  <Badge variant="outline">${polla.monto.toLocaleString()}</Badge>
                 </div>
                 {polla.descripcion && (
                   <CardDescription>{polla.descripcion}</CardDescription>
@@ -378,35 +488,59 @@ const Pollas = () => {
                   </div>
                 </div>
 
-                {/* Teams List */}
-                {polla.equipos.length > 0 ? (
+                {/* Leaderboard Rankings */}
+                {polla.rankings.length > 0 ? (
                   <div className="space-y-2">
                     <h4 className="text-sm font-medium flex items-center gap-1">
-                      <Users className="h-4 w-4" />
-                      Equipos Participantes
+                      <Trophy className="h-4 w-4" />
+                      Ranking
                     </h4>
-                    <div className="max-h-48 overflow-y-auto space-y-2">
-                      {polla.equipos.map((equipo, idx) => (
+                    <div className="max-h-64 overflow-y-auto space-y-2">
+                      {polla.rankings.map((team, idx) => (
                         <div 
-                          key={idx} 
-                          className="flex items-center gap-3 p-2 bg-muted/30 rounded-lg transition-colors hover:bg-muted/50"
+                          key={team.equipoId} 
+                          className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${
+                            idx < 3 
+                              ? "bg-gradient-to-r from-muted/80 to-muted/30 border border-muted-foreground/10" 
+                              : "bg-muted/30 hover:bg-muted/50"
+                          }`}
                         >
+                          {/* Rank */}
+                          <div className="flex-shrink-0">
+                            {getRankBadge(idx + 1)}
+                          </div>
+                          
+                          {/* Avatar */}
                           <TeamAvatar
-                            logoUrl={equipo.logo_url}
-                            teamName={equipo.nombre}
+                            logoUrl={team.logo_url}
+                            teamName={team.nombre}
                             size="sm"
+                            showBorder={idx < 3}
+                            rank={idx + 1}
                           />
+                          
+                          {/* Team Info */}
                           <div className="flex-1 min-w-0">
-                            <p className="font-medium text-sm truncate">{equipo.nombre}</p>
-                            <p className="text-xs text-muted-foreground truncate">{equipo.capitan}</p>
+                            <p className="font-medium text-sm truncate">{team.nombre}</p>
+                            <p className="text-xs text-muted-foreground truncate">{team.capitan}</p>
+                          </div>
+                          
+                          {/* Points */}
+                          <div className="text-right flex-shrink-0">
+                            <p className="font-bold text-primary">{team.puntos}</p>
+                            <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end">
+                              <Fish className="h-3 w-3" />
+                              {team.capturas}
+                            </p>
                           </div>
                         </div>
                       ))}
                     </div>
                   </div>
                 ) : (
-                  <div className="text-center py-4 text-muted-foreground text-sm">
-                    Sin equipos aún
+                  <div className="text-center py-6 text-muted-foreground text-sm">
+                    <Fish className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                    Sin capturas registradas
                   </div>
                 )}
               </CardContent>
@@ -414,7 +548,7 @@ const Pollas = () => {
           ))}
         </div>
 
-        {pollasStats.length === 0 && (
+        {pollasLeaderboards.length === 0 && (
           <Card className="py-12 text-center animate-fade-in">
             <Trophy className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
             <h3 className="text-lg font-medium">No hay pollas activas</h3>
