@@ -58,16 +58,16 @@ export const TeamLogoUploader = ({
       const fileExt = file.name.split(".").pop();
       const fileName = `${equipoId}/logo-${Date.now()}.${fileExt}`;
 
-      // Upload to Supabase Storage
+      // Upload to Supabase Storage (logos bucket - public)
       const { error: uploadError } = await supabase.storage
-        .from("permisos")
+        .from("logos")
         .upload(fileName, file, { upsert: true });
 
       if (uploadError) throw uploadError;
 
       // Get public URL
       const { data: urlData } = supabase.storage
-        .from("permisos")
+        .from("logos")
         .getPublicUrl(fileName);
 
       const publicUrl = urlData.publicUrl;
