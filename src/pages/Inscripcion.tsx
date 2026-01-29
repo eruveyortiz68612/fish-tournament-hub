@@ -321,6 +321,8 @@ export default function Inscripcion() {
         equipo_id: equipoId,
         nombre: p.nombre,
         rol_en_equipo: p.rol,
+        telefono: p.telefono,
+        email: p.email,
         acepta_reglamento: p.aceptaReglamento,
         user_id: index === linkedIndex ? user.id : null,
       }));

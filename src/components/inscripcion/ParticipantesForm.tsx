@@ -4,24 +4,35 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Trash2, Plus } from "lucide-react";
+import { Trash2, Plus, Phone, Mail } from "lucide-react";
 import { toast } from "sonner";
 
+interface Participante {
+  nombre: string;
+  rol: string;
+  telefono: string;
+  email: string;
+  aceptaReglamento: boolean;
+}
+
 interface ParticipantesFormProps {
-  initialData: any[];
-  onSubmit: (data: any[]) => void;
+  initialData: Participante[];
+  onSubmit: (data: Participante[]) => void;
   onBack: () => void;
 }
 
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phoneRegex = /^\d{10,15}$/;
+
 export function ParticipantesForm({ initialData, onSubmit, onBack }: ParticipantesFormProps) {
-  const [participantes, setParticipantes] = useState(
+  const [participantes, setParticipantes] = useState<Participante[]>(
     initialData.length > 0
       ? initialData
-      : [{ nombre: "", rol: "Pescador", aceptaReglamento: false }]
+      : [{ nombre: "", rol: "Pescador", telefono: "", email: "", aceptaReglamento: false }]
   );
 
   const addParticipante = () => {
-    setParticipantes([...participantes, { nombre: "", rol: "Pescador", aceptaReglamento: false }]);
+    setParticipantes([...participantes, { nombre: "", rol: "Pescador", telefono: "", email: "", aceptaReglamento: false }]);
   };
 
   const removeParticipante = (index: number) => {
@@ -40,9 +51,19 @@ export function ParticipantesForm({ initialData, onSubmit, onBack }: Participant
 
   const handleSubmit = () => {
     // Validaciones
-    const errors = [];
+    const errors: string[] = [];
     participantes.forEach((p, idx) => {
       if (!p.nombre.trim()) errors.push(`Participante ${idx + 1}: Falta el nombre`);
+      if (!p.telefono.trim()) {
+        errors.push(`Participante ${idx + 1}: Falta el teléfono`);
+      } else if (!phoneRegex.test(p.telefono.replace(/\s/g, ''))) {
+        errors.push(`Participante ${idx + 1}: Teléfono inválido (10-15 dígitos)`);
+      }
+      if (!p.email.trim()) {
+        errors.push(`Participante ${idx + 1}: Falta el correo electrónico`);
+      } else if (!emailRegex.test(p.email)) {
+        errors.push(`Participante ${idx + 1}: Correo electrónico inválido`);
+      }
       if (!p.aceptaReglamento) errors.push(`Participante ${idx + 1}: Debe aceptar el reglamento`);
     });
 
@@ -93,6 +114,32 @@ export function ParticipantesForm({ initialData, onSubmit, onBack }: Participant
                 value={p.rol}
                 onChange={(e) => updateParticipante(idx, "rol", e.target.value)}
                 placeholder="Ej: Pescador, Capitán, Ayudante"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2">
+                <Phone className="h-4 w-4" />
+                Teléfono *
+              </Label>
+              <Input
+                type="tel"
+                value={p.telefono}
+                onChange={(e) => updateParticipante(idx, "telefono", e.target.value)}
+                placeholder="10 dígitos (ej: 5551234567)"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label className="flex items-center gap-2">
+                <Mail className="h-4 w-4" />
+                Correo Electrónico *
+              </Label>
+              <Input
+                type="email"
+                value={p.email}
+                onChange={(e) => updateParticipante(idx, "email", e.target.value)}
+                placeholder="correo@ejemplo.com"
               />
             </div>
 
