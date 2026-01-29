@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Shield, Trash2, Plus, Trophy, AlertTriangle, Loader2, Edit, DollarSign } from "lucide-react";
+import { Users, Shield, Trash2, Plus, Trophy, AlertTriangle, Loader2, Edit, DollarSign, CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -55,6 +55,11 @@ const Admin = () => {
   const [deletingUser, setDeletingUser] = useState(false);
   const [editedCostoInscripcion, setEditedCostoInscripcion] = useState<string>("0.00");
   const [editedPollas, setEditedPollas] = useState<any[]>([]);
+  const [cierreDialogOpen, setCierreDialogOpen] = useState(false);
+  const [cierreTorneo, setCierreTorneo] = useState<any>(null);
+  const [cierreFecha, setCierreFecha] = useState("");
+  const [cierreHora, setCierreHora] = useState("");
+  const [savingCierre, setSavingCierre] = useState(false);
   const [savingCostos, setSavingCostos] = useState(false);
   const [newTorneo, setNewTorneo] = useState({
     nombre: "",
@@ -476,6 +481,77 @@ const Admin = () => {
     }
   };
 
+  const openCierreDialog = (torneo: any) => {
+    setCierreTorneo(torneo);
+    if (torneo.cierre_inscripciones) {
+      const fecha = new Date(torneo.cierre_inscripciones);
+      setCierreFecha(fecha.toISOString().split('T')[0]);
+      setCierreHora(fecha.toTimeString().slice(0, 5));
+    } else {
+      setCierreFecha("");
+      setCierreHora("");
+    }
+    setCierreDialogOpen(true);
+  };
+
+  const saveCierreInscripciones = async () => {
+    if (!cierreTorneo) return;
+
+    setSavingCierre(true);
+    try {
+      let cierreTimestamp: string | null = null;
+      
+      if (cierreFecha && cierreHora) {
+        const fechaHora = new Date(`${cierreFecha}T${cierreHora}:00`);
+        cierreTimestamp = fechaHora.toISOString();
+      }
+
+      const { error } = await supabase
+        .from("torneos")
+        .update({ cierre_inscripciones: cierreTimestamp })
+        .eq("id", cierreTorneo.id);
+
+      if (error) throw error;
+
+      toast.success(cierreTimestamp 
+        ? "Cierre de inscripciones programado" 
+        : "Cierre de inscripciones eliminado"
+      );
+      fetchData();
+      setCierreDialogOpen(false);
+      setCierreTorneo(null);
+    } catch (error: any) {
+      console.error("Error al guardar cierre:", error);
+      toast.error("Error al guardar la configuración");
+    } finally {
+      setSavingCierre(false);
+    }
+  };
+
+  const removeCierreInscripciones = async () => {
+    if (!cierreTorneo) return;
+
+    setSavingCierre(true);
+    try {
+      const { error } = await supabase
+        .from("torneos")
+        .update({ cierre_inscripciones: null })
+        .eq("id", cierreTorneo.id);
+
+      if (error) throw error;
+
+      toast.success("Cierre de inscripciones eliminado");
+      fetchData();
+      setCierreDialogOpen(false);
+      setCierreTorneo(null);
+    } catch (error: any) {
+      console.error("Error al eliminar cierre:", error);
+      toast.error("Error al eliminar la configuración");
+    } finally {
+      setSavingCierre(false);
+    }
+  };
+
   if (loading || !isAdmin) {
     return (
       <Layout>
@@ -854,6 +930,26 @@ const Admin = () => {
                             Capturas Cerradas
                           </Badge>
                         )}
+                        {torneo.cierre_inscripciones && !torneo.finalizado && (
+                          <Badge 
+                            variant="outline" 
+                            className={new Date(torneo.cierre_inscripciones) <= new Date() 
+                              ? "border-red-500 text-red-500" 
+                              : "border-blue-500 text-blue-500"
+                            }
+                          >
+                            <CalendarClock className="h-3 w-3 mr-1" />
+                            {new Date(torneo.cierre_inscripciones) <= new Date() 
+                              ? "Inscripciones Cerradas" 
+                              : `Cierre: ${new Date(torneo.cierre_inscripciones).toLocaleString('es-MX', { 
+                                  day: '2-digit', 
+                                  month: 'short', 
+                                  hour: '2-digit', 
+                                  minute: '2-digit' 
+                                })}`
+                            }
+                          </Badge>
+                        )}
                         {torneo.stripe_price_id ? (
                           <Badge variant="outline" className="border-green-500 text-green-500 text-xs">
                             Stripe ✓
@@ -881,6 +977,14 @@ const Admin = () => {
                           >
                             <DollarSign className="h-4 w-4 mr-2" />
                             Editar Costos
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openCierreDialog(torneo)}
+                          >
+                            <CalendarClock className="h-4 w-4 mr-2" />
+                            Cierre Inscripciones
                           </Button>
                           <Button
                             variant={torneo.cerrado_capturas ? "default" : "secondary"}
@@ -1090,6 +1194,88 @@ const Admin = () => {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Dialog para programar cierre de inscripciones */}
+      <Dialog open={cierreDialogOpen} onOpenChange={setCierreDialogOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarClock className="h-5 w-5" />
+              Cierre de Inscripciones
+            </DialogTitle>
+            <DialogDescription>
+              Programa la fecha y hora límite para inscribirse y comprar pollas en {cierreTorneo?.nombre}.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="cierre-fecha">Fecha de Cierre</Label>
+              <Input
+                id="cierre-fecha"
+                type="date"
+                value={cierreFecha}
+                onChange={(e) => setCierreFecha(e.target.value)}
+                disabled={savingCierre}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="cierre-hora">Hora de Cierre</Label>
+              <Input
+                id="cierre-hora"
+                type="time"
+                value={cierreHora}
+                onChange={(e) => setCierreHora(e.target.value)}
+                disabled={savingCierre}
+              />
+            </div>
+            {cierreTorneo?.cierre_inscripciones && (
+              <div className="bg-muted/50 p-3 rounded-lg text-sm">
+                <p className="text-muted-foreground">
+                  Cierre actual: {new Date(cierreTorneo.cierre_inscripciones).toLocaleString('es-MX', {
+                    dateStyle: 'full',
+                    timeStyle: 'short'
+                  })}
+                </p>
+                {new Date(cierreTorneo.cierre_inscripciones) <= new Date() && (
+                  <p className="text-red-500 font-medium mt-1">
+                    ⚠️ Las inscripciones ya están cerradas
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+          <DialogFooter className="flex-col sm:flex-row gap-2">
+            {cierreTorneo?.cierre_inscripciones && (
+              <Button 
+                variant="outline" 
+                onClick={removeCierreInscripciones} 
+                disabled={savingCierre}
+                className="text-destructive hover:text-destructive"
+              >
+                Eliminar Cierre
+              </Button>
+            )}
+            <div className="flex gap-2 ml-auto">
+              <Button variant="outline" onClick={() => setCierreDialogOpen(false)} disabled={savingCierre}>
+                Cancelar
+              </Button>
+              <Button 
+                onClick={saveCierreInscripciones} 
+                disabled={savingCierre || !cierreFecha || !cierreHora}
+              >
+                {savingCierre ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    Guardando...
+                  </>
+                ) : (
+                  "Guardar"
+                )}
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 };

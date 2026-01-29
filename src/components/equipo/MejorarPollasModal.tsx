@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, TrendingUp, Plus, CreditCard, Building2, Upload, ArrowLeft } from "lucide-react";
+import { Loader2, TrendingUp, Plus, CreditCard, Building2, Upload, ArrowLeft, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -54,6 +54,8 @@ export function MejorarPollasModal({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(null);
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [inscripcionesCerradas, setInscripcionesCerradas] = useState(false);
+  const [torneoActivo, setTorneoActivo] = useState<{ nombre: string; cierre_inscripciones: string | null } | null>(null);
 
   // IDs de pollas que el usuario ya tiene (puede cambiar si el estado local está desactualizado)
   const [pollasYaPagadasIds, setPollasYaPagadasIds] = useState<string[]>([]);
@@ -63,12 +65,33 @@ export function MejorarPollasModal({
       setPollasYaPagadasIds(pollasActuales.map(p => p.polla_id));
       fetchPollas();
       refreshPollasActualesIds();
+      checkTorneoStatus();
       setSelectedPollas([]);
       setStep("selection");
       setPaymentMethod(null);
       setComprobanteFile(null);
     }
   }, [open]);
+
+  const checkTorneoStatus = async () => {
+    try {
+      const { data: torneo } = await supabase
+        .from("torneos")
+        .select("nombre, cierre_inscripciones")
+        .eq("activo", true)
+        .eq("finalizado", false)
+        .maybeSingle();
+
+      if (torneo) {
+        setTorneoActivo(torneo);
+        const cerrado = torneo.cierre_inscripciones && 
+          new Date(torneo.cierre_inscripciones) <= new Date();
+        setInscripcionesCerradas(!!cerrado);
+      }
+    } catch (error) {
+      console.error("Error checking torneo status:", error);
+    }
+  };
 
   useEffect(() => {
     // Si el padre refresca pollasActuales mientras el modal está abierto
@@ -366,6 +389,27 @@ export function MejorarPollasModal({
         {loading ? (
           <div className="flex items-center justify-center py-8">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : inscripcionesCerradas ? (
+          <div className="text-center py-8 space-y-4">
+            <Clock className="h-12 w-12 mx-auto text-red-500" />
+            <div>
+              <h3 className="text-lg font-semibold text-red-600">Inscripciones Cerradas</h3>
+              <p className="text-sm text-muted-foreground mt-2">
+                El período para agregar pollas ha finalizado.
+              </p>
+              {torneoActivo?.cierre_inscripciones && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  Cerró el {new Date(torneoActivo.cierre_inscripciones).toLocaleString('es-MX', {
+                    dateStyle: 'medium',
+                    timeStyle: 'short'
+                  })}
+                </p>
+              )}
+            </div>
+            <Button variant="outline" onClick={() => onOpenChange(false)}>
+              Cerrar
+            </Button>
           </div>
         ) : (
           <div className="space-y-4">
