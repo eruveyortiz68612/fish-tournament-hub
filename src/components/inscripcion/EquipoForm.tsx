@@ -155,6 +155,18 @@ export function EquipoForm({ initialData, onSubmit }: EquipoFormProps) {
               )}
             />
 
+            <div className="text-sm text-muted-foreground bg-muted/50 rounded-md p-3 border">
+              ¿No tienes permiso de pesca?{" "}
+              <a 
+                href="https://tramites.ebajacalifornia.gob.mx/ventanillaunica/tramites/pesca/pesca-deportiva" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="text-primary underline hover:text-primary/80"
+              >
+                Tramítalo aquí
+              </a>
+            </div>
+
             <FormField
               control={form.control}
               name="permisoFoto"
