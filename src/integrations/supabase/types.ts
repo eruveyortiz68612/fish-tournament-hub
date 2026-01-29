@@ -637,28 +637,34 @@ export type Database = {
         Row: {
           acepta_reglamento: boolean
           created_at: string
+          email: string | null
           equipo_id: string
           id: string
           nombre: string
           rol_en_equipo: string
+          telefono: string | null
           user_id: string | null
         }
         Insert: {
           acepta_reglamento?: boolean
           created_at?: string
+          email?: string | null
           equipo_id: string
           id?: string
           nombre: string
           rol_en_equipo: string
+          telefono?: string | null
           user_id?: string | null
         }
         Update: {
           acepta_reglamento?: boolean
           created_at?: string
+          email?: string | null
           equipo_id?: string
           id?: string
           nombre?: string
           rol_en_equipo?: string
+          telefono?: string | null
           user_id?: string | null
         }
         Relationships: [
