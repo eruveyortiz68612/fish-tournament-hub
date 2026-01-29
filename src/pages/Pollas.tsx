@@ -187,7 +187,7 @@ const Pollas = () => {
       // Obtener el filtro de especies para esta polla
       const speciesFilter = getSpeciesFilter(polla.nombre);
       
-      // Calcular rankings por equipo
+      // Calcular rankings por equipo - incluir TODOS los equipos inscritos
       const equiposMap = new Map<string, TeamRanking>();
       
       inscripcionesPolla.forEach(ip => {
@@ -204,6 +204,7 @@ const Pollas = () => {
           
           const totalPuntos = capturasEquipo.reduce((sum, c) => sum + (c.puntos || 0), 0);
           
+          // Agregar TODOS los equipos inscritos, incluso sin capturas
           equiposMap.set(equipoId, {
             equipoId,
             nombre: equipo.nombre || "Equipo",
