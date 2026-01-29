@@ -266,6 +266,7 @@ export type Database = {
           email: string
           estado: string
           id: string
+          logo_url: string | null
           nombre: string
           permiso_foto_url: string | null
           permiso_num: string
@@ -279,6 +280,7 @@ export type Database = {
           email?: string
           estado?: string
           id?: string
+          logo_url?: string | null
           nombre: string
           permiso_foto_url?: string | null
           permiso_num: string
@@ -292,6 +294,7 @@ export type Database = {
           email?: string
           estado?: string
           id?: string
+          logo_url?: string | null
           nombre?: string
           permiso_foto_url?: string | null
           permiso_num?: string

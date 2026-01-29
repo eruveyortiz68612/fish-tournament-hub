@@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trophy, Medal, Award, WifiOff, RefreshCw, AlertCircle } from "lucide-react";
+import { Trophy, Medal, Award, WifiOff, RefreshCw, AlertCircle, Fish } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import EquipoCapturasDialog from "@/components/leaderboard/EquipoCapturasDialog";
 import { useOffline } from "@/hooks/useOffline";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { Button } from "@/components/ui/button";
+import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 
 const Leaderboard = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
@@ -144,10 +144,11 @@ const Leaderboard = () => {
       .from("capturas")
       .select(`
         *,
-        equipo:equipos_leaderboard!equipo_id (
+        equipo:equipos!equipo_id (
           id,
           nombre,
-          capitan
+          capitan,
+          logo_url
         ),
         torneo:torneo_id (
           nombre
@@ -173,6 +174,7 @@ const Leaderboard = () => {
             id: equipoId,
             nombre: captura.equipo.nombre,
             capitan: captura.equipo.capitan,
+            logo_url: captura.equipo.logo_url,
             puntos: 0,
             capturas: 0,
           });
@@ -311,11 +313,98 @@ const Leaderboard = () => {
             </AlertDescription>
           </Alert>
 
+          {/* Podium for Top 3 */}
+          {!loading && equipos.length >= 3 && (
+            <div className="grid grid-cols-3 gap-4 mb-8">
+              {/* 2nd Place */}
+              <div 
+                className="flex flex-col items-center cursor-pointer group"
+                onClick={() => handleEquipoClick(equipos[1])}
+              >
+                <div className="relative">
+                  <TeamAvatar
+                    logoUrl={equipos[1]?.logo_url}
+                    teamName={equipos[1]?.nombre}
+                    size="lg"
+                    showBorder
+                    rank={2}
+                    className="group-hover:scale-110 transition-transform"
+                  />
+                  <div className="absolute -bottom-2 -right-2 bg-slate-400 rounded-full p-2 shadow-lg">
+                    <Medal className="h-4 w-4 text-white" />
+                  </div>
+                </div>
+                <div className="mt-4 text-center">
+                  <p className="font-semibold text-sm truncate max-w-[120px]">{equipos[1]?.nombre}</p>
+                  <p className="text-xs text-muted-foreground">{equipos[1]?.capitan}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{equipos[1]?.puntos}</p>
+                  <Badge variant="secondary" className="mt-1">2º Lugar</Badge>
+                </div>
+              </div>
+
+              {/* 1st Place */}
+              <div 
+                className="flex flex-col items-center -mt-6 cursor-pointer group"
+                onClick={() => handleEquipoClick(equipos[0])}
+              >
+                <div className="relative">
+                  <TeamAvatar
+                    logoUrl={equipos[0]?.logo_url}
+                    teamName={equipos[0]?.nombre}
+                    size="xl"
+                    showBorder
+                    rank={1}
+                    className="group-hover:scale-110 transition-transform"
+                  />
+                  <div className="absolute -bottom-2 -right-2 bg-amber-400 rounded-full p-2 shadow-lg animate-pulse">
+                    <Trophy className="h-5 w-5 text-white" />
+                  </div>
+                </div>
+                <div className="mt-4 text-center">
+                  <p className="font-bold text-base truncate max-w-[140px]">{equipos[0]?.nombre}</p>
+                  <p className="text-sm text-muted-foreground">{equipos[0]?.capitan}</p>
+                  <p className="text-3xl font-bold text-primary mt-1">{equipos[0]?.puntos}</p>
+                  <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>
+                </div>
+              </div>
+
+              {/* 3rd Place */}
+              <div 
+                className="flex flex-col items-center cursor-pointer group"
+                onClick={() => handleEquipoClick(equipos[2])}
+              >
+                <div className="relative">
+                  <TeamAvatar
+                    logoUrl={equipos[2]?.logo_url}
+                    teamName={equipos[2]?.nombre}
+                    size="lg"
+                    showBorder
+                    rank={3}
+                    className="group-hover:scale-110 transition-transform"
+                  />
+                  <div className="absolute -bottom-2 -right-2 bg-amber-600 rounded-full p-2 shadow-lg">
+                    <Award className="h-4 w-4 text-white" />
+                  </div>
+                </div>
+                <div className="mt-4 text-center">
+                  <p className="font-semibold text-sm truncate max-w-[120px]">{equipos[2]?.nombre}</p>
+                  <p className="text-xs text-muted-foreground">{equipos[2]?.capitan}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{equipos[2]?.puntos}</p>
+                  <Badge variant="outline" className="mt-1">3º Lugar</Badge>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Rest of Teams as Cards */}
           <Card>
             <CardHeader>
-              <CardTitle>Clasificación General</CardTitle>
+              <CardTitle className="flex items-center gap-2">
+                <Fish className="h-5 w-5" />
+                Clasificación General
+              </CardTitle>
               <CardDescription>
-                Solo se muestran capturas validadas y publicadas
+                Click en un equipo para ver sus capturas
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -324,47 +413,46 @@ const Leaderboard = () => {
                   <p className="text-muted-foreground">Cargando resultados...</p>
                 </div>
               ) : equipos.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-[80px]">Pos.</TableHead>
-                        <TableHead>Equipo</TableHead>
-                        <TableHead>Capitán</TableHead>
-                        <TableHead>Capturas</TableHead>
-                        <TableHead className="text-right">Puntos Totales</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {equipos.map((equipo: any, index: number) => (
-                          <TableRow 
-                            key={equipo.id} 
-                            className={`${index < 3 ? "bg-muted/50" : ""} cursor-pointer hover:bg-accent transition-colors`}
-                            onClick={() => handleEquipoClick(equipo)}
-                          >
-                            <TableCell className="font-medium">
-                            <div className="flex items-center gap-2">
-                              {getRankIcon(index)}
-                              {index + 1}
-                            </div>
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex flex-col gap-1">
-                              <span className="font-medium">{equipo.nombre}</span>
-                              {getRankBadge(index)}
-                            </div>
-                          </TableCell>
-                          <TableCell>{equipo.capitan}</TableCell>
-                          <TableCell>
-                            <Badge variant="secondary">{equipo.capturas} {equipo.capturas === 1 ? 'captura' : 'capturas'}</Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            <span className="font-bold text-primary text-lg">{equipo.puntos}</span>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                <div className="space-y-3">
+                  {equipos.map((equipo: any, index: number) => (
+                    <div
+                      key={equipo.id}
+                      className={`flex items-center gap-4 p-4 rounded-lg cursor-pointer transition-all hover:bg-accent ${
+                        index < 3 ? "bg-muted/50 border border-primary/20" : "bg-card border"
+                      }`}
+                      onClick={() => handleEquipoClick(equipo)}
+                    >
+                      {/* Rank */}
+                      <div className="flex items-center justify-center w-10 h-10 rounded-full bg-muted font-bold text-lg">
+                        {getRankIcon(index) || index + 1}
+                      </div>
+
+                      {/* Team Avatar */}
+                      <TeamAvatar
+                        logoUrl={equipo.logo_url}
+                        teamName={equipo.nombre}
+                        size="md"
+                        rank={index < 3 ? index + 1 : undefined}
+                      />
+
+                      {/* Team Info */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="font-semibold truncate">{equipo.nombre}</p>
+                          {getRankBadge(index)}
+                        </div>
+                        <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
+                      </div>
+
+                      {/* Stats */}
+                      <div className="text-right">
+                        <p className="text-2xl font-bold text-primary">{equipo.puntos}</p>
+                        <Badge variant="secondary" className="text-xs">
+                          {equipo.capturas} {equipo.capturas === 1 ? 'captura' : 'capturas'}
+                        </Badge>
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : (
                 <div className="text-center py-12">

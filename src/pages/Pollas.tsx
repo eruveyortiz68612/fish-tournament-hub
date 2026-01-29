@@ -19,6 +19,7 @@ import {
   Cell,
   Legend
 } from "recharts";
+import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 
 interface PollaStats {
   id: string;
@@ -27,7 +28,7 @@ interface PollaStats {
   monto: number;
   totalAcumulado: number;
   equiposCount: number;
-  equipos: { nombre: string; capitan: string }[];
+  equipos: { nombre: string; capitan: string; logo_url: string | null }[];
 }
 
 const CHART_COLORS = [
@@ -136,7 +137,7 @@ const Pollas = () => {
         inscripcion:inscripciones!inner(
           torneo_id,
           estado_pago,
-          equipo:equipos_leaderboard(nombre, capitan)
+          equipo:equipos(nombre, capitan, logo_url)
         )
       `)
       .eq("estado", "activa");
@@ -151,7 +152,8 @@ const Pollas = () => {
       const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
       const equipos = inscripcionesPolla.map(ip => ({
         nombre: (ip.inscripcion as any)?.equipo?.nombre || "Equipo",
-        capitan: (ip.inscripcion as any)?.equipo?.capitan || "Sin capitán"
+        capitan: (ip.inscripcion as any)?.equipo?.capitan || "Sin capitán",
+        logo_url: (ip.inscripcion as any)?.equipo?.logo_url || null
       }));
 
       return {
@@ -570,16 +572,21 @@ const Pollas = () => {
                       <Users className="h-4 w-4" />
                       Equipos Participantes
                     </h4>
-                    <div className="max-h-40 overflow-y-auto space-y-1">
+                    <div className="max-h-48 overflow-y-auto space-y-2">
                       {polla.equipos.map((equipo, idx) => (
                         <div 
                           key={idx} 
-                          className="flex items-center justify-between text-sm p-2 bg-muted/30 rounded transition-colors hover:bg-muted/50"
+                          className="flex items-center gap-3 p-2 bg-muted/30 rounded-lg transition-colors hover:bg-muted/50"
                         >
-                          <span className="font-medium truncate">{equipo.nombre}</span>
-                          <span className="text-muted-foreground text-xs truncate ml-2">
-                            {equipo.capitan}
-                          </span>
+                          <TeamAvatar
+                            logoUrl={equipo.logo_url}
+                            teamName={equipo.nombre}
+                            size="sm"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium text-sm truncate">{equipo.nombre}</p>
+                            <p className="text-xs text-muted-foreground truncate">{equipo.capitan}</p>
+                          </div>
                         </div>
                       ))}
                     </div>
