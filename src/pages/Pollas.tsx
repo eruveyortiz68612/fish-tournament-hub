@@ -489,14 +489,14 @@ const Pollas = () => {
                   </div>
                 </div>
 
-                {/* Leaderboard Rankings */}
-                {polla.rankings.length > 0 ? (
-                  <div className="space-y-2">
-                    <h4 className="text-sm font-medium flex items-center gap-1">
-                      <Trophy className="h-4 w-4" />
-                      Ranking
-                    </h4>
-                    <div className="max-h-64 overflow-y-auto space-y-2">
+                {/* Leaderboard Rankings - Mostrar TODOS los equipos inscritos */}
+                <div className="space-y-2">
+                  <h4 className="text-sm font-medium flex items-center gap-1">
+                    <Trophy className="h-4 w-4" />
+                    Ranking
+                  </h4>
+                  {polla.rankings.length > 0 ? (
+                    <div className="max-h-80 overflow-y-auto space-y-2">
                       {polla.rankings.map((team, idx) => (
                         <div 
                           key={team.equipoId} 
@@ -526,7 +526,7 @@ const Pollas = () => {
                             <p className="text-xs text-muted-foreground truncate">{team.capitan}</p>
                           </div>
                           
-                          {/* Points */}
+                          {/* Points & Catches */}
                           <div className="text-right flex-shrink-0">
                             <p className="font-bold text-primary">{team.puntos}</p>
                             <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end">
@@ -537,13 +537,12 @@ const Pollas = () => {
                         </div>
                       ))}
                     </div>
-                  </div>
-                ) : (
-                  <div className="text-center py-6 text-muted-foreground text-sm">
-                    <Fish className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                    Sin capturas registradas
-                  </div>
-                )}
+                  ) : (
+                    <div className="text-center py-4 text-muted-foreground text-sm">
+                      Sin equipos inscritos
+                    </div>
+                  )}
+                </div>
               </CardContent>
             </Card>
           ))}
