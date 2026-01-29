@@ -3,18 +3,27 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { AlertCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { AlertCircle, Tag, Clock } from "lucide-react";
 import { toast } from "sonner";
+
+interface PrecioEscalonado {
+  id: string;
+  nombre: string;
+  monto: number;
+  fecha_fin: string;
+}
 
 interface PollasSelectionProps {
   pollas: any[];
   selected: string[];
   torneo: any;
+  precioVigente?: PrecioEscalonado | null;
   onSubmit: (selected: string[]) => void;
   onBack: () => void;
 }
 
-export function PollasSelection({ pollas, selected, torneo, onSubmit, onBack }: PollasSelectionProps) {
+export function PollasSelection({ pollas, selected, torneo, precioVigente, onSubmit, onBack }: PollasSelectionProps) {
   const [selectedIds, setSelectedIds] = useState<string[]>(selected);
   const [validationError, setValidationError] = useState<string | null>(null);
 
@@ -66,9 +75,11 @@ export function PollasSelection({ pollas, selected, torneo, onSubmit, onBack }: 
     .filter(p => selectedIds.includes(p.id))
     .reduce((sum, p) => sum + p.monto, 0);
 
-  // Agregar costo de inscripción base
-  const costoInscripcion = torneo?.costo_inscripcion || 200000;
+  // Usar precio vigente o base
+  const costoInscripcion = precioVigente?.monto || torneo?.costo_inscripcion || 200000;
+  const precioBase = torneo?.costo_inscripcion || 200000;
   const totalConInscripcion = costoInscripcion + total;
+  const ahorro = precioVigente ? precioBase - precioVigente.monto : 0;
 
   return (
     <Card>
@@ -79,6 +90,34 @@ export function PollasSelection({ pollas, selected, torneo, onSubmit, onBack }: 
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        {/* Early Bird Banner */}
+        {precioVigente && (
+          <div className="bg-gradient-to-r from-green-50 to-emerald-50 dark:from-green-950/30 dark:to-emerald-950/30 border border-green-200 dark:border-green-800 rounded-lg p-4">
+            <div className="flex items-start gap-3">
+              <Tag className="h-5 w-5 text-green-600 mt-0.5 shrink-0" />
+              <div className="flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="font-semibold text-green-700 dark:text-green-400">
+                    {precioVigente.nombre}
+                  </span>
+                  <Badge className="bg-green-500 text-white text-xs">
+                    Ahorra ${(ahorro / 100).toLocaleString('en-US')}
+                  </Badge>
+                </div>
+                <p className="text-sm text-green-600 dark:text-green-400 flex items-center gap-1">
+                  <Clock className="h-3 w-3" />
+                  Válido hasta {new Date(precioVigente.fecha_fin).toLocaleDateString('es-MX', {
+                    day: '2-digit',
+                    month: 'short',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  })}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
         {validationError && (
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
@@ -136,8 +175,22 @@ export function PollasSelection({ pollas, selected, torneo, onSubmit, onBack }: 
 
         <div className="border-t pt-4 space-y-2">
           <div className="flex justify-between items-center text-sm">
-            <span>Inscripción Base:</span>
-            <span className="font-medium">${(costoInscripcion / 100).toLocaleString('en-US')} MXN</span>
+            <div className="flex items-center gap-2">
+              <span>{precioVigente ? precioVigente.nombre : "Inscripción Base"}:</span>
+              {precioVigente && (
+                <Badge variant="outline" className="text-xs text-green-600 border-green-300">
+                  Early Bird
+                </Badge>
+              )}
+            </div>
+            <div className="text-right">
+              <span className="font-medium">${(costoInscripcion / 100).toLocaleString('en-US')} MXN</span>
+              {precioVigente && (
+                <span className="text-xs text-muted-foreground line-through ml-2">
+                  ${(precioBase / 100).toLocaleString('en-US')}
+                </span>
+              )}
+            </div>
           </div>
           {total > 0 && (
             <div className="flex justify-between items-center text-sm">

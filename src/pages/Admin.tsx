@@ -14,8 +14,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { ResumenEjecutivo } from "@/components/admin/ResumenEjecutivo";
 import { TestingPanel } from "@/components/admin/TestingPanel";
+import { PreciosEscalonadosManager } from "@/components/admin/PreciosEscalonadosManager";
 
 type AppRole = 'ADMIN' | 'JUEZ' | 'FINANZAS' | 'MARKETING' | 'OPERACIONES' | 'PUBLICO';
 
@@ -1073,81 +1075,100 @@ const Admin = () => {
 
       {/* Dialog para editar costos */}
       <Dialog open={editCostosDialogOpen} onOpenChange={setEditCostosDialogOpen}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[600px] max-h-[90vh]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <DollarSign className="h-5 w-5" />
               Editar Costos - {editingTorneo?.nombre}
             </DialogTitle>
             <DialogDescription>
-              Modifica los costos de inscripción y pollas. Los precios de Stripe se actualizarán automáticamente.
+              Configura el precio base, precios especiales por fecha y costos de pollas.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4 py-4">
-            <div className="grid gap-2">
-              <Label htmlFor="edit-costo" className="text-base font-semibold">
-                Costo de Inscripción ($MXN)
-              </Label>
-              <Input
-                id="edit-costo"
-                type="text"
-                inputMode="decimal"
-                value={editedCostoInscripcion}
-                onChange={(e) => {
-                  const value = e.target.value.replace(/[^0-9.]/g, '');
-                  setEditedCostoInscripcion(value);
-                }}
-                placeholder="2000.00"
-                disabled={savingCostos}
-              />
-              <p className="text-xs text-muted-foreground">
-                Precio actual: ${((editingTorneo?.costo_inscripcion || 0) / 100).toLocaleString('en-US', {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })} MXN
-              </p>
-            </div>
-            
-            <div className="border-t pt-4">
-              <Label className="text-base font-semibold mb-3 block">Costos de Pollas ($MXN)</Label>
-              <div className="grid gap-3">
-                {editedPollas.map((polla) => {
-                  const originalPolla = pollas.find(p => p.id === polla.id);
-                  const newMontoCents = Math.round((parseFloat(polla.montoStr) || 0) * 100);
-                  const hasChanged = originalPolla && originalPolla.monto !== newMontoCents;
-                  
-                  return (
-                    <div key={polla.id} className="grid gap-2">
-                      <Label htmlFor={`edit-polla-${polla.id}`} className="text-sm font-normal flex items-center gap-2">
-                        {polla.nombre}
-                        {hasChanged && (
-                          <Badge variant="outline" className="text-xs text-orange-500 border-orange-500">
-                            Modificado
-                          </Badge>
-                        )}
-                      </Label>
-                      <Input
-                        id={`edit-polla-${polla.id}`}
-                        type="text"
-                        inputMode="decimal"
-                        value={polla.montoStr}
-                        onChange={(e) => {
-                          const value = e.target.value.replace(/[^0-9.]/g, '');
-                          updateEditedPollaMonto(polla.id, value);
-                        }}
-                        placeholder="Monto en MXN"
-                        className="text-sm"
-                        disabled={savingCostos}
-                      />
-                      <p className="text-xs text-muted-foreground">
-                        {originalPolla && `Original: $${(originalPolla.monto / 100).toFixed(2)} MXN`}
-                      </p>
-                    </div>
-                  );
-                })}
+          <ScrollArea className="max-h-[60vh] pr-4">
+            <div className="grid gap-6 py-4">
+              {/* Precio Base */}
+              <div className="grid gap-2">
+                <Label htmlFor="edit-costo" className="text-base font-semibold">
+                  Precio Base de Inscripción ($MXN)
+                </Label>
+                <Input
+                  id="edit-costo"
+                  type="text"
+                  inputMode="decimal"
+                  value={editedCostoInscripcion}
+                  onChange={(e) => {
+                    const value = e.target.value.replace(/[^0-9.]/g, '');
+                    setEditedCostoInscripcion(value);
+                  }}
+                  placeholder="2000.00"
+                  disabled={savingCostos}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Este es el precio por defecto cuando no hay precios escalonados vigentes. 
+                  Precio actual: ${((editingTorneo?.costo_inscripcion || 0) / 100).toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })} MXN
+                </p>
+              </div>
+              
+              {/* Precios Escalonados (Early Bird) */}
+              <div className="border-t pt-4">
+                <Label className="text-base font-semibold mb-3 block">
+                  Precios Escalonados (Early Bird)
+                </Label>
+                {editingTorneo && (
+                  <PreciosEscalonadosManager 
+                    torneoId={editingTorneo.id} 
+                    torneoNombre={editingTorneo.nombre}
+                    onPreciosChange={() => fetchData()}
+                  />
+                )}
+              </div>
+
+              {/* Costos de Pollas */}
+              <div className="border-t pt-4">
+                <Label className="text-base font-semibold mb-3 block">Costos de Pollas ($MXN)</Label>
+                <div className="grid gap-3">
+                  {editedPollas.map((polla) => {
+                    const originalPolla = pollas.find(p => p.id === polla.id);
+                    const newMontoCents = Math.round((parseFloat(polla.montoStr) || 0) * 100);
+                    const hasChanged = originalPolla && originalPolla.monto !== newMontoCents;
+                    
+                    return (
+                      <div key={polla.id} className="grid gap-2">
+                        <Label htmlFor={`edit-polla-${polla.id}`} className="text-sm font-normal flex items-center gap-2">
+                          {polla.nombre}
+                          {hasChanged && (
+                            <Badge variant="outline" className="text-xs text-orange-500 border-orange-500">
+                              Modificado
+                            </Badge>
+                          )}
+                        </Label>
+                        <Input
+                          id={`edit-polla-${polla.id}`}
+                          type="text"
+                          inputMode="decimal"
+                          value={polla.montoStr}
+                          onChange={(e) => {
+                            const value = e.target.value.replace(/[^0-9.]/g, '');
+                            updateEditedPollaMonto(polla.id, value);
+                          }}
+                          placeholder="Monto en MXN"
+                          className="text-sm"
+                          disabled={savingCostos}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          {originalPolla && `Original: $${(originalPolla.monto / 100).toFixed(2)} MXN`}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
+          </ScrollArea>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditCostosDialogOpen(false)} disabled={savingCostos}>
               Cancelar
@@ -1159,7 +1180,7 @@ const Admin = () => {
                   Guardando...
                 </>
               ) : (
-                "Guardar Cambios"
+                "Guardar Precio Base y Pollas"
               )}
             </Button>
           </DialogFooter>

@@ -801,6 +801,50 @@ export type Database = {
           },
         ]
       }
+      precios_inscripcion: {
+        Row: {
+          activo: boolean | null
+          created_at: string
+          fecha_fin: string
+          fecha_inicio: string
+          id: string
+          monto: number
+          nombre: string
+          stripe_price_id: string | null
+          torneo_id: string
+        }
+        Insert: {
+          activo?: boolean | null
+          created_at?: string
+          fecha_fin: string
+          fecha_inicio: string
+          id?: string
+          monto: number
+          nombre: string
+          stripe_price_id?: string | null
+          torneo_id: string
+        }
+        Update: {
+          activo?: boolean | null
+          created_at?: string
+          fecha_fin?: string
+          fecha_inicio?: string
+          id?: string
+          monto?: number
+          nombre?: string
+          stripe_price_id?: string | null
+          torneo_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "precios_inscripcion_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       presupuestos: {
         Row: {
           created_at: string
