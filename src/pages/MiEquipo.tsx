@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
+import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
 
 interface Equipo {
   id: string;
@@ -19,6 +20,7 @@ interface Equipo {
   permiso_num: string;
   permiso_vigencia: string;
   permiso_foto_url: string | null;
+  logo_url: string | null;
   estado: string;
 }
 
@@ -239,17 +241,32 @@ const MiEquipo = () => {
         </Button>
 
         <div className="space-y-6">
-          {/* Equipo Info */}
+          {/* Equipo Info with Logo */}
           <Card>
             <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-2xl flex items-center gap-2">
-                  <Shield className="h-6 w-6 text-primary" />
-                  {equipo.nombre}
-                </CardTitle>
-                <Badge variant={equipo.estado === "activo" ? "default" : "secondary"}>
-                  {equipo.estado}
-                </Badge>
+              <div className="flex flex-col md:flex-row md:items-center gap-6">
+                {/* Team Logo Section */}
+                <TeamLogoUploader
+                  equipoId={equipo.id}
+                  currentLogoUrl={equipo.logo_url}
+                  teamName={equipo.nombre}
+                  onLogoUpdated={(newUrl) => setEquipo({ ...equipo, logo_url: newUrl })}
+                />
+                
+                <div className="flex-1">
+                  <div className="flex items-center justify-between mb-2">
+                    <CardTitle className="text-2xl flex items-center gap-2">
+                      <Shield className="h-6 w-6 text-primary" />
+                      {equipo.nombre}
+                    </CardTitle>
+                    <Badge variant={equipo.estado === "activo" ? "default" : "secondary"}>
+                      {equipo.estado}
+                    </Badge>
+                  </div>
+                  <p className="text-muted-foreground">
+                    Personaliza tu equipo con un logo o foto para destacar en el leaderboard
+                  </p>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
