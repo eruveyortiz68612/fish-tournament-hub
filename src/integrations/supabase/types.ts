@@ -44,6 +44,51 @@ export type Database = {
         }
         Relationships: []
       }
+      beneficiarios: {
+        Row: {
+          activo: boolean | null
+          alias: string
+          banco: string
+          clabe: string
+          created_at: string
+          created_by: string
+          email: string | null
+          id: string
+          nombre_completo: string
+          rfc: string | null
+          telefono: string | null
+          updated_at: string
+        }
+        Insert: {
+          activo?: boolean | null
+          alias: string
+          banco: string
+          clabe: string
+          created_at?: string
+          created_by: string
+          email?: string | null
+          id?: string
+          nombre_completo: string
+          rfc?: string | null
+          telefono?: string | null
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean | null
+          alias?: string
+          banco?: string
+          clabe?: string
+          created_at?: string
+          created_by?: string
+          email?: string | null
+          id?: string
+          nombre_completo?: string
+          rfc?: string | null
+          telefono?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       captura_media: {
         Row: {
           captura_id: string
