@@ -1,147 +1,126 @@
 
-# Plan: Catálogo de Cuentas Beneficiarias para Transferencias
+# Plan: Módulo de Cuentas Bancarias Propias
 
-Este plan agrega la funcionalidad de guardar cuentas bancarias de terceros (beneficiarios) a quienes se realizan transferencias frecuentes, permitiendo reutilizarlas sin tener que capturar los datos cada vez.
+Este plan crea la interfaz completa para dar de alta y gestionar las cuentas bancarias corporativas desde donde se realizarán todos los pagos y transferencias SPEI.
 
-## Resumen del Problema Actual
+## Problema Actual
 
-Actualmente, al registrar un pago en el sistema, el usuario debe ingresar manualmente:
-- Nombre del beneficiario
-- CLABE o cuenta destino (campo libre, sin validación)
+La tabla `cuentas_bancarias` existe en la base de datos, pero no hay forma de usarla porque:
+- No existe la pestaña "Cuentas Bancarias" en la página de Finanzas
+- No hay formulario para dar de alta cuentas propias
+- No hay componentes para ver movimientos ni hacer transferencias
+- Las Edge Functions de Belvo no están creadas
 
-Esto es ineficiente cuando se hacen pagos recurrentes a los mismos proveedores o beneficiarios.
+## Solución
 
-## Solución Propuesta
+Crear la interfaz completa para gestionar cuentas bancarias corporativas con las siguientes funcionalidades:
 
-Crear un catálogo de "Cuentas Beneficiarias" donde se puedan:
-1. Dar de alta cuentas con nombre, banco, CLABE y alias
-2. Reutilizar cuentas guardadas al crear pagos o transferencias SPEI
-3. Editar o desactivar cuentas que ya no se usen
+### 1. Pestaña "Cuentas Bancarias" en Finanzas
 
-## Componentes a Desarrollar
+Una nueva pestaña que mostrará:
+- Lista de cuentas bancarias registradas
+- Saldo actual de cada cuenta
+- Estado de conexión con el banco
+- Última sincronización de movimientos
 
-### 1. Base de Datos
+### 2. Formulario para Alta de Cuentas
 
-**Nueva tabla `beneficiarios`:**
-- `id` (UUID, primary key)
-- `alias` (texto, nombre corto para identificar rápido)
-- `nombre_completo` (nombre legal del beneficiario)
-- `banco` (nombre del banco)
-- `clabe` (18 dígitos, validado)
-- `rfc` (opcional, para control fiscal)
-- `email` (opcional, para notificaciones)
-- `telefono` (opcional)
-- `activo` (boolean, default true)
-- `created_at`, `updated_at`
-- `created_by` (usuario que lo creó)
+Permitirá registrar cuentas con:
+- Nombre/Alias de la cuenta (ej: "Cuenta Principal BBVA")
+- Banco (selector con bancos mexicanos)
+- CLABE (18 dígitos, validado)
+- Tipo de cuenta (Cheques, Ahorro)
+- Saldo inicial (opcional)
 
-**Políticas RLS:**
-- Solo usuarios con rol ADMIN o FINANZAS pueden ver, crear, editar y eliminar beneficiarios
+### 3. Vista de Movimientos Bancarios
 
-### 2. Componentes de Interfaz
+Para cada cuenta se podrá ver:
+- Historial de movimientos (ingresos y egresos)
+- Fecha, concepto, referencia, monto
+- Saldo después de cada movimiento
+- Estado de conciliación (si ya está cruzado con registros internos)
 
-**Pestaña "Beneficiarios" en Finanzas:**
-- Tabla con lista de beneficiarios guardados
-- Columnas: Alias, Nombre, Banco, CLABE (últimos 4 dígitos visible), Estado
-- Botón para agregar nuevo beneficiario
-- Acciones: Editar, Desactivar
+### 4. Formulario de Transferencia SPEI
 
-**Formulario `BeneficiarioForm`:**
-- Campo Alias (obligatorio, máx 50 caracteres)
-- Campo Nombre Completo (obligatorio, máx 150 caracteres)
-- Selector de Banco (lista predefinida de bancos mexicanos)
-- Campo CLABE (18 dígitos, con validación de formato)
-- Campos opcionales: RFC, Email, Teléfono
-- Switch para activar/desactivar
+Permitirá hacer pagos directos seleccionando:
+- Cuenta origen (de la lista de cuentas propias)
+- Beneficiario (del catálogo de beneficiarios guardados)
+- Monto, concepto y referencia
+- Confirmación de seguridad antes de ejecutar
 
-**Integración con PagoForm:**
-- Nuevo selector "Beneficiario guardado" al inicio del formulario
-- Al seleccionar un beneficiario, se autocompletan:
-  - Nombre del beneficiario
-  - Cuenta destino (CLABE)
-- Opción de capturar manualmente si no está en el catálogo
-- Link rápido "Guardar como nuevo beneficiario" si se captura manualmente
+### 5. Conciliación Automática
 
-### 3. Flujo de Usuario
+Panel que cruza los movimientos del banco con los registros del sistema:
+- Compara montos, fechas y referencias
+- Sugiere matches automáticamente
+- Permite aprobar o rechazar sugerencias
+
+## Componentes a Crear
+
+| Archivo | Descripción |
+|---------|-------------|
+| `CuentasBancariasTab.tsx` | Pestaña principal con lista de cuentas |
+| `CuentaBancariaForm.tsx` | Formulario para alta/edición de cuentas |
+| `MovimientosBancariosDialog.tsx` | Modal con historial de movimientos |
+| `TransferenciaSPEIForm.tsx` | Formulario para ejecutar transferencias |
+| `ConciliacionAutomaticaTab.tsx` | Panel de conciliación automática |
+
+## Edge Functions para Integración Bancaria
+
+| Función | Descripción |
+|---------|-------------|
+| `belvo-connect` | Conectar cuenta con Open Banking |
+| `belvo-sync-transactions` | Descargar estados de cuenta |
+| `belvo-create-transfer` | Ejecutar transferencias SPEI |
+| `belvo-webhook` | Recibir notificaciones de estado |
+
+## Flujo de Usuario
 
 ```text
+FINANZAS → CUENTAS BANCARIAS
+
 ┌─────────────────────────────────────────────────────────────┐
-│                    REGISTRAR PAGO                           │
+│  Cuentas Bancarias                    [+ Agregar Cuenta]    │
 ├─────────────────────────────────────────────────────────────┤
 │                                                             │
-│  ¿A quién le pagas?                                         │
-│  ┌─────────────────────────────────────────────────────┐   │
-│  │ ▼ Seleccionar beneficiario guardado                  │   │
-│  ├─────────────────────────────────────────────────────┤   │
-│  │   🏦 Proveedor Hielo - BBVA ****1234                 │   │
-│  │   🏦 Marina Palmira - Banorte ****5678               │   │
-│  │   🏦 Combustibles Baja - Santander ****9012          │   │
-│  │   ─────────────────────────────────────               │   │
-│  │   ➕ Capturar manualmente                             │   │
-│  └─────────────────────────────────────────────────────┘   │
+│  ┌───────────────────────────────────────────────────────┐ │
+│  │ 🏦 Cuenta Principal BBVA          Saldo: $125,430.00  │ │
+│  │    CLABE: ****1234  |  Cheques  |  Sincronizado: Hoy  │ │
+│  │    [Ver Movimientos] [Transferir] [Editar]            │ │
+│  └───────────────────────────────────────────────────────┘ │
 │                                                             │
-│  [Al seleccionar, se autocompletan los campos]             │
+│  ┌───────────────────────────────────────────────────────┐ │
+│  │ 🏦 Cuenta Reserva Banorte         Saldo: $50,000.00   │ │
+│  │    CLABE: ****5678  |  Ahorro   |  Sincronizado: Ayer │ │
+│  │    [Ver Movimientos] [Transferir] [Editar]            │ │
+│  └───────────────────────────────────────────────────────┘ │
 │                                                             │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-### 4. Validaciones
-
-**CLABE (18 dígitos):**
-- Validar longitud exacta de 18 caracteres
-- Solo números permitidos
-- Validar dígito verificador (algoritmo estándar CLABE)
-
-**Alias único:**
-- No permitir duplicados para facilitar búsqueda
-
-## Lista de Bancos Mexicanos
-
-Se incluirá catálogo de los principales bancos:
-- BBVA México
-- Banorte
-- Santander
-- Citibanamex
-- HSBC
-- Scotiabank
-- Banco Azteca
-- Inbursa
-- Afirme
-- Banregio
-- BanCoppel
-- Otros (campo libre)
-
-## Archivos a Crear/Modificar
-
-| Archivo | Acción |
-|---------|--------|
-| Migración SQL para tabla `beneficiarios` | Crear |
-| `src/components/finanzas/BeneficiarioForm.tsx` | Crear |
-| `src/components/finanzas/BeneficiariosTab.tsx` | Crear |
-| `src/components/finanzas/PagoForm.tsx` | Modificar |
-| `src/pages/Finanzas.tsx` | Modificar |
-
 ## Detalles Técnicos
 
-### Seguridad
-- Las CLABEs completas solo son visibles al editar; en listados se muestran solo últimos 4 dígitos
-- Solo roles ADMIN/FINANZAS tienen acceso
-- Registro de auditoría para creación y modificación de beneficiarios
+### Validaciones
+- CLABE: 18 dígitos con validación de dígito verificador
+- Solo usuarios con rol ADMIN o FINANZAS pueden acceder
+- Las CLABEs se muestran parcialmente (solo últimos 4 dígitos) por seguridad
 
-### Integración con Sistema Bancario
-- Los beneficiarios guardados se pueden usar tanto para:
-  - Pagos manuales (registro)
-  - Transferencias SPEI (cuando se implemente la integración con Belvo)
+### Integración con Belvo
+- Los secretos `BELVO_SECRET_ID` y `BELVO_SECRET_PASSWORD` ya están configurados
+- Se usa para autenticar con el banco y descargar movimientos automáticamente
+- Permite ejecutar transferencias SPEI en tiempo real
 
 ### Montos
-- Esta tabla no maneja montos, solo datos de las cuentas destino
-- Los montos se manejan en cada transacción individual (pagos, transferencias)
+- Todos los montos en centavos (MXN × 100) consistente con el resto del sistema
 
 ## Secuencia de Implementación
 
-1. Crear migración SQL con tabla y políticas RLS
-2. Crear componente BeneficiarioForm con validación de CLABE
-3. Crear componente BeneficiariosTab con tabla y acciones
-4. Agregar pestaña "Beneficiarios" a Finanzas.tsx
-5. Modificar PagoForm para integrar selector de beneficiarios guardados
-6. Probar flujo completo: crear beneficiario → usarlo en un pago
+1. Crear componente `CuentaBancariaForm` con validación de CLABE
+2. Crear componente `CuentasBancariasTab` con lista y acciones
+3. Agregar pestaña "Cuentas Bancarias" a Finanzas.tsx
+4. Crear componente `MovimientosBancariosDialog` para ver historial
+5. Crear componente `TransferenciaSPEIForm` para pagos
+6. Crear Edge Functions de Belvo
+7. Crear componente `ConciliacionAutomaticaTab`
+8. Agregar pestaña "Conciliación" a Finanzas.tsx
+
