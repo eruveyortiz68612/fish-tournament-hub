@@ -15,6 +15,7 @@ import { PresupuestoForm } from "@/components/finanzas/PresupuestoForm";
 import { PagoForm } from "@/components/finanzas/PagoForm";
 import { CuentaPorCobrarForm } from "@/components/finanzas/CuentaPorCobrarForm";
 import { InscripcionesPendientes } from "@/components/finanzas/InscripcionesPendientes";
+ import { BeneficiariosTab } from "@/components/finanzas/BeneficiariosTab";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -417,12 +418,19 @@ const Finanzas = () => {
               <TabsTrigger value="conciliaciones" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                 Conciliaciones
               </TabsTrigger>
+               <TabsTrigger value="beneficiarios" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                 Beneficiarios
+               </TabsTrigger>
             </TabsList>
           </div>
 
           <TabsContent value="inscripciones_pendientes">
             <InscripcionesPendientes />
           </TabsContent>
+ 
+           <TabsContent value="beneficiarios">
+             <BeneficiariosTab />
+           </TabsContent>
 
           <TabsContent value="ingresos">
             <Card>
