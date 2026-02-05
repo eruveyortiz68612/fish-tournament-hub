@@ -1,4 +1,4 @@
-import { useState } from "react";
+ import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Loader2, Upload, X } from "lucide-react";
+ import { Loader2, Upload, X, UserPlus } from "lucide-react";
+ import { BANCOS_MEXICANOS } from "./BeneficiarioForm";
 
 const pagoSchema = z.object({
   concepto: z.string().min(1, "El concepto es requerido").max(200, "Máximo 200 caracteres"),
@@ -21,7 +22,21 @@ const pagoSchema = z.object({
   torneo_id: z.string().uuid("Selecciona un torneo válido"),
   fecha_programada: z.string().min(1, "La fecha es requerida"),
   notas: z.string().max(500, "Máximo 500 caracteres").optional(),
-});
+ });
+ 
+ interface Beneficiario {
+   id: string;
+   alias: string;
+   nombre_completo: string;
+   banco: string;
+   clabe: string;
+   activo: boolean;
+ }
+ 
+ const maskClabe = (clabe: string) => {
+   if (!clabe || clabe.length < 4) return clabe;
+   return `****${clabe.slice(-4)}`;
+ };
 
 type PagoFormData = z.infer<typeof pagoSchema>;
 
@@ -37,6 +52,8 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneosActivos, pago }
   const [loading, setLoading] = useState(false);
   const [comprobante, setComprobante] = useState<File | null>(null);
   const [comprobanteUrl, setComprobanteUrl] = useState<string | null>(pago?.comprobante_url || null);
+   const [beneficiarios, setBeneficiarios] = useState<Beneficiario[]>([]);
+   const [selectedBeneficiarioId, setSelectedBeneficiarioId] = useState<string>("");
 
   // Get first active tournament as default
   const defaultTorneoId = torneosActivos.length > 0 ? torneosActivos[0].id : "";
@@ -63,6 +80,44 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneosActivos, pago }
       notas: "",
     },
   });
+ 
+   // Fetch beneficiarios when dialog opens
+   useEffect(() => {
+     if (open) {
+       fetchBeneficiarios();
+       setSelectedBeneficiarioId("");
+     }
+   }, [open]);
+ 
+   const fetchBeneficiarios = async () => {
+     try {
+       const { data, error } = await supabase
+         .from("beneficiarios")
+         .select("id, alias, nombre_completo, banco, clabe, activo")
+         .eq("activo", true)
+         .order("alias", { ascending: true });
+ 
+       if (error) throw error;
+       setBeneficiarios(data || []);
+     } catch (error) {
+       console.error("Error fetching beneficiarios:", error);
+     }
+   };
+ 
+   const handleBeneficiarioSelect = (beneficiarioId: string) => {
+     setSelectedBeneficiarioId(beneficiarioId);
+     if (beneficiarioId === "manual") {
+       form.setValue("beneficiario", "");
+       form.setValue("cuenta_destino", "");
+       return;
+     }
+     
+     const beneficiario = beneficiarios.find(b => b.id === beneficiarioId);
+     if (beneficiario) {
+       form.setValue("beneficiario", beneficiario.nombre_completo);
+       form.setValue("cuenta_destino", beneficiario.clabe);
+     }
+   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -173,6 +228,36 @@ export function PagoForm({ open, onOpenChange, onSuccess, torneosActivos, pago }
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+             {/* Beneficiario Selector */}
+             {beneficiarios.length > 0 && (
+               <div className="space-y-2">
+                 <FormLabel>Beneficiario Guardado</FormLabel>
+                 <Select value={selectedBeneficiarioId} onValueChange={handleBeneficiarioSelect}>
+                   <SelectTrigger>
+                     <SelectValue placeholder="Selecciona un beneficiario guardado o captura manualmente" />
+                   </SelectTrigger>
+                   <SelectContent>
+                     <SelectItem value="manual">
+                       <span className="flex items-center gap-2">
+                         <UserPlus className="h-4 w-4" />
+                         Capturar manualmente
+                       </span>
+                     </SelectItem>
+                     {beneficiarios.map((b) => (
+                       <SelectItem key={b.id} value={b.id}>
+                         <span className="flex items-center gap-2">
+                           🏦 {b.alias} - {b.banco} {maskClabe(b.clabe)}
+                         </span>
+                       </SelectItem>
+                     ))}
+                   </SelectContent>
+                 </Select>
+                 <p className="text-xs text-muted-foreground">
+                   Al seleccionar se autocompletan los campos de beneficiario y cuenta destino
+                 </p>
+               </div>
+             )}
+ 
             <FormField
               control={form.control}
               name="concepto"
