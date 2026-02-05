@@ -27,6 +27,7 @@
    banco: string;
    clabe: string;
    saldo_actual: number | null;
+   belvo_link_id?: string | null;
  }
  
  const formSchema = z.object({
