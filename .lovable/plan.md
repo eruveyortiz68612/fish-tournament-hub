@@ -1,156 +1,147 @@
 
-# Plan: Sistema de Cuentas Bancarias con Integración Open Banking
+# Plan: Catálogo de Cuentas Beneficiarias para Transferencias
 
-Este plan añade al módulo de finanzas la capacidad de registrar cuentas bancarias, realizar transferencias SPEI directas y descargar estados de cuenta para conciliaciones automáticas usando **Belvo** como proveedor de Open Banking.
+Este plan agrega la funcionalidad de guardar cuentas bancarias de terceros (beneficiarios) a quienes se realizan transferencias frecuentes, permitiendo reutilizarlas sin tener que capturar los datos cada vez.
 
-## Resumen Funcional
+## Resumen del Problema Actual
 
-El sistema permitirá:
-- Dar de alta cuentas bancarias empresariales con CLABE
-- Ejecutar transferencias SPEI directamente desde la app
-- Sincronizar movimientos bancarios automáticamente
-- Conciliar automáticamente los movimientos del banco con los registros del sistema (ingresos, gastos, pagos)
+Actualmente, al registrar un pago en el sistema, el usuario debe ingresar manualmente:
+- Nombre del beneficiario
+- CLABE o cuenta destino (campo libre, sin validación)
+
+Esto es ineficiente cuando se hacen pagos recurrentes a los mismos proveedores o beneficiarios.
+
+## Solución Propuesta
+
+Crear un catálogo de "Cuentas Beneficiarias" donde se puedan:
+1. Dar de alta cuentas con nombre, banco, CLABE y alias
+2. Reutilizar cuentas guardadas al crear pagos o transferencias SPEI
+3. Editar o desactivar cuentas que ya no se usen
 
 ## Componentes a Desarrollar
 
 ### 1. Base de Datos
 
-**Nueva tabla `cuentas_bancarias`:**
-- `id`, `nombre` (alias de la cuenta)
+**Nueva tabla `beneficiarios`:**
+- `id` (UUID, primary key)
+- `alias` (texto, nombre corto para identificar rápido)
+- `nombre_completo` (nombre legal del beneficiario)
 - `banco` (nombre del banco)
-- `clabe` (18 dígitos)
-- `tipo` (CHEQUES, AHORRO)
-- `saldo_actual` (último saldo conocido)
-- `belvo_link_id` (conexión con Belvo)
-- `ultima_sincronizacion`
-- `activa` (boolean)
-- Políticas RLS: Solo ADMIN/FINANZAS pueden gestionar
+- `clabe` (18 dígitos, validado)
+- `rfc` (opcional, para control fiscal)
+- `email` (opcional, para notificaciones)
+- `telefono` (opcional)
+- `activo` (boolean, default true)
+- `created_at`, `updated_at`
+- `created_by` (usuario que lo creó)
 
-**Nueva tabla `movimientos_bancarios`:**
-- `id`, `cuenta_bancaria_id`
-- `fecha`, `concepto`, `referencia`
-- `monto` (positivo=ingreso, negativo=egreso)
-- `saldo`
-- `belvo_transaction_id`
-- `conciliado` (boolean)
-- `registro_conciliado_id`, `registro_conciliado_tipo` (para vincular con ingresos/pagos/gastos)
-- Políticas RLS: Solo ADMIN/FINANZAS pueden ver
+**Políticas RLS:**
+- Solo usuarios con rol ADMIN o FINANZAS pueden ver, crear, editar y eliminar beneficiarios
 
-**Nueva tabla `transferencias_spei`:**
-- `id`, `cuenta_origen_id`
-- `beneficiario_nombre`, `beneficiario_clabe`
-- `monto`, `concepto`, `referencia_numerica`
-- `estado` (PENDIENTE, PROCESANDO, COMPLETADA, FALLIDA)
-- `belvo_payment_id`
-- `created_by`, `created_at`, `executed_at`
-- Políticas RLS: Solo ADMIN/FINANZAS
+### 2. Componentes de Interfaz
 
-### 2. Backend (Edge Functions)
+**Pestaña "Beneficiarios" en Finanzas:**
+- Tabla con lista de beneficiarios guardados
+- Columnas: Alias, Nombre, Banco, CLABE (últimos 4 dígitos visible), Estado
+- Botón para agregar nuevo beneficiario
+- Acciones: Editar, Desactivar
 
-**`belvo-connect`:** Conectar una cuenta bancaria con Belvo
-- Genera link de conexión segura
-- Almacena credenciales de forma segura
+**Formulario `BeneficiarioForm`:**
+- Campo Alias (obligatorio, máx 50 caracteres)
+- Campo Nombre Completo (obligatorio, máx 150 caracteres)
+- Selector de Banco (lista predefinida de bancos mexicanos)
+- Campo CLABE (18 dígitos, con validación de formato)
+- Campos opcionales: RFC, Email, Teléfono
+- Switch para activar/desactivar
 
-**`belvo-sync-transactions`:** Sincronizar movimientos
-- Obtiene transacciones del banco vía API
-- Guarda en `movimientos_bancarios`
-- Actualiza saldo de la cuenta
+**Integración con PagoForm:**
+- Nuevo selector "Beneficiario guardado" al inicio del formulario
+- Al seleccionar un beneficiario, se autocompletan:
+  - Nombre del beneficiario
+  - Cuenta destino (CLABE)
+- Opción de capturar manualmente si no está en el catálogo
+- Link rápido "Guardar como nuevo beneficiario" si se captura manualmente
 
-**`belvo-create-transfer`:** Crear transferencia SPEI
-- Valida CLABE destino
-- Envía instrucción de pago a Belvo
-- Registra estado de la transferencia
-
-**`belvo-webhook`:** Recibir notificaciones
-- Actualiza estado de transferencias
-- Notifica cuando hay nuevos movimientos
-
-### 3. Frontend
-
-**Nueva pestaña "Cuentas Bancarias":**
-- Lista de cuentas registradas con saldo
-- Botón para conectar nueva cuenta (abre widget de Belvo)
-- Botón de sincronizar movimientos
-
-**Formulario `CuentaBancariaForm`:**
-- Campos para alias, banco, CLABE
-- Integración con widget de Belvo para autenticación bancaria
-
-**Vista de Movimientos Bancarios:**
-- Tabla con fecha, concepto, monto, saldo
-- Indicador de estado de conciliación
-- Filtros por fecha y estado
-
-**Panel de Conciliación Automática:**
-- Algoritmo que cruza movimientos bancarios con registros del sistema
-- Sugiere matches basado en monto, fecha y referencia
-- Permite aprobar/rechazar sugerencias
-- Muestra diferencias no conciliadas
-
-**Formulario de Transferencia SPEI:**
-- Seleccionar cuenta origen
-- Datos del beneficiario (nombre, CLABE)
-- Monto, concepto, referencia
-- Confirmación de seguridad antes de ejecutar
-
-### 4. Flujo de Conciliación
+### 3. Flujo de Usuario
 
 ```text
-+-------------------+     +----------------------+     +------------------+
-| Movimientos       |     | Motor de             |     | Registros del    |
-| Bancarios         | --> | Conciliación         | <-- | Sistema          |
-| (del banco)       |     | (compara automático) |     | (ingresos/pagos) |
-+-------------------+     +----------------------+     +------------------+
-                                   |
-                                   v
-                          +------------------+
-                          | Sugerencias de   |
-                          | Match            |
-                          +------------------+
-                                   |
-                                   v
-                          +------------------+
-                          | Usuario aprueba  |
-                          | o rechaza        |
-                          +------------------+
+┌─────────────────────────────────────────────────────────────┐
+│                    REGISTRAR PAGO                           │
+├─────────────────────────────────────────────────────────────┤
+│                                                             │
+│  ¿A quién le pagas?                                         │
+│  ┌─────────────────────────────────────────────────────┐   │
+│  │ ▼ Seleccionar beneficiario guardado                  │   │
+│  ├─────────────────────────────────────────────────────┤   │
+│  │   🏦 Proveedor Hielo - BBVA ****1234                 │   │
+│  │   🏦 Marina Palmira - Banorte ****5678               │   │
+│  │   🏦 Combustibles Baja - Santander ****9012          │   │
+│  │   ─────────────────────────────────────               │   │
+│  │   ➕ Capturar manualmente                             │   │
+│  └─────────────────────────────────────────────────────┘   │
+│                                                             │
+│  [Al seleccionar, se autocompletan los campos]             │
+│                                                             │
+└─────────────────────────────────────────────────────────────┘
 ```
 
-## Requisitos Previos
+### 4. Validaciones
 
-Antes de implementar, será necesario:
+**CLABE (18 dígitos):**
+- Validar longitud exacta de 18 caracteres
+- Solo números permitidos
+- Validar dígito verificador (algoritmo estándar CLABE)
 
-1. **Crear cuenta en Belvo** (belvo.com)
-   - Obtener `BELVO_SECRET_ID` y `BELVO_SECRET_PASSWORD`
-   - Configurar webhook URL para notificaciones
+**Alias único:**
+- No permitir duplicados para facilitar búsqueda
 
-2. **Configurar secretos en el proyecto:**
-   - `BELVO_SECRET_ID`
-   - `BELVO_SECRET_PASSWORD`
+## Lista de Bancos Mexicanos
 
-## Secuencia de Implementación
+Se incluirá catálogo de los principales bancos:
+- BBVA México
+- Banorte
+- Santander
+- Citibanamex
+- HSBC
+- Scotiabank
+- Banco Azteca
+- Inbursa
+- Afirme
+- Banregio
+- BanCoppel
+- Otros (campo libre)
 
-1. Crear tablas en base de datos con migraciones
-2. Configurar secretos de Belvo
-3. Desarrollar edge functions para integración
-4. Crear componentes de UI
-5. Integrar pestaña en página de Finanzas
-6. Implementar motor de conciliación automática
-7. Probar flujo completo
+## Archivos a Crear/Modificar
+
+| Archivo | Acción |
+|---------|--------|
+| Migración SQL para tabla `beneficiarios` | Crear |
+| `src/components/finanzas/BeneficiarioForm.tsx` | Crear |
+| `src/components/finanzas/BeneficiariosTab.tsx` | Crear |
+| `src/components/finanzas/PagoForm.tsx` | Modificar |
+| `src/pages/Finanzas.tsx` | Modificar |
 
 ## Detalles Técnicos
 
 ### Seguridad
-- Las credenciales bancarias nunca se almacenan localmente; Belvo maneja la autenticación
-- Solo usuarios con rol ADMIN o FINANZAS pueden acceder a estas funciones
-- Las transferencias requieren confirmación adicional
-- Se registra en audit_log cada transferencia ejecutada
+- Las CLABEs completas solo son visibles al editar; en listados se muestran solo últimos 4 dígitos
+- Solo roles ADMIN/FINANZAS tienen acceso
+- Registro de auditoría para creación y modificación de beneficiarios
 
-### Algoritmo de Conciliación
-El motor comparará:
-1. **Monto exacto** (tolerancia de 0)
-2. **Fecha** (±3 días)
-3. **Referencia** (coincidencia parcial en concepto)
+### Integración con Sistema Bancario
+- Los beneficiarios guardados se pueden usar tanto para:
+  - Pagos manuales (registro)
+  - Transferencias SPEI (cuando se implemente la integración con Belvo)
 
-Score de confianza: Alto (3 criterios), Medio (2), Bajo (1)
-Solo se auto-concilian matches con score Alto
+### Montos
+- Esta tabla no maneja montos, solo datos de las cuentas destino
+- Los montos se manejan en cada transacción individual (pagos, transferencias)
 
+## Secuencia de Implementación
+
+1. Crear migración SQL con tabla y políticas RLS
+2. Crear componente BeneficiarioForm con validación de CLABE
+3. Crear componente BeneficiariosTab con tabla y acciones
+4. Agregar pestaña "Beneficiarios" a Finanzas.tsx
+5. Modificar PagoForm para integrar selector de beneficiarios guardados
+6. Probar flujo completo: crear beneficiario → usarlo en un pago
