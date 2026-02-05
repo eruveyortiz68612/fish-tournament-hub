@@ -16,6 +16,8 @@ import { PagoForm } from "@/components/finanzas/PagoForm";
 import { CuentaPorCobrarForm } from "@/components/finanzas/CuentaPorCobrarForm";
 import { InscripcionesPendientes } from "@/components/finanzas/InscripcionesPendientes";
  import { BeneficiariosTab } from "@/components/finanzas/BeneficiariosTab";
+ import { CuentasBancariasTab } from "@/components/finanzas/CuentasBancariasTab";
+ import { ConciliacionAutomaticaTab } from "@/components/finanzas/ConciliacionAutomaticaTab";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -421,6 +423,12 @@ const Finanzas = () => {
                <TabsTrigger value="beneficiarios" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                  Beneficiarios
                </TabsTrigger>
+               <TabsTrigger value="cuentas_bancarias" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                 Cuentas Bancarias
+               </TabsTrigger>
+               <TabsTrigger value="conciliacion_auto" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                 Conciliación
+               </TabsTrigger>
             </TabsList>
           </div>
 
@@ -432,6 +440,14 @@ const Finanzas = () => {
              <BeneficiariosTab />
            </TabsContent>
 
+           <TabsContent value="cuentas_bancarias">
+             <CuentasBancariasTab />
+           </TabsContent>
+ 
+           <TabsContent value="conciliacion_auto">
+             <ConciliacionAutomaticaTab />
+           </TabsContent>
+ 
           <TabsContent value="ingresos">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
