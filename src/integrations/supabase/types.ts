@@ -202,6 +202,48 @@ export type Database = {
           },
         ]
       }
+      cuentas_bancarias: {
+        Row: {
+          activa: boolean | null
+          banco: string
+          belvo_link_id: string | null
+          clabe: string
+          created_at: string
+          id: string
+          nombre: string
+          saldo_actual: number | null
+          tipo: string
+          ultima_sincronizacion: string | null
+          updated_at: string
+        }
+        Insert: {
+          activa?: boolean | null
+          banco: string
+          belvo_link_id?: string | null
+          clabe: string
+          created_at?: string
+          id?: string
+          nombre: string
+          saldo_actual?: number | null
+          tipo?: string
+          ultima_sincronizacion?: string | null
+          updated_at?: string
+        }
+        Update: {
+          activa?: boolean | null
+          banco?: string
+          belvo_link_id?: string | null
+          clabe?: string
+          created_at?: string
+          id?: string
+          nombre?: string
+          saldo_actual?: number | null
+          tipo?: string
+          ultima_sincronizacion?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       cuentas_por_cobrar: {
         Row: {
           comprobante_url: string | null
@@ -522,6 +564,59 @@ export type Database = {
             columns: ["captura_id"]
             isOneToOne: true
             referencedRelation: "capturas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      movimientos_bancarios: {
+        Row: {
+          belvo_transaction_id: string | null
+          concepto: string
+          conciliado: boolean | null
+          created_at: string
+          cuenta_bancaria_id: string
+          fecha: string
+          id: string
+          monto: number
+          referencia: string | null
+          registro_conciliado_id: string | null
+          registro_conciliado_tipo: string | null
+          saldo: number | null
+        }
+        Insert: {
+          belvo_transaction_id?: string | null
+          concepto: string
+          conciliado?: boolean | null
+          created_at?: string
+          cuenta_bancaria_id: string
+          fecha: string
+          id?: string
+          monto: number
+          referencia?: string | null
+          registro_conciliado_id?: string | null
+          registro_conciliado_tipo?: string | null
+          saldo?: number | null
+        }
+        Update: {
+          belvo_transaction_id?: string | null
+          concepto?: string
+          conciliado?: boolean | null
+          created_at?: string
+          cuenta_bancaria_id?: string
+          fecha?: string
+          id?: string
+          monto?: number
+          referencia?: string | null
+          registro_conciliado_id?: string | null
+          registro_conciliado_tipo?: string | null
+          saldo?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "movimientos_bancarios_cuenta_bancaria_id_fkey"
+            columns: ["cuenta_bancaria_id"]
+            isOneToOne: false
+            referencedRelation: "cuentas_bancarias"
             referencedColumns: ["id"]
           },
         ]
@@ -1029,6 +1124,62 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      transferencias_spei: {
+        Row: {
+          belvo_payment_id: string | null
+          beneficiario_clabe: string
+          beneficiario_nombre: string
+          concepto: string
+          created_at: string
+          created_by: string
+          cuenta_origen_id: string
+          error_mensaje: string | null
+          estado: string
+          executed_at: string | null
+          id: string
+          monto: number
+          referencia_numerica: string | null
+        }
+        Insert: {
+          belvo_payment_id?: string | null
+          beneficiario_clabe: string
+          beneficiario_nombre: string
+          concepto: string
+          created_at?: string
+          created_by: string
+          cuenta_origen_id: string
+          error_mensaje?: string | null
+          estado?: string
+          executed_at?: string | null
+          id?: string
+          monto: number
+          referencia_numerica?: string | null
+        }
+        Update: {
+          belvo_payment_id?: string | null
+          beneficiario_clabe?: string
+          beneficiario_nombre?: string
+          concepto?: string
+          created_at?: string
+          created_by?: string
+          cuenta_origen_id?: string
+          error_mensaje?: string | null
+          estado?: string
+          executed_at?: string | null
+          id?: string
+          monto?: number
+          referencia_numerica?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "transferencias_spei_cuenta_origen_id_fkey"
+            columns: ["cuenta_origen_id"]
+            isOneToOne: false
+            referencedRelation: "cuentas_bancarias"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       user_roles: {
         Row: {
