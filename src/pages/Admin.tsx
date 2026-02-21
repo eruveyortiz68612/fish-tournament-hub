@@ -63,6 +63,15 @@ const Admin = () => {
   const [cierreHora, setCierreHora] = useState("");
   const [savingCierre, setSavingCierre] = useState(false);
   const [savingCostos, setSavingCostos] = useState(false);
+  const [createUserDialogOpen, setCreateUserDialogOpen] = useState(false);
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [newUser, setNewUser] = useState({
+    nombre: "",
+    email: "",
+    password: "",
+    telefono: "",
+    role: "JUEZ" as AppRole,
+  });
   const [newTorneo, setNewTorneo] = useState({
     nombre: "",
     sede: "",
@@ -554,6 +563,43 @@ const Admin = () => {
     }
   };
 
+  const createStaffUser = async () => {
+    if (!newUser.nombre || !newUser.email || !newUser.password) {
+      toast.error("Nombre, email y contraseña son obligatorios");
+      return;
+    }
+    if (newUser.password.length < 6) {
+      toast.error("La contraseña debe tener al menos 6 caracteres");
+      return;
+    }
+
+    setCreatingUser(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('create-staff-user', {
+        body: {
+          nombre: newUser.nombre,
+          email: newUser.email,
+          password: newUser.password,
+          telefono: newUser.telefono || undefined,
+          role: newUser.role,
+        }
+      });
+
+      if (error) throw error;
+      if (!data.success) throw new Error(data.error);
+
+      toast.success(`Usuario ${newUser.email} creado con rol ${newUser.role}`);
+      fetchData();
+      setCreateUserDialogOpen(false);
+      setNewUser({ nombre: "", email: "", password: "", telefono: "", role: "JUEZ" });
+    } catch (error: any) {
+      console.error("Error al crear usuario:", error);
+      toast.error(error.message || "Error al crear el usuario");
+    } finally {
+      setCreatingUser(false);
+    }
+  };
+
   if (loading || !isAdmin) {
     return (
       <Layout>
@@ -589,10 +635,16 @@ const Admin = () => {
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Usuarios Registrados ({profiles.length})
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <Users className="h-5 w-5" />
+                Usuarios Registrados ({profiles.length})
+              </CardTitle>
+              <Button onClick={() => setCreateUserDialogOpen(true)}>
+                <Plus className="h-4 w-4 mr-2" />
+                Agregar Usuario
+              </Button>
+            </div>
           </CardHeader>
           <CardContent>
             <Table>
@@ -1294,6 +1346,98 @@ const Admin = () => {
                 )}
               </Button>
             </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* Dialog para crear usuario de staff */}
+      <Dialog open={createUserDialogOpen} onOpenChange={setCreateUserDialogOpen}>
+        <DialogContent className="sm:max-w-[450px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Users className="h-5 w-5" />
+              Agregar Usuario de Staff
+            </DialogTitle>
+            <DialogDescription>
+              Crea una cuenta con rol asignado. El usuario podrá iniciar sesión inmediatamente.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="new-user-nombre">Nombre Completo *</Label>
+              <Input
+                id="new-user-nombre"
+                value={newUser.nombre}
+                onChange={(e) => setNewUser({ ...newUser, nombre: e.target.value })}
+                placeholder="Juan Pérez"
+                disabled={creatingUser}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="new-user-email">Email *</Label>
+              <Input
+                id="new-user-email"
+                type="email"
+                value={newUser.email}
+                onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                placeholder="juan@ejemplo.com"
+                disabled={creatingUser}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="new-user-password">Contraseña *</Label>
+              <Input
+                id="new-user-password"
+                type="password"
+                value={newUser.password}
+                onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                placeholder="Mínimo 6 caracteres"
+                disabled={creatingUser}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="new-user-telefono">Teléfono</Label>
+              <Input
+                id="new-user-telefono"
+                value={newUser.telefono}
+                onChange={(e) => setNewUser({ ...newUser, telefono: e.target.value })}
+                placeholder="+52 612 123 4567"
+                disabled={creatingUser}
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="new-user-role">Rol *</Label>
+              <Select
+                value={newUser.role}
+                onValueChange={(value) => setNewUser({ ...newUser, role: value as AppRole })}
+                disabled={creatingUser}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccionar rol" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ADMIN">ADMIN</SelectItem>
+                  <SelectItem value="JUEZ">JUEZ</SelectItem>
+                  <SelectItem value="FINANZAS">FINANZAS</SelectItem>
+                  <SelectItem value="MARKETING">MARKETING</SelectItem>
+                  <SelectItem value="OPERACIONES">OPERACIONES</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateUserDialogOpen(false)} disabled={creatingUser}>
+              Cancelar
+            </Button>
+            <Button onClick={createStaffUser} disabled={creatingUser}>
+              {creatingUser ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Creando...
+                </>
+              ) : (
+                "Crear Usuario"
+              )}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
