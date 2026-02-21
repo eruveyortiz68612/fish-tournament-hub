@@ -4,6 +4,7 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { CapturaReview } from "@/components/jueceo/CapturaReview";
 import { Trophy, CheckCircle, XCircle, Clock } from "lucide-react";
@@ -14,12 +15,19 @@ const Jueceo = () => {
   const [capturasRechazadas, setCapturasRechazadas] = useState<any[]>([]);
   const [equipos, setEquipos] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
+  const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     checkAccess();
-    fetchData();
+    fetchTorneos();
   }, []);
+
+  useEffect(() => {
+    if (torneos.length > 0 || selectedTorneoId === "todos") {
+      fetchData();
+    }
+  }, [selectedTorneoId, torneos]);
 
   const checkAccess = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -42,13 +50,30 @@ const Jueceo = () => {
     }
   };
 
+  const fetchTorneos = async () => {
+    const { data } = await supabase.from("torneos").select("id, nombre, activo, finalizado");
+    if (data) {
+      setTorneos(data);
+      const activo = data.find(t => t.activo && !t.finalizado);
+      if (activo) {
+        setSelectedTorneoId(activo.id);
+      }
+    }
+  };
+
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [capturasData, equiposData, torneosData] = await Promise.all([
-        supabase.from("capturas").select("*").order("created_at", { ascending: false }),
+      const filter = selectedTorneoId !== "todos" ? selectedTorneoId : null;
+
+      let capturasQ = supabase.from("capturas").select("*").order("created_at", { ascending: false });
+      if (filter) {
+        capturasQ = capturasQ.eq("torneo_id", filter);
+      }
+
+      const [capturasData, equiposData] = await Promise.all([
+        capturasQ,
         supabase.from("equipos").select("id, nombre"),
-        supabase.from("torneos").select("id, nombre")
       ]);
 
       if (capturasData.data) {
@@ -58,7 +83,6 @@ const Jueceo = () => {
       }
       
       setEquipos(equiposData.data || []);
-      setTorneos(torneosData.data || []);
     } catch (error) {
       toast.error("Error al cargar datos");
     } finally {
@@ -69,7 +93,7 @@ const Jueceo = () => {
   const getEquipo = (equipoId: string) => equipos.find(e => e.id === equipoId);
   const getTorneo = (torneoId: string) => torneos.find(t => t.id === torneoId);
 
-  if (loading) {
+  if (loading && torneos.length === 0) {
     return (
       <Layout>
         <div className="container py-8">
@@ -82,9 +106,33 @@ const Jueceo = () => {
   return (
     <Layout>
       <div className="container py-8 space-y-8">
-        <div>
-          <h1 className="text-4xl font-bold mb-2">Panel de Jueceo</h1>
-          <p className="text-muted-foreground">Revisa, aprueba o rechaza las capturas reportadas</p>
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h1 className="text-4xl font-bold mb-2">Panel de Jueceo</h1>
+            <p className="text-muted-foreground">Revisa, aprueba o rechaza las capturas reportadas</p>
+          </div>
+          <div className="w-full md:w-72">
+            <Select value={selectedTorneoId} onValueChange={setSelectedTorneoId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Seleccionar torneo" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos los torneos</SelectItem>
+                {torneos.map((t) => (
+                  <SelectItem key={t.id} value={t.id}>
+                    <span className="flex items-center gap-2">
+                      {t.nombre}
+                      {t.activo && !t.finalizado ? (
+                        <Badge variant="default" className="ml-1 text-xs">Activo</Badge>
+                      ) : (
+                        <Badge variant="secondary" className="ml-1 text-xs">Finalizado</Badge>
+                      )}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         {/* Resumen Cards */}
