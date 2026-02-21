@@ -1,126 +1,89 @@
 
-# Plan: Módulo de Cuentas Bancarias Propias
+# Plan: Filtro por Torneo en el Panel Financiero
 
-Este plan crea la interfaz completa para dar de alta y gestionar las cuentas bancarias corporativas desde donde se realizarán todos los pagos y transferencias SPEI.
+## Problema
 
-## Problema Actual
+Actualmente el panel financiero carga y mezcla toda la informacion de todos los torneos: ingresos, gastos, pagos, presupuestos, cuentas por cobrar, etc. Esto hace dificil entender la situacion financiera real de cada evento.
 
-La tabla `cuentas_bancarias` existe en la base de datos, pero no hay forma de usarla porque:
-- No existe la pestaña "Cuentas Bancarias" en la página de Finanzas
-- No hay formulario para dar de alta cuentas propias
-- No hay componentes para ver movimientos ni hacer transferencias
-- Las Edge Functions de Belvo no están creadas
+## Solucion
 
-## Solución
+Agregar un selector de torneo en la parte superior del panel financiero que:
+- Por defecto seleccione el torneo activo (no finalizado)
+- Filtre TODA la informacion mostrada: tarjetas de resumen, graficos y tablas
+- Permita cambiar a otros torneos para consultar historicos
+- Incluya una opcion "Todos los torneos" para ver el panorama general
 
-Crear la interfaz completa para gestionar cuentas bancarias corporativas con las siguientes funcionalidades:
+## Cambios
 
-### 1. Pestaña "Cuentas Bancarias" en Finanzas
+### 1. Selector de Torneo (header del panel)
 
-Una nueva pestaña que mostrará:
-- Lista de cuentas bancarias registradas
-- Saldo actual de cada cuenta
-- Estado de conexión con el banco
-- Última sincronización de movimientos
+Justo debajo del titulo "Panel Financiero", se agrega un selector con:
+- Nombre del torneo + badge de estado (Activo / Finalizado)
+- Opcion "Todos los torneos" al inicio
+- Se pre-selecciona automaticamente el torneo activo al cargar
 
-### 2. Formulario para Alta de Cuentas
+### 2. Filtrado de Datos
 
-Permitirá registrar cuentas con:
-- Nombre/Alias de la cuenta (ej: "Cuenta Principal BBVA")
-- Banco (selector con bancos mexicanos)
-- CLABE (18 dígitos, validado)
-- Tipo de cuenta (Cheques, Ahorro)
-- Saldo inicial (opcional)
+Todas las consultas a la base de datos se modifican para filtrar por `torneo_id` cuando hay un torneo seleccionado:
 
-### 3. Vista de Movimientos Bancarios
+| Tabla | Campo de filtro |
+|-------|----------------|
+| ingresos | torneo_id |
+| gastos | torneo_id |
+| presupuestos | torneo_id |
+| pagos | torneo_id |
+| cuentas_por_cobrar | torneo_id |
+| conciliaciones | torneo_id |
 
-Para cada cuenta se podrá ver:
-- Historial de movimientos (ingresos y egresos)
-- Fecha, concepto, referencia, monto
-- Saldo después de cada movimiento
-- Estado de conciliación (si ya está cruzado con registros internos)
+### 3. Tarjetas de Resumen Actualizadas
 
-### 4. Formulario de Transferencia SPEI
+Las 6 tarjetas superiores (Ingresos, Gastos, Balance, Cuentas por Pagar, Cuentas por Cobrar, Gastos por Comprobar) mostraran los totales filtrados por el torneo seleccionado.
 
-Permitirá hacer pagos directos seleccionando:
-- Cuenta origen (de la lista de cuentas propias)
-- Beneficiario (del catálogo de beneficiarios guardados)
-- Monto, concepto y referencia
-- Confirmación de seguridad antes de ejecutar
+### 4. Graficos Actualizados
 
-### 5. Conciliación Automática
+- "Ingresos vs Gastos por Torneo": cuando se filtra por un torneo especifico, muestra desglose mensual en vez de comparacion entre torneos
+- "Distribucion de Gastos": filtra solo las categorias del torneo seleccionado
 
-Panel que cruza los movimientos del banco con los registros del sistema:
-- Compara montos, fechas y referencias
-- Sugiere matches automáticamente
-- Permite aprobar o rechazar sugerencias
+### 5. Componentes hijos
 
-## Componentes a Crear
+Los componentes `InscripcionesPendientes` y `ConciliacionAutomaticaTab` tambien recibiran el `torneoId` seleccionado como prop para filtrar sus datos internamente.
 
-| Archivo | Descripción |
-|---------|-------------|
-| `CuentasBancariasTab.tsx` | Pestaña principal con lista de cuentas |
-| `CuentaBancariaForm.tsx` | Formulario para alta/edición de cuentas |
-| `MovimientosBancariosDialog.tsx` | Modal con historial de movimientos |
-| `TransferenciaSPEIForm.tsx` | Formulario para ejecutar transferencias |
-| `ConciliacionAutomaticaTab.tsx` | Panel de conciliación automática |
+## Archivos a Modificar
 
-## Edge Functions para Integración Bancaria
+| Archivo | Cambio |
+|---------|--------|
+| `src/pages/Finanzas.tsx` | Agregar estado `selectedTorneoId`, selector UI, pasar filtro a queries y a componentes hijos |
+| `src/components/finanzas/InscripcionesPendientes.tsx` | Recibir prop `torneoId` y filtrar inscripciones |
+| `src/components/finanzas/ConciliacionAutomaticaTab.tsx` | Recibir prop `torneoId` y filtrar datos |
 
-| Función | Descripción |
-|---------|-------------|
-| `belvo-connect` | Conectar cuenta con Open Banking |
-| `belvo-sync-transactions` | Descargar estados de cuenta |
-| `belvo-create-transfer` | Ejecutar transferencias SPEI |
-| `belvo-webhook` | Recibir notificaciones de estado |
+## Detalles Tecnicos
 
-## Flujo de Usuario
+### Estado del selector
 
 ```text
-FINANZAS → CUENTAS BANCARIAS
-
-┌─────────────────────────────────────────────────────────────┐
-│  Cuentas Bancarias                    [+ Agregar Cuenta]    │
-├─────────────────────────────────────────────────────────────┤
-│                                                             │
-│  ┌───────────────────────────────────────────────────────┐ │
-│  │ 🏦 Cuenta Principal BBVA          Saldo: $125,430.00  │ │
-│  │    CLABE: ****1234  |  Cheques  |  Sincronizado: Hoy  │ │
-│  │    [Ver Movimientos] [Transferir] [Editar]            │ │
-│  └───────────────────────────────────────────────────────┘ │
-│                                                             │
-│  ┌───────────────────────────────────────────────────────┐ │
-│  │ 🏦 Cuenta Reserva Banorte         Saldo: $50,000.00   │ │
-│  │    CLABE: ****5678  |  Ahorro   |  Sincronizado: Ayer │ │
-│  │    [Ver Movimientos] [Transferir] [Editar]            │ │
-│  └───────────────────────────────────────────────────────┘ │
-│                                                             │
-└─────────────────────────────────────────────────────────────┘
+selectedTorneoId: string | "todos"
+- Inicializado al ID del primer torneo donde activo=true y finalizado=false
+- Si no hay torneo activo, se queda en "todos"
 ```
 
-## Detalles Técnicos
+### Logica de filtrado
 
-### Validaciones
-- CLABE: 18 dígitos con validación de dígito verificador
-- Solo usuarios con rol ADMIN o FINANZAS pueden acceder
-- Las CLABEs se muestran parcialmente (solo últimos 4 dígitos) por seguridad
+Al cambiar el torneo seleccionado, se vuelve a ejecutar `fetchData()` con el filtro aplicado. Las queries de Supabase agregan `.eq("torneo_id", selectedTorneoId)` cuando el valor no es "todos".
 
-### Integración con Belvo
-- Los secretos `BELVO_SECRET_ID` y `BELVO_SECRET_PASSWORD` ya están configurados
-- Se usa para autenticar con el banco y descargar movimientos automáticamente
-- Permite ejecutar transferencias SPEI en tiempo real
+### UI del selector
 
-### Montos
-- Todos los montos en centavos (MXN × 100) consistente con el resto del sistema
+Se usa el componente `Select` existente de shadcn/ui, colocado junto al titulo:
 
-## Secuencia de Implementación
+```text
+Panel Financiero
+Torneo: [ Torneo Marlin 2026 (Activo) v ]
+```
 
-1. Crear componente `CuentaBancariaForm` con validación de CLABE
-2. Crear componente `CuentasBancariasTab` con lista y acciones
-3. Agregar pestaña "Cuentas Bancarias" a Finanzas.tsx
-4. Crear componente `MovimientosBancariosDialog` para ver historial
-5. Crear componente `TransferenciaSPEIForm` para pagos
-6. Crear Edge Functions de Belvo
-7. Crear componente `ConciliacionAutomaticaTab`
-8. Agregar pestaña "Conciliación" a Finanzas.tsx
+## Secuencia de Implementacion
 
+1. Agregar estado `selectedTorneoId` y logica de inicializacion con torneo activo
+2. Agregar componente Select en el header
+3. Modificar `fetchData` para aplicar filtro por torneo en todas las queries
+4. Actualizar calculos de totales para usar datos filtrados
+5. Actualizar graficos para reflejar datos del torneo seleccionado
+6. Pasar `torneoId` como prop a componentes hijos y filtrar internamente
