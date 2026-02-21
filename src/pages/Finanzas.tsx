@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -6,6 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2 } from "lucide-react";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
@@ -15,9 +16,9 @@ import { PresupuestoForm } from "@/components/finanzas/PresupuestoForm";
 import { PagoForm } from "@/components/finanzas/PagoForm";
 import { CuentaPorCobrarForm } from "@/components/finanzas/CuentaPorCobrarForm";
 import { InscripcionesPendientes } from "@/components/finanzas/InscripcionesPendientes";
- import { BeneficiariosTab } from "@/components/finanzas/BeneficiariosTab";
- import { CuentasBancariasTab } from "@/components/finanzas/CuentasBancariasTab";
- import { ConciliacionAutomaticaTab } from "@/components/finanzas/ConciliacionAutomaticaTab";
+import { BeneficiariosTab } from "@/components/finanzas/BeneficiariosTab";
+import { CuentasBancariasTab } from "@/components/finanzas/CuentasBancariasTab";
+import { ConciliacionAutomaticaTab } from "@/components/finanzas/ConciliacionAutomaticaTab";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,6 +42,7 @@ const Finanzas = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
   const [torneosActivos, setTorneosActivos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   
   // Dialog states
   const [ingresoDialogOpen, setIngresoDialogOpen] = useState(false);
@@ -57,8 +59,15 @@ const Finanzas = () => {
 
   useEffect(() => {
     checkAccess();
-    fetchData();
+    fetchTorneos();
   }, []);
+
+  // Fetch data when selectedTorneoId changes
+  useEffect(() => {
+    if (torneos.length > 0 || selectedTorneoId === "todos") {
+      fetchData();
+    }
+  }, [selectedTorneoId]);
 
   const checkAccess = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -78,17 +87,55 @@ const Finanzas = () => {
     }
   };
 
+  const fetchTorneos = async () => {
+    const { data: torneosData } = await supabase
+      .from("torneos")
+      .select("id, nombre, activo, finalizado")
+      .order("created_at", { ascending: false });
+
+    const allTorneos = torneosData || [];
+    setTorneos(allTorneos);
+
+    const activos = allTorneos.filter(t => t.activo === true && t.finalizado === false);
+    setTorneosActivos(activos);
+
+    // Auto-select active tournament
+    if (activos.length > 0) {
+      setSelectedTorneoId(activos[0].id);
+    } else {
+      setSelectedTorneoId("todos");
+      fetchData();
+    }
+  };
+
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [ingresosData, gastosData, presupuestosData, conciliacionesData, pagosData, cuentasPorCobrarData, torneosData] = await Promise.all([
-        supabase.from("ingresos").select("*").order("fecha", { ascending: false }),
-        supabase.from("gastos").select("*").order("fecha", { ascending: false }),
-        supabase.from("presupuestos").select("*"),
-        supabase.from("conciliaciones").select("*").order("fecha", { ascending: false }),
-        supabase.from("pagos").select("*").order("fecha_programada", { ascending: false }),
-        supabase.from("cuentas_por_cobrar").select("*").order("fecha_programada", { ascending: false }),
-        supabase.from("torneos").select("id, nombre, activo, finalizado")
+      const filter = selectedTorneoId !== "todos" ? selectedTorneoId : null;
+
+      let ingresosQ = supabase.from("ingresos").select("*").order("fecha", { ascending: false });
+      let gastosQ = supabase.from("gastos").select("*").order("fecha", { ascending: false });
+      let presupuestosQ = supabase.from("presupuestos").select("*");
+      let conciliacionesQ = supabase.from("conciliaciones").select("*").order("fecha", { ascending: false });
+      let pagosQ = supabase.from("pagos").select("*").order("fecha_programada", { ascending: false });
+      let cuentasPorCobrarQ = supabase.from("cuentas_por_cobrar").select("*").order("fecha_programada", { ascending: false });
+
+      if (filter) {
+        ingresosQ = ingresosQ.eq("torneo_id", filter);
+        gastosQ = gastosQ.eq("torneo_id", filter);
+        presupuestosQ = presupuestosQ.eq("torneo_id", filter);
+        conciliacionesQ = conciliacionesQ.eq("torneo_id", filter);
+        pagosQ = pagosQ.eq("torneo_id", filter);
+        cuentasPorCobrarQ = cuentasPorCobrarQ.eq("torneo_id", filter);
+      }
+
+      const [ingresosData, gastosData, presupuestosData, conciliacionesData, pagosData, cuentasPorCobrarData] = await Promise.all([
+        ingresosQ,
+        gastosQ,
+        presupuestosQ,
+        conciliacionesQ,
+        pagosQ,
+        cuentasPorCobrarQ,
       ]);
 
       setIngresos(ingresosData.data || []);
@@ -97,11 +144,6 @@ const Finanzas = () => {
       setConciliaciones(conciliacionesData.data || []);
       setPagos(pagosData.data || []);
       setCuentasPorCobrar(cuentasPorCobrarData.data || []);
-      setTorneos(torneosData.data || []);
-      
-      // Set active torneos (activo=true AND finalizado=false)
-      const activos = (torneosData.data || []).filter(t => t.activo === true && t.finalizado === false);
-      setTorneosActivos(activos);
     } catch (error) {
       toast.error("Error al cargar datos financieros");
     } finally {
@@ -142,8 +184,34 @@ const Finanzas = () => {
     monto
   }));
 
-  // Ingresos vs Gastos por torneo
-  const ingresosVsGastosPorTorneo = () => {
+  // Ingresos vs Gastos - when filtered by single tournament, show monthly breakdown
+  const ingresosVsGastosChart = () => {
+    if (selectedTorneoId !== "todos") {
+      // Monthly breakdown for single tournament
+      const porMes: Record<string, { mes: string, ingresos: number, gastos: number }> = {};
+      
+      ingresos.forEach(ing => {
+        const fecha = new Date(ing.fecha);
+        const key = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+        const label = fecha.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' });
+        if (!porMes[key]) porMes[key] = { mes: label, ingresos: 0, gastos: 0 };
+        porMes[key].ingresos += ing.monto;
+      });
+
+      gastos.forEach(g => {
+        const fecha = new Date(g.fecha);
+        const key = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
+        const label = fecha.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' });
+        if (!porMes[key]) porMes[key] = { mes: label, ingresos: 0, gastos: 0 };
+        porMes[key].gastos += g.monto;
+      });
+
+      return Object.entries(porMes)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([, v]) => v);
+    }
+
+    // All tournaments view
     const porTorneo: Record<string, { torneo: string, ingresos: number, gastos: number }> = {};
     
     torneos.forEach(torneo => {
@@ -247,6 +315,8 @@ const Finanzas = () => {
   const gastosPorComprobar = gastos.filter(g => !g.comprobante_url);
   const totalGastosPorComprobar = gastosPorComprobar.reduce((sum, g) => sum + g.monto, 0);
 
+  const chartDataKey = selectedTorneoId !== "todos" ? "mes" : "torneo";
+
   if (loading) {
     return (
       <Layout>
@@ -260,9 +330,33 @@ const Finanzas = () => {
   return (
     <Layout>
       <div className="container py-8 space-y-8">
-        <div>
-          <h1 className="text-4xl font-bold mb-2">Panel Financiero</h1>
-          <p className="text-muted-foreground">Gestión completa de ingresos, gastos y presupuestos</p>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h1 className="text-4xl font-bold mb-2">Panel Financiero</h1>
+            <p className="text-muted-foreground">Gestión completa de ingresos, gastos y presupuestos</p>
+          </div>
+          <div className="w-full sm:w-72">
+            <Select value={selectedTorneoId} onValueChange={setSelectedTorneoId}>
+              <SelectTrigger>
+                <SelectValue placeholder="Seleccionar torneo" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="todos">Todos los torneos</SelectItem>
+                {torneos.map((torneo) => (
+                  <SelectItem key={torneo.id} value={torneo.id}>
+                    <span className="flex items-center gap-2">
+                      {torneo.nombre}
+                      {torneo.activo && !torneo.finalizado ? (
+                        <Badge variant="default" className="text-[10px] px-1.5 py-0">Activo</Badge>
+                      ) : torneo.finalizado ? (
+                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Finalizado</Badge>
+                      ) : null}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
 
         {/* Resumen Cards */}
@@ -342,14 +436,18 @@ const Finanzas = () => {
         <div className="grid gap-4 md:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>Ingresos vs Gastos por Torneo</CardTitle>
-              <CardDescription>Comparación de flujo de efectivo por torneo</CardDescription>
+              <CardTitle>
+                {selectedTorneoId !== "todos" ? "Ingresos vs Gastos por Mes" : "Ingresos vs Gastos por Torneo"}
+              </CardTitle>
+              <CardDescription>
+                {selectedTorneoId !== "todos" ? "Desglose mensual del torneo seleccionado" : "Comparación de flujo de efectivo por torneo"}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <ResponsiveContainer width="100%" height={300}>
-                <BarChart data={ingresosVsGastosPorTorneo()}>
+                <BarChart data={ingresosVsGastosChart()}>
                   <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis dataKey="torneo" />
+                  <XAxis dataKey={chartDataKey} />
                   <YAxis />
                   <Tooltip formatter={(value) => formatCurrency(value as number)} />
                   <Legend />
@@ -420,34 +518,34 @@ const Finanzas = () => {
               <TabsTrigger value="conciliaciones" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
                 Conciliaciones
               </TabsTrigger>
-               <TabsTrigger value="beneficiarios" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                 Beneficiarios
-               </TabsTrigger>
-               <TabsTrigger value="cuentas_bancarias" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                 Cuentas Bancarias
-               </TabsTrigger>
-               <TabsTrigger value="conciliacion_auto" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
-                 Conciliación
-               </TabsTrigger>
+              <TabsTrigger value="beneficiarios" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Beneficiarios
+              </TabsTrigger>
+              <TabsTrigger value="cuentas_bancarias" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Cuentas Bancarias
+              </TabsTrigger>
+              <TabsTrigger value="conciliacion_auto" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">
+                Conciliación
+              </TabsTrigger>
             </TabsList>
           </div>
 
           <TabsContent value="inscripciones_pendientes">
-            <InscripcionesPendientes />
+            <InscripcionesPendientes torneoId={selectedTorneoId} />
           </TabsContent>
- 
-           <TabsContent value="beneficiarios">
-             <BeneficiariosTab />
-           </TabsContent>
 
-           <TabsContent value="cuentas_bancarias">
-             <CuentasBancariasTab />
-           </TabsContent>
- 
-           <TabsContent value="conciliacion_auto">
-             <ConciliacionAutomaticaTab />
-           </TabsContent>
- 
+          <TabsContent value="beneficiarios">
+            <BeneficiariosTab />
+          </TabsContent>
+
+          <TabsContent value="cuentas_bancarias">
+            <CuentasBancariasTab />
+          </TabsContent>
+
+          <TabsContent value="conciliacion_auto">
+            <ConciliacionAutomaticaTab torneoId={selectedTorneoId} />
+          </TabsContent>
+
           <TabsContent value="ingresos">
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">

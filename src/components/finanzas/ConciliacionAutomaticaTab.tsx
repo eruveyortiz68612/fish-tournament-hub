@@ -38,7 +38,11 @@
    nombre: string;
  }
  
- export function ConciliacionAutomaticaTab() {
+interface ConciliacionAutomaticaTabProps {
+  torneoId?: string;
+}
+
+export function ConciliacionAutomaticaTab({ torneoId }: ConciliacionAutomaticaTabProps) {
    const [cuentas, setCuentas] = useState<CuentaBancaria[]>([]);
    const [selectedCuenta, setSelectedCuenta] = useState<string>("");
    const [sugerencias, setSugerencias] = useState<SugerenciaConciliacion[]>([]);
@@ -86,10 +90,15 @@
        if (movError) throw movError;
  
        // Fetch ingresos y gastos recientes
-       const [ingresosRes, gastosRes] = await Promise.all([
-         supabase.from("ingresos").select("*").order("fecha", { ascending: false }).limit(100),
-         supabase.from("gastos").select("*").order("fecha", { ascending: false }).limit(100),
-       ]);
+        let ingQ = supabase.from("ingresos").select("*").order("fecha", { ascending: false }).limit(100);
+        let gasQ = supabase.from("gastos").select("*").order("fecha", { ascending: false }).limit(100);
+
+        if (torneoId && torneoId !== "todos") {
+          ingQ = ingQ.eq("torneo_id", torneoId);
+          gasQ = gasQ.eq("torneo_id", torneoId);
+        }
+
+        const [ingresosRes, gastosRes] = await Promise.all([ingQ, gasQ]);
  
        const ingresos: RegistroInterno[] = (ingresosRes.data || []).map((i) => ({
          id: i.id,
