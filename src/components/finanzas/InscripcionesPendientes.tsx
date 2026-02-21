@@ -76,7 +76,11 @@ interface PollaPendiente {
   };
 }
 
-export function InscripcionesPendientes() {
+interface InscripcionesPendientesProps {
+  torneoId?: string;
+}
+
+export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesProps) {
   const [inscripciones, setInscripciones] = useState<InscripcionPendiente[]>([]);
   const [pollasPendientes, setPollasPendientes] = useState<PollaPendiente[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,7 +102,7 @@ export function InscripcionesPendientes() {
   useEffect(() => {
     fetchInscripciones();
     fetchPollasPendientes();
-  }, []);
+  }, [torneoId]);
 
   const toggleRow = (id: string) => {
     setExpandedRows((prev) => {
@@ -115,7 +119,7 @@ export function InscripcionesPendientes() {
   const fetchInscripciones = async () => {
     setLoading(true);
     try {
-      const { data: inscripcionesData, error } = await supabase
+      let query = supabase
         .from("inscripciones")
         .select(`
           id,
@@ -139,6 +143,12 @@ export function InscripcionesPendientes() {
         .eq("estado_pago", "EN_REVISION")
         .eq("metodo_pago", "transferencia")
         .order("created_at", { ascending: true });
+
+      if (torneoId && torneoId !== "todos") {
+        query = query.eq("torneo_id", torneoId);
+      }
+
+      const { data: inscripcionesData, error } = await query;
 
       if (error) throw error;
 
