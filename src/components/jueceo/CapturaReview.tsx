@@ -223,102 +223,111 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess, embedded = f
     });
   };
 
+  const content = (
+    <div className="space-y-4">
+      {/* Media Gallery */}
+      <CapturaMediaGallery 
+        capturaId={captura.id} 
+        primaryMediaUrl={captura.media_url} 
+      />
+
+      {/* Información del equipo */}
+      <div className="grid grid-cols-2 gap-4 p-4 bg-muted/50 rounded-lg">
+        <div>
+          <p className="text-sm font-medium text-muted-foreground">Equipo</p>
+          <p className="font-semibold">{equipo?.nombre}</p>
+        </div>
+        <div>
+          <p className="text-sm font-medium text-muted-foreground">Torneo</p>
+          <p className="font-semibold">{torneo?.nombre}</p>
+        </div>
+      </div>
+
+      {/* Detalles de la captura */}
+      <div className="grid grid-cols-2 gap-4">
+        {captura.tipo === "PESAJE" && (
+          <>
+            <div className="flex items-center gap-2">
+              <Weight className="h-4 w-4 text-muted-foreground" />
+              <div>
+                <p className="text-xs text-muted-foreground">Peso</p>
+                <p className="font-semibold">{captura.peso_lb} lb</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Ruler className="h-4 w-4 text-muted-foreground" />
+              <div>
+                <p className="text-xs text-muted-foreground">Longitud</p>
+                <p className="font-semibold">{captura.longitud_in}"</p>
+              </div>
+            </div>
+          </>
+        )}
+        <div className="flex items-center gap-2">
+          <Award className="h-4 w-4 text-muted-foreground" />
+          <div>
+            <p className="text-xs text-muted-foreground">Puntos calculados</p>
+            <p className="font-semibold text-primary">{calcularPuntos(captura.peso_lb, captura.longitud_in)} pts</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Botones de acción */}
+      {isTorneoFinalizado(torneo) ? (
+        <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg">
+          <p className="text-sm text-destructive font-medium text-center">
+            Torneo finalizado - No se pueden validar más capturas
+          </p>
+        </div>
+      ) : (
+        <div className="flex gap-2 pt-4">
+          <Button
+            className="flex-1"
+            variant="default"
+            onClick={() => handleOpenDialog("PUBLICADO")}
+          >
+            <Check className="h-4 w-4 mr-2" />
+            Aprobar
+          </Button>
+          <Button
+            className="flex-1"
+            variant="destructive"
+            onClick={() => handleOpenDialog("RECHAZADO")}
+          >
+            <X className="h-4 w-4 mr-2" />
+            Rechazar
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <>
-      <Card className="overflow-hidden">
-        <CardHeader className="bg-gradient-to-r from-primary/10 to-secondary/10">
-          <div className="flex justify-between items-start">
-            <div className="space-y-1">
-              <CardTitle className="text-xl">{captura.especie}</CardTitle>
-              <div className="flex gap-2 items-center">
-                <Badge variant="outline">{captura.tipo}</Badge>
-                {captura.tag && <Badge className="bg-success">TAG</Badge>}
+      {embedded ? (
+        content
+      ) : (
+        <Card className="overflow-hidden">
+          <CardHeader className="bg-gradient-to-r from-primary/10 to-secondary/10">
+            <div className="flex justify-between items-start">
+              <div className="space-y-1">
+                <CardTitle className="text-xl">{captura.especie}</CardTitle>
+                <div className="flex gap-2 items-center">
+                  <Badge variant="outline">{captura.tipo}</Badge>
+                  {captura.tag && <Badge className="bg-success">TAG</Badge>}
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-sm text-muted-foreground">ID: {captura.id.slice(0, 8)}</p>
+                <p className="text-xs text-muted-foreground">{formatFecha(captura.created_at)}</p>
               </div>
             </div>
-            <div className="text-right">
-              <p className="text-sm text-muted-foreground">ID: {captura.id.slice(0, 8)}</p>
-              <p className="text-xs text-muted-foreground">{formatFecha(captura.created_at)}</p>
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="pt-6 space-y-4">
-          {/* Media Gallery */}
-          <CapturaMediaGallery 
-            capturaId={captura.id} 
-            primaryMediaUrl={captura.media_url} 
-          />
-
-          {/* Información del equipo */}
-          <div className="grid grid-cols-2 gap-4 p-4 bg-muted/50 rounded-lg">
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Equipo</p>
-              <p className="font-semibold">{equipo?.nombre}</p>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">Torneo</p>
-              <p className="font-semibold">{torneo?.nombre}</p>
-            </div>
-          </div>
-
-          {/* Detalles de la captura */}
-          <div className="grid grid-cols-2 gap-4">
-            {captura.tipo === "PESAJE" && (
-              <>
-                <div className="flex items-center gap-2">
-                  <Weight className="h-4 w-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Peso</p>
-                    <p className="font-semibold">{captura.peso_lb} lb</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Ruler className="h-4 w-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Longitud</p>
-                    <p className="font-semibold">{captura.longitud_in}"</p>
-                  </div>
-                </div>
-              </>
-            )}
-            <div className="flex items-center gap-2">
-              <Award className="h-4 w-4 text-muted-foreground" />
-              <div>
-                <p className="text-xs text-muted-foreground">Puntos calculados</p>
-                <p className="font-semibold text-primary">{calcularPuntos(captura.peso_lb, captura.longitud_in)} pts</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Botones de acción */}
-          {isTorneoFinalizado(torneo) ? (
-            <div className="p-4 bg-destructive/10 border border-destructive/20 rounded-lg">
-              <p className="text-sm text-destructive font-medium text-center">
-                Torneo finalizado - No se pueden validar más capturas
-              </p>
-            </div>
-          ) : (
-            <div className="flex gap-2 pt-4">
-              <Button
-                className="flex-1"
-                variant="default"
-                onClick={() => handleOpenDialog("PUBLICADO")}
-              >
-                <Check className="h-4 w-4 mr-2" />
-                Aprobar
-              </Button>
-              <Button
-                className="flex-1"
-                variant="destructive"
-                onClick={() => handleOpenDialog("RECHAZADO")}
-              >
-                <X className="h-4 w-4 mr-2" />
-                Rechazar
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardHeader>
+          <CardContent className="pt-6">
+            {content}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Dialog de revisión */}
       <Dialog open={dialogOpen} onOpenChange={handleCloseDialog}>
