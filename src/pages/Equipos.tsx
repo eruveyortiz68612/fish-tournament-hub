@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useNavigate } from "react-router-dom";
 import Layout from "@/components/Layout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy } from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { SignedImage } from "@/components/SignedImage";
 
@@ -19,6 +20,8 @@ const Equipos = () => {
   const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   const [loading, setLoading] = useState(true);
   const [selectedImage, setSelectedImage] = useState<{ url: string; bucket: string; title: string } | null>(null);
+  const [selectedEquipo, setSelectedEquipo] = useState<any | null>(null);
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -79,7 +82,6 @@ const Equipos = () => {
     try {
       setLoading(true);
       
-      // Fetch inscripciones primero (con o sin filtro de torneo)
       let inscripcionesQuery = supabase
         .from("inscripciones")
         .select(`
@@ -95,10 +97,8 @@ const Equipos = () => {
       const { data: inscripcionesData, error: inscripcionesError } = await inscripcionesQuery;
       if (inscripcionesError) throw inscripcionesError;
 
-      // Obtener los IDs de equipos de las inscripciones filtradas
       const equipoIds = inscripcionesData?.map(i => i.equipo_id) || [];
       
-      // Si hay filtro de torneo y no hay equipos, no hacer query
       if (torneoId && torneoId !== "todos" && equipoIds.length === 0) {
         setEquipos([]);
         setInscripciones([]);
@@ -106,7 +106,6 @@ const Equipos = () => {
         return;
       }
 
-      // Fetch equipos con participantes
       let equiposQuery = supabase
         .from("equipos")
         .select(`
@@ -115,7 +114,6 @@ const Equipos = () => {
         `)
         .order("created_at", { ascending: false });
       
-      // Si hay filtro de torneo, filtrar por equipos con inscripción en ese torneo
       if (torneoId && torneoId !== "todos" && equipoIds.length > 0) {
         equiposQuery = equiposQuery.in("id", equipoIds);
       }
@@ -137,6 +135,50 @@ const Equipos = () => {
     return inscripciones.find(i => i.equipo_id === equipoId);
   };
 
+  const toggleGroup = (status: string) => {
+    setCollapsedGroups(prev => ({ ...prev, [status]: !prev[status] }));
+  };
+
+  // Group equipos by estado
+  const groupedEquipos = equipos.reduce((acc, eq) => {
+    const status = eq.estado || "sin_estado";
+    if (!acc[status]) acc[status] = [];
+    acc[status].push(eq);
+    return acc;
+  }, {} as Record<string, any[]>);
+
+  const statusOrder = ["activo", "inactivo", "sin_estado"];
+  const sortedGroups = Object.keys(groupedEquipos).sort(
+    (a, b) => (statusOrder.indexOf(a) === -1 ? 99 : statusOrder.indexOf(a)) - (statusOrder.indexOf(b) === -1 ? 99 : statusOrder.indexOf(b))
+  );
+
+  const statusLabel = (s: string) => {
+    if (s === "activo") return "Activos";
+    if (s === "inactivo") return "Inactivos";
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+
+  const statusBadgeVariant = (s: string): "default" | "secondary" | "outline" => {
+    if (s === "activo") return "default";
+    if (s === "inactivo") return "secondary";
+    return "outline";
+  };
+
+  const getEstadoPago = (equipoId: string) => {
+    const insc = getEquipoInscripcion(equipoId);
+    if (!insc) return null;
+    return insc.estado_pago;
+  };
+
+  const pagoBadge = (estado: string | null) => {
+    if (!estado) return <span className="text-muted-foreground text-xs">Sin inscripción</span>;
+    if (estado === "PAGADO") return <Badge variant="default" className="text-xs">Pagado</Badge>;
+    if (estado === "RECHAZADO") return <Badge variant="destructive" className="text-xs">Rechazado</Badge>;
+    return <Badge variant="outline" className="text-xs">En revisión</Badge>;
+  };
+
+  const selectedInscripcion = selectedEquipo ? getEquipoInscripcion(selectedEquipo.id) : null;
+
   if (loading) {
     return (
       <Layout>
@@ -155,7 +197,7 @@ const Equipos = () => {
           
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
             <p className="text-muted-foreground">
-              Selecciona un torneo para ver los equipos inscritos
+              {equipos.length} equipo{equipos.length !== 1 ? "s" : ""} registrado{equipos.length !== 1 ? "s" : ""}
             </p>
             
             <div className="w-full sm:w-auto sm:min-w-[300px]">
@@ -198,82 +240,207 @@ const Equipos = () => {
             </CardContent>
           </Card>
         ) : (
-          <div className="grid gap-6">
-            {equipos.map((equipo) => {
-              const inscripcion = getEquipoInscripcion(equipo.id);
+          <div className="space-y-4">
+            {sortedGroups.map((status) => {
+              const group = groupedEquipos[status];
+              const isOpen = !collapsedGroups[status];
               return (
-                <Card key={equipo.id}>
-                  <CardHeader>
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <CardTitle className="text-2xl mb-2">{equipo.nombre}</CardTitle>
-                        <div className="flex gap-2 flex-wrap">
-                          <Badge variant={equipo.estado === "activo" ? "default" : "secondary"}>
-                            {equipo.estado}
-                          </Badge>
-                          {inscripcion && (
-                            <Badge variant={inscripcion.estado_pago === "pagado" ? "default" : "outline"}>
-                              {inscripcion.estado_pago === "pagado" ? "Pagado" : "Pendiente de pago"}
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-                      {inscripcion && (
-                        <div className="text-right text-sm text-muted-foreground">
-                          <p className="font-semibold">{inscripcion.torneos?.nombre}</p>
-                        </div>
-                      )}
+                <Collapsible key={status} open={isOpen} onOpenChange={() => toggleGroup(status)}>
+                  <CollapsibleTrigger className="flex items-center gap-3 w-full py-3 px-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-pointer">
+                    {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                    <Badge variant={statusBadgeVariant(status)}>{statusLabel(status)}</Badge>
+                    <span className="text-sm text-muted-foreground">({group.length})</span>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <Card className="mt-2">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Equipo</TableHead>
+                            <TableHead>Capitán</TableHead>
+                            <TableHead className="text-center">Participantes</TableHead>
+                            <TableHead>Pago</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {group.map((equipo: any) => (
+                            <TableRow
+                              key={equipo.id}
+                              className="cursor-pointer hover:bg-muted/50 transition-colors"
+                              onClick={() => setSelectedEquipo(equipo)}
+                            >
+                              <TableCell className="font-medium">{equipo.nombre}</TableCell>
+                              <TableCell className="text-muted-foreground">{equipo.capitan}</TableCell>
+                              <TableCell className="text-center">{equipo.participantes?.length || 0}</TableCell>
+                              <TableCell>{pagoBadge(getEstadoPago(equipo.id))}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </Card>
+                  </CollapsibleContent>
+                </Collapsible>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Modal de detalle del equipo */}
+        <Dialog open={!!selectedEquipo} onOpenChange={(open) => { if (!open) setSelectedEquipo(null); }}>
+          <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-2xl">{selectedEquipo?.nombre}</DialogTitle>
+              <DialogDescription className="flex gap-2 items-center pt-1">
+                <Badge variant={selectedEquipo?.estado === "activo" ? "default" : "secondary"}>
+                  {selectedEquipo?.estado}
+                </Badge>
+                {selectedInscripcion && pagoBadge(selectedInscripcion.estado_pago)}
+              </DialogDescription>
+            </DialogHeader>
+
+            {selectedEquipo && (
+              <div className="space-y-6 mt-2">
+                {/* Info del equipo */}
+                <div className="grid sm:grid-cols-3 gap-4">
+                  <div className="flex items-start space-x-3">
+                    <Users className="h-5 w-5 text-muted-foreground mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium">Capitán</p>
+                      <p className="text-sm text-muted-foreground">{selectedEquipo.capitan}</p>
                     </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-6">
-                      {/* Info del equipo */}
-                      <div className="grid md:grid-cols-3 gap-4">
+                  </div>
+                  <div className="flex items-start space-x-3">
+                    <Phone className="h-5 w-5 text-muted-foreground mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium">Contacto</p>
+                      <p className="text-sm text-muted-foreground">{selectedEquipo.contacto}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-start space-x-3">
+                    <FileCheck className="h-5 w-5 text-muted-foreground mt-0.5" />
+                    <div>
+                      <p className="text-sm font-medium">Permiso</p>
+                      <p className="text-sm text-muted-foreground">{selectedEquipo.permiso_num}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Vigencia: {new Date(selectedEquipo.permiso_vigencia).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Foto del permiso */}
+                {selectedEquipo.permiso_foto_url && (
+                  <div>
+                    <h4 className="text-sm font-semibold mb-3 flex items-center">
+                      <Image className="h-4 w-4 mr-2" />
+                      Foto del Permiso de Pesca
+                    </h4>
+                    <div 
+                      className="relative w-full max-w-sm cursor-pointer rounded-lg overflow-hidden border hover:opacity-80 transition-opacity"
+                      onClick={() => {
+                        setSelectedEquipo(null);
+                        setTimeout(() => setSelectedImage({ 
+                          url: selectedEquipo.permiso_foto_url, 
+                          bucket: 'permisos', 
+                          title: 'Permiso de Pesca' 
+                        }), 150);
+                      }}
+                    >
+                      <SignedImage
+                        path={selectedEquipo.permiso_foto_url}
+                        bucket="permisos"
+                        alt="Permiso de pesca"
+                        className="w-full h-auto"
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      Haz clic en la imagen para verla en tamaño completo
+                    </p>
+                  </div>
+                )}
+
+                {/* Información de inscripción */}
+                {selectedInscripcion && (
+                  <>
+                    <Separator />
+                    <div>
+                      <h4 className="text-sm font-semibold mb-3 flex items-center">
+                        <Receipt className="h-4 w-4 mr-2" />
+                        Información de Inscripción
+                      </h4>
+                      <div className="grid sm:grid-cols-3 gap-4">
                         <div className="flex items-start space-x-3">
-                          <Users className="h-5 w-5 text-muted-foreground mt-0.5" />
+                          <DollarSign className="h-5 w-5 text-muted-foreground mt-0.5" />
                           <div>
-                            <p className="text-sm font-medium">Capitán</p>
-                            <p className="text-sm text-muted-foreground">{equipo.capitan}</p>
+                            <p className="text-sm font-medium">Total</p>
+                            <p className="text-sm text-muted-foreground">${(selectedInscripcion.total / 100).toLocaleString()}</p>
                           </div>
                         </div>
                         <div className="flex items-start space-x-3">
-                          <Phone className="h-5 w-5 text-muted-foreground mt-0.5" />
+                          <CreditCard className="h-5 w-5 text-muted-foreground mt-0.5" />
                           <div>
-                            <p className="text-sm font-medium">Contacto</p>
-                            <p className="text-sm text-muted-foreground">{equipo.contacto}</p>
+                            <p className="text-sm font-medium">Método de Pago</p>
+                            <p className="text-sm text-muted-foreground">{selectedInscripcion.metodo_pago}</p>
                           </div>
                         </div>
+                        {selectedInscripcion.referencia && (
+                          <div className="flex items-start space-x-3">
+                            <FileCheck className="h-5 w-5 text-muted-foreground mt-0.5" />
+                            <div>
+                              <p className="text-sm font-medium">Referencia</p>
+                              <p className="text-sm text-muted-foreground">{selectedInscripcion.referencia}</p>
+                            </div>
+                          </div>
+                        )}
                         <div className="flex items-start space-x-3">
-                          <FileCheck className="h-5 w-5 text-muted-foreground mt-0.5" />
+                          <Calendar className="h-5 w-5 text-muted-foreground mt-0.5" />
                           <div>
-                            <p className="text-sm font-medium">Permiso</p>
-                            <p className="text-sm text-muted-foreground">{equipo.permiso_num}</p>
-                            <p className="text-xs text-muted-foreground">
-                              Vigencia: {new Date(equipo.permiso_vigencia).toLocaleDateString()}
+                            <p className="text-sm font-medium">Fecha de Inscripción</p>
+                            <p className="text-sm text-muted-foreground">
+                              {new Date(selectedInscripcion.created_at).toLocaleDateString('es-ES', {
+                                year: 'numeric',
+                                month: 'long',
+                                day: 'numeric'
+                              })}
                             </p>
                           </div>
                         </div>
                       </div>
 
-                      {/* Foto del permiso */}
-                      {equipo.permiso_foto_url && (
-                        <div>
-                          <h4 className="text-sm font-semibold mb-3 flex items-center">
-                            <Image className="h-4 w-4 mr-2" />
-                            Foto del Permiso de Pesca
-                          </h4>
+                      {/* Pollas seleccionadas */}
+                      {selectedInscripcion.inscripcion_pollas && selectedInscripcion.inscripcion_pollas.length > 0 && (
+                        <div className="mt-4">
+                          <p className="text-sm font-medium mb-2">Pollas Seleccionadas:</p>
+                          <div className="flex gap-2 flex-wrap">
+                            {selectedInscripcion.inscripcion_pollas.map((ip: any) => (
+                              <Badge key={ip.id} variant="secondary">
+                                {ip.pollas?.nombre} - ${(ip.aporte / 100).toLocaleString()}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Ficha de pago */}
+                      {selectedInscripcion.ficha_url && (
+                        <div className="mt-4">
+                          <p className="text-sm font-medium mb-2">Ficha de Pago:</p>
                           <div 
                             className="relative w-full max-w-sm cursor-pointer rounded-lg overflow-hidden border hover:opacity-80 transition-opacity"
-                            onClick={() => setSelectedImage({ 
-                              url: equipo.permiso_foto_url, 
-                              bucket: 'permisos', 
-                              title: 'Permiso de Pesca' 
-                            })}
+                            onClick={() => {
+                              const fichaUrl = selectedInscripcion.ficha_url;
+                              setSelectedEquipo(null);
+                              setTimeout(() => setSelectedImage({ 
+                                url: fichaUrl, 
+                                bucket: 'comprobantes', 
+                                title: 'Ficha de Pago' 
+                              }), 150);
+                            }}
                           >
                             <SignedImage
-                              path={equipo.permiso_foto_url}
-                              bucket="permisos"
-                              alt="Permiso de pesca"
+                              path={selectedInscripcion.ficha_url}
+                              bucket="comprobantes"
+                              alt="Ficha de pago"
                               className="w-full h-auto"
                             />
                           </div>
@@ -282,146 +449,59 @@ const Equipos = () => {
                           </p>
                         </div>
                       )}
-
-                      {/* Información de inscripción */}
-                      {inscripcion && (
-                        <>
-                          <Separator />
-                          <div>
-                            <h4 className="text-sm font-semibold mb-3 flex items-center">
-                              <Receipt className="h-4 w-4 mr-2" />
-                              Información de Inscripción
-                            </h4>
-                            <div className="grid md:grid-cols-3 gap-4">
-                              <div className="flex items-start space-x-3">
-                                <DollarSign className="h-5 w-5 text-muted-foreground mt-0.5" />
-                                <div>
-                                  <p className="text-sm font-medium">Total</p>
-                                  <p className="text-sm text-muted-foreground">${(inscripcion.total / 100).toLocaleString()}</p>
-                                </div>
-                              </div>
-                              <div className="flex items-start space-x-3">
-                                <CreditCard className="h-5 w-5 text-muted-foreground mt-0.5" />
-                                <div>
-                                  <p className="text-sm font-medium">Método de Pago</p>
-                                  <p className="text-sm text-muted-foreground">{inscripcion.metodo_pago}</p>
-                                </div>
-                              </div>
-                              {inscripcion.referencia && (
-                                <div className="flex items-start space-x-3">
-                                  <FileCheck className="h-5 w-5 text-muted-foreground mt-0.5" />
-                                  <div>
-                                    <p className="text-sm font-medium">Referencia</p>
-                                    <p className="text-sm text-muted-foreground">{inscripcion.referencia}</p>
-                                  </div>
-                                </div>
-                              )}
-                              <div className="flex items-start space-x-3">
-                                <Calendar className="h-5 w-5 text-muted-foreground mt-0.5" />
-                                <div>
-                                  <p className="text-sm font-medium">Fecha de Inscripción</p>
-                                  <p className="text-sm text-muted-foreground">
-                                    {new Date(inscripcion.created_at).toLocaleDateString('es-ES', {
-                                      year: 'numeric',
-                                      month: 'long',
-                                      day: 'numeric'
-                                    })}
-                                  </p>
-                                </div>
-                              </div>
-                            </div>
-
-                            {/* Pollas seleccionadas */}
-                            {inscripcion.inscripcion_pollas && inscripcion.inscripcion_pollas.length > 0 && (
-                              <div className="mt-4">
-                                <p className="text-sm font-medium mb-2">Pollas Seleccionadas:</p>
-                                <div className="flex gap-2 flex-wrap">
-                                  {inscripcion.inscripcion_pollas.map((ip: any) => (
-                                    <Badge key={ip.id} variant="secondary">
-                                      {ip.pollas?.nombre} - ${(ip.aporte / 100).toLocaleString()}
-                                    </Badge>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Ficha de pago */}
-                            {inscripcion.ficha_url && (
-                              <div className="mt-4">
-                                <p className="text-sm font-medium mb-2">Ficha de Pago:</p>
-                                <div 
-                                  className="relative w-full max-w-sm cursor-pointer rounded-lg overflow-hidden border hover:opacity-80 transition-opacity"
-                                  onClick={() => setSelectedImage({ 
-                                    url: inscripcion.ficha_url, 
-                                    bucket: 'comprobantes', 
-                                    title: 'Ficha de Pago' 
-                                  })}
-                                >
-                                  <SignedImage
-                                    path={inscripcion.ficha_url}
-                                    bucket="comprobantes"
-                                    alt="Ficha de pago"
-                                    className="w-full h-auto"
-                                  />
-                                </div>
-                                <p className="text-xs text-muted-foreground mt-2">
-                                  Haz clic en la imagen para verla en tamaño completo
-                                </p>
-                              </div>
-                            )}
-                          </div>
-                        </>
-                      )}
-
-                      {/* Participantes */}
-                      {equipo.participantes && equipo.participantes.length > 0 && (
-                        <div>
-                          <h4 className="text-sm font-semibold mb-3 flex items-center">
-                            <Users className="h-4 w-4 mr-2" />
-                            Participantes ({equipo.participantes.length})
-                          </h4>
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Nombre</TableHead>
-                                <TableHead>Rol</TableHead>
-                                <TableHead>Reglamento</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {equipo.participantes.map((participante: any) => (
-                                <TableRow key={participante.id}>
-                                  <TableCell className="font-medium">{participante.nombre}</TableCell>
-                                  <TableCell>{participante.rol_en_equipo}</TableCell>
-                                  <TableCell>
-                                    {participante.acepta_reglamento ? (
-                                      <Badge variant="default" className="text-xs">Aceptado</Badge>
-                                    ) : (
-                                      <Badge variant="outline" className="text-xs">Pendiente</Badge>
-                                    )}
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
-                        </div>
-                      )}
-
-                      <div className="flex items-center text-xs text-muted-foreground">
-                        <Calendar className="h-3 w-3 mr-1" />
-                        Registrado el {new Date(equipo.created_at).toLocaleDateString('es-ES', { 
-                          year: 'numeric', 
-                          month: 'long', 
-                          day: 'numeric' 
-                        })}
-                      </div>
                     </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
-        )}
+                  </>
+                )}
+
+                {/* Participantes */}
+                {selectedEquipo.participantes && selectedEquipo.participantes.length > 0 && (
+                  <>
+                    <Separator />
+                    <div>
+                      <h4 className="text-sm font-semibold mb-3 flex items-center">
+                        <Users className="h-4 w-4 mr-2" />
+                        Participantes ({selectedEquipo.participantes.length})
+                      </h4>
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Nombre</TableHead>
+                            <TableHead>Rol</TableHead>
+                            <TableHead>Reglamento</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {selectedEquipo.participantes.map((participante: any) => (
+                            <TableRow key={participante.id}>
+                              <TableCell className="font-medium">{participante.nombre}</TableCell>
+                              <TableCell>{participante.rol_en_equipo}</TableCell>
+                              <TableCell>
+                                {participante.acepta_reglamento ? (
+                                  <Badge variant="default" className="text-xs">Aceptado</Badge>
+                                ) : (
+                                  <Badge variant="outline" className="text-xs">Pendiente</Badge>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </>
+                )}
+
+                <div className="flex items-center text-xs text-muted-foreground">
+                  <Calendar className="h-3 w-3 mr-1" />
+                  Registrado el {new Date(selectedEquipo.created_at).toLocaleDateString('es-ES', { 
+                    year: 'numeric', 
+                    month: 'long', 
+                    day: 'numeric' 
+                  })}
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
 
         {/* Dialog para ver la imagen en tamaño completo */}
         <Dialog open={!!selectedImage} onOpenChange={() => setSelectedImage(null)}>
