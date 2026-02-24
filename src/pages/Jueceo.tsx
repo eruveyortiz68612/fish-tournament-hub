@@ -5,9 +5,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { toast } from "sonner";
 import { CapturaReview } from "@/components/jueceo/CapturaReview";
-import { Trophy, CheckCircle, XCircle, Clock } from "lucide-react";
+import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
+import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler } from "lucide-react";
 
 const Jueceo = () => {
   const [capturasReportadas, setCapturasReportadas] = useState<any[]>([]);
@@ -17,6 +20,8 @@ const Jueceo = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
   const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   const [loading, setLoading] = useState(true);
+  const [selectedCaptura, setSelectedCaptura] = useState<any | null>(null);
+  const [detailTab, setDetailTab] = useState<"pendientes" | "aprobadas" | "rechazadas">("pendientes");
 
   useEffect(() => {
     checkAccess();
@@ -92,6 +97,89 @@ const Jueceo = () => {
 
   const getEquipo = (equipoId: string) => equipos.find(e => e.id === equipoId);
   const getTorneo = (torneoId: string) => torneos.find(t => t.id === torneoId);
+
+  const formatFecha = (fecha: string) => {
+    return new Date(fecha).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  };
+
+  const handleRowClick = (captura: any, tab: "pendientes" | "aprobadas" | "rechazadas") => {
+    setSelectedCaptura(captura);
+    setDetailTab(tab);
+  };
+
+  const handleDetailClose = () => {
+    setSelectedCaptura(null);
+  };
+
+  const handleSuccess = () => {
+    setSelectedCaptura(null);
+    fetchData();
+  };
+
+  const renderCapturaTable = (capturas: any[], tab: "pendientes" | "aprobadas" | "rechazadas", emptyIcon: React.ReactNode, emptyTitle: string) => {
+    if (capturas.length === 0) {
+      return (
+        <Card>
+          <CardContent className="py-12 text-center">
+            {emptyIcon}
+            <h3 className="text-xl font-semibold mb-2">{emptyTitle}</h3>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    return (
+      <Card>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Especie</TableHead>
+              <TableHead>Tipo</TableHead>
+              <TableHead className="hidden md:table-cell">Equipo</TableHead>
+              <TableHead className="hidden md:table-cell">Fecha</TableHead>
+              <TableHead className="text-right">
+                {tab === "rechazadas" ? "Motivo" : "Puntos"}
+              </TableHead>
+              <TableHead className="w-8"></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {capturas.map((captura) => (
+              <TableRow
+                key={captura.id}
+                className="cursor-pointer"
+                onClick={() => handleRowClick(captura, tab)}
+              >
+                <TableCell className="font-medium">{captura.especie}</TableCell>
+                <TableCell>
+                  <Badge variant="outline" className="text-xs">{captura.tipo}</Badge>
+                </TableCell>
+                <TableCell className="hidden md:table-cell text-muted-foreground">
+                  {getEquipo(captura.equipo_id)?.nombre || "—"}
+                </TableCell>
+                <TableCell className="hidden md:table-cell text-muted-foreground">
+                  {formatFecha(captura.created_at)}
+                </TableCell>
+                <TableCell className="text-right">
+                  {tab === "rechazadas" ? (
+                    <span className="text-sm text-muted-foreground truncate max-w-[120px] inline-block">
+                      {captura.motivo_rechazo?.slice(0, 30) || "—"}
+                      {captura.motivo_rechazo && captura.motivo_rechazo.length > 30 ? "…" : ""}
+                    </span>
+                  ) : (
+                    <span className="font-semibold text-primary">{captura.puntos ?? 0} pts</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </Card>
+    );
+  };
 
   if (loading && torneos.length === 0) {
     return (
@@ -187,118 +275,129 @@ const Jueceo = () => {
           </TabsList>
 
           <TabsContent value="pendientes">
-            {capturasReportadas.length > 0 ? (
-              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-                {capturasReportadas.map((captura) => (
-                  <CapturaReview
-                    key={captura.id}
-                    captura={captura}
-                    equipo={getEquipo(captura.equipo_id)}
-                    torneo={getTorneo(captura.torneo_id)}
-                    onSuccess={fetchData}
-                  />
-                ))}
-              </div>
-            ) : (
-              <Card>
-                <CardContent className="py-12 text-center">
-                  <Trophy className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="text-xl font-semibold mb-2">No hay capturas pendientes</h3>
-                  <p className="text-muted-foreground">
-                    Todas las capturas han sido revisadas
-                  </p>
-                </CardContent>
-              </Card>
+            {renderCapturaTable(
+              capturasReportadas,
+              "pendientes",
+              <Trophy className="h-16 w-16 mx-auto text-muted-foreground mb-4" />,
+              "No hay capturas pendientes"
             )}
           </TabsContent>
 
           <TabsContent value="aprobadas">
-            {capturasPublicadas.length > 0 ? (
-              <div className="space-y-4">
-                {capturasPublicadas.map((captura) => (
-                  <Card key={captura.id}>
-                    <CardContent className="pt-6">
-                      <div className="flex justify-between items-start">
-                        <div className="space-y-2">
-                          <div className="flex gap-2 items-center">
-                            <h3 className="font-semibold text-lg">{captura.especie}</h3>
-                            <Badge variant="outline">{captura.tipo}</Badge>
-                            <Badge className="bg-success">Aprobada</Badge>
-                          </div>
-                          <p className="text-sm text-muted-foreground">
-                            Equipo: {getEquipo(captura.equipo_id)?.nombre}
-                          </p>
-                          {captura.tipo === "PESAJE" && (
-                            <p className="text-sm">
-                              Peso: {captura.peso_lb} lb | Longitud: {captura.longitud_in}"
-                            </p>
-                          )}
-                        </div>
-                        <div className="text-right">
-                          <div className="text-2xl font-bold text-primary">{captura.puntos} pts</div>
-                          <p className="text-xs text-muted-foreground">
-                            {new Date(captura.created_at).toLocaleDateString('es-ES')}
-                          </p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            ) : (
-              <Card>
-                <CardContent className="py-12 text-center">
-                  <CheckCircle className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="text-xl font-semibold mb-2">No hay capturas aprobadas</h3>
-                </CardContent>
-              </Card>
+            {renderCapturaTable(
+              capturasPublicadas,
+              "aprobadas",
+              <CheckCircle className="h-16 w-16 mx-auto text-muted-foreground mb-4" />,
+              "No hay capturas aprobadas"
             )}
           </TabsContent>
 
           <TabsContent value="rechazadas">
-            {capturasRechazadas.length > 0 ? (
-              <div className="space-y-4">
-                {capturasRechazadas.map((captura) => (
-                  <Card key={captura.id}>
-                    <CardContent className="pt-6">
-                      <div className="space-y-3">
-                        <div className="flex justify-between items-start">
-                          <div className="space-y-2">
-                            <div className="flex gap-2 items-center">
-                              <h3 className="font-semibold text-lg">{captura.especie}</h3>
-                              <Badge variant="outline">{captura.tipo}</Badge>
-                              <Badge variant="destructive">Rechazada</Badge>
-                            </div>
-                            <p className="text-sm text-muted-foreground">
-                              Equipo: {getEquipo(captura.equipo_id)?.nombre}
-                            </p>
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            {new Date(captura.created_at).toLocaleDateString('es-ES')}
-                          </p>
-                        </div>
-                        {captura.motivo_rechazo && (
-                          <div className="p-3 bg-destructive/10 rounded-lg">
-                            <p className="text-sm font-medium mb-1">Motivo del rechazo:</p>
-                            <p className="text-sm text-muted-foreground">{captura.motivo_rechazo}</p>
-                          </div>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
-            ) : (
-              <Card>
-                <CardContent className="py-12 text-center">
-                  <XCircle className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
-                  <h3 className="text-xl font-semibold mb-2">No hay capturas rechazadas</h3>
-                </CardContent>
-              </Card>
+            {renderCapturaTable(
+              capturasRechazadas,
+              "rechazadas",
+              <XCircle className="h-16 w-16 mx-auto text-muted-foreground mb-4" />,
+              "No hay capturas rechazadas"
             )}
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Detail Dialog */}
+      {selectedCaptura && detailTab === "pendientes" && (
+        <Dialog open={!!selectedCaptura} onOpenChange={handleDetailClose}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Revisar Captura</DialogTitle>
+            </DialogHeader>
+            <CapturaReview
+              captura={selectedCaptura}
+              equipo={getEquipo(selectedCaptura.equipo_id)}
+              torneo={getTorneo(selectedCaptura.torneo_id)}
+              onSuccess={handleSuccess}
+              embedded
+            />
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {selectedCaptura && detailTab !== "pendientes" && (
+        <Dialog open={!!selectedCaptura} onOpenChange={handleDetailClose}>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                {selectedCaptura.especie}
+                <Badge variant="outline">{selectedCaptura.tipo}</Badge>
+                {detailTab === "aprobadas" && <Badge className="bg-success">Aprobada</Badge>}
+                {detailTab === "rechazadas" && <Badge variant="destructive">Rechazada</Badge>}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <CapturaMediaGallery
+                capturaId={selectedCaptura.id}
+                primaryMediaUrl={selectedCaptura.media_url}
+              />
+
+              <div className="grid grid-cols-2 gap-4 p-4 bg-muted/50 rounded-lg">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Equipo</p>
+                  <p className="font-semibold">{getEquipo(selectedCaptura.equipo_id)?.nombre}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Torneo</p>
+                  <p className="font-semibold">{getTorneo(selectedCaptura.torneo_id)?.nombre}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                {selectedCaptura.tipo === "PESAJE" && (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <Weight className="h-4 w-4 text-muted-foreground" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Peso</p>
+                        <p className="font-semibold">{selectedCaptura.peso_lb} lb</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Ruler className="h-4 w-4 text-muted-foreground" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Longitud</p>
+                        <p className="font-semibold">{selectedCaptura.longitud_in}"</p>
+                      </div>
+                    </div>
+                  </>
+                )}
+                <div className="flex items-center gap-2">
+                  <Award className="h-4 w-4 text-muted-foreground" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Puntos</p>
+                    <p className="font-semibold text-primary">{selectedCaptura.puntos} pts</p>
+                  </div>
+                </div>
+                {selectedCaptura.tag && (
+                  <div>
+                    <Badge className="bg-success">TAG</Badge>
+                  </div>
+                )}
+              </div>
+
+              {detailTab === "rechazadas" && selectedCaptura.motivo_rechazo && (
+                <div className="p-3 bg-destructive/10 rounded-lg">
+                  <p className="text-sm font-medium mb-1">Motivo del rechazo:</p>
+                  <p className="text-sm text-muted-foreground">{selectedCaptura.motivo_rechazo}</p>
+                </div>
+              )}
+
+              <p className="text-xs text-muted-foreground">
+                Reportada: {new Date(selectedCaptura.created_at).toLocaleDateString('es-ES', {
+                  year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit'
+                })}
+              </p>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
     </Layout>
   );
 };
