@@ -1,65 +1,66 @@
 
-# Plan: Rediseño de la Página de Equipos - Vista de Lista Compacta con Detalle al Click
+
+# Plan: Rediseno de la Pagina de Jueceo - Vista de Lista Compacta con Detalle al Click
 
 ## Problema Actual
 
-La página de Equipos muestra cada equipo como una tarjeta grande con TODA la información expandida (capitán, contacto, permiso, inscripción, pollas, participantes, ficha de pago). Esto hace que la lista sea muy larga y difícil de navegar, especialmente con muchos equipos.
+Las capturas en cada tab (Pendientes, Aprobadas, Rechazadas) se muestran como tarjetas grandes con toda la informacion expandida (galeria de fotos, datos del equipo, detalles de peso/longitud, botones de accion). Esto ocupa mucho espacio y dificulta la navegacion cuando hay muchas capturas.
 
-## Solución
+## Solucion
 
-Cambiar a una **vista de lista compacta agrupada por estado**, donde cada equipo se muestra en una sola fila con información resumida. Al hacer click en un equipo, se abre un Dialog/modal con todo el detalle completo.
+Cambiar a una **vista de tabla compacta** en cada tab, donde cada captura se muestra en una sola fila con informacion resumida. Al hacer click en una fila, se abre un Dialog con el detalle completo y las acciones de aprobar/rechazar.
 
-## Diseño Visual
+## Diseno Visual
 
 ```text
-Equipos Registrados          [Torneo: Marlin 2026 (Activo) v]
+Tab: Pendientes (5)
 
---- Activos (12) -------------------------------------------
-  Equipo              Capitán         Participantes  Pago       
-  Los Marlines        Juan Pérez      4              Pagado    >
-  Team Dorado         María López     3              Pendiente >
-  Barracudas FC       Carlos Ruiz     5              Pagado    >
-
---- Inactivos (2) ------------------------------------------
-  Equipo              Capitán         Participantes  Pago
-  Los Tiburones       Pedro Gómez     4              Pagado    >
-  Delfines MX         Ana Torres      3              Pagado    >
+  Especie          Tipo        Equipo          Fecha          Puntos Est.
+  Marlin Azul      LIBERACION  Los Marlines    24/02/2026     300 pts    >
+  Dorado           PESAJE      Team Dorado     23/02/2026     250 pts    >
+  Marlin Blanco    LIBERACION  Barracudas      23/02/2026     100 pts    >
 ```
 
-Al hacer click en una fila se abre un modal con:
-- Información del equipo (capitán, contacto, permiso, foto de permiso)
-- Información de inscripción (total, método de pago, referencia, fecha)
-- Pollas seleccionadas
-- Ficha de pago (imagen)
-- Lista de participantes
+Al hacer click en una fila se abre un Dialog con:
+- Galeria de fotos/videos (CapturaMediaGallery)
+- Info del equipo y torneo
+- Detalles de peso, longitud, puntos calculados
+- Botones de Aprobar / Rechazar (solo en Pendientes)
+- Motivo de rechazo (en tab Rechazadas)
 
-## Cambios en `src/pages/Equipos.tsx`
+## Cambios
 
-### 1. Nuevo estado para el equipo seleccionado
-- Agregar `selectedEquipo` para controlar qué equipo mostrar en el modal de detalle
+### 1. Tab Pendientes
+- Reemplazar el grid de tarjetas `CapturaReview` por una tabla compacta
+- Columnas: Especie, Tipo (badge), Equipo, Fecha, Puntos estimados
+- Click en fila abre Dialog con el contenido completo de `CapturaReview` + botones de accion
 
-### 2. Agrupar equipos por estado
-- Separar la lista en grupos: "Activos" e "Inactivos" (u otros estados que existan)
-- Cada grupo tiene un encabezado colapsable con el conteo de equipos
+### 2. Tab Aprobadas
+- Reemplazar las Cards por la misma tabla compacta
+- Columnas: Especie, Tipo, Equipo, Fecha, Puntos
+- Click en fila abre Dialog con detalle (sin botones de accion)
 
-### 3. Vista de lista compacta
-- Reemplazar las tarjetas grandes por una tabla simple por cada grupo
-- Columnas: Nombre del equipo, Capitán, Num. Participantes, Estado de Pago
-- Cada fila es clickeable y abre el modal de detalle
+### 3. Tab Rechazadas
+- Reemplazar las Cards por tabla compacta
+- Columnas: Especie, Tipo, Equipo, Fecha, Motivo (truncado)
+- Click en fila abre Dialog con detalle completo incluyendo motivo de rechazo
 
-### 4. Modal de detalle
-- Reutilizar todo el contenido que actualmente se muestra en las tarjetas (info del equipo, inscripción, participantes, imágenes)
-- Se muestra en un Dialog grande al hacer click en la fila
+### 4. Dialog de Detalle
+- Nuevo estado `selectedCaptura` en `Jueceo.tsx`
+- El Dialog muestra la galeria de medios, info del equipo/torneo, detalles de captura
+- Para capturas pendientes: incluye los botones Aprobar/Rechazar que abren el sub-dialog de revision existente en `CapturaReview`
 
 ## Archivo a Modificar
 
 | Archivo | Cambio |
 |---------|--------|
-| `src/pages/Equipos.tsx` | Reemplazar tarjetas por lista agrupada + modal de detalle |
+| `src/pages/Jueceo.tsx` | Reemplazar tarjetas/cards por tablas compactas en los 3 tabs, agregar Dialog de detalle con estado `selectedCaptura` |
 
-## Detalles Técnicos
+## Detalles Tecnicos
 
-- Se usan componentes `Collapsible` para las secciones por estado (abiertas por defecto)
-- El Dialog reutiliza exactamente el mismo contenido de detalle que hoy tienen las tarjetas
-- Se mantiene el selector de torneo existente sin cambios
-- Se mantiene el Dialog de imagen ampliada existente
+- Se importan los componentes `Table`, `TableBody`, `TableCell`, `TableHead`, `TableHeader`, `TableRow` y `Dialog`
+- Se agrega estado `selectedCaptura` y `isDetailOpen` para controlar el modal
+- El componente `CapturaReview` se sigue usando DENTRO del Dialog de detalle para las capturas pendientes (mantiene toda la logica de aprobacion/rechazo)
+- Para aprobadas y rechazadas, el Dialog muestra la info en modo lectura
+- Las filas usan `cursor-pointer` y `hover:bg-muted/50` para indicar que son clickeables
+
