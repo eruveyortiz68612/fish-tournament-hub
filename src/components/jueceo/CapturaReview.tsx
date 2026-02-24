@@ -43,7 +43,7 @@ interface CapturaReviewProps {
 
 const isTorneoFinalizado = (torneo: any) => torneo?.finalizado === true;
 
-export function CapturaReview({ captura, equipo, torneo, onSuccess }: CapturaReviewProps) {
+export function CapturaReview({ captura, equipo, torneo, onSuccess, embedded = false }: CapturaReviewProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [action, setAction] = useState<"PUBLICADO" | "RECHAZADO">("PUBLICADO");
   const [loading, setLoading] = useState(false);
