@@ -38,6 +38,7 @@ interface CapturaReviewProps {
   equipo: any;
   torneo: any;
   onSuccess: () => void;
+  embedded?: boolean;
 }
 
 const isTorneoFinalizado = (torneo: any) => torneo?.finalizado === true;
