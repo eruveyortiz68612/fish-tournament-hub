@@ -1,89 +1,65 @@
 
-# Plan: Filtro por Torneo en el Panel Financiero
+# Plan: Rediseño de la Página de Equipos - Vista de Lista Compacta con Detalle al Click
 
-## Problema
+## Problema Actual
 
-Actualmente el panel financiero carga y mezcla toda la informacion de todos los torneos: ingresos, gastos, pagos, presupuestos, cuentas por cobrar, etc. Esto hace dificil entender la situacion financiera real de cada evento.
+La página de Equipos muestra cada equipo como una tarjeta grande con TODA la información expandida (capitán, contacto, permiso, inscripción, pollas, participantes, ficha de pago). Esto hace que la lista sea muy larga y difícil de navegar, especialmente con muchos equipos.
 
-## Solucion
+## Solución
 
-Agregar un selector de torneo en la parte superior del panel financiero que:
-- Por defecto seleccione el torneo activo (no finalizado)
-- Filtre TODA la informacion mostrada: tarjetas de resumen, graficos y tablas
-- Permita cambiar a otros torneos para consultar historicos
-- Incluya una opcion "Todos los torneos" para ver el panorama general
+Cambiar a una **vista de lista compacta agrupada por estado**, donde cada equipo se muestra en una sola fila con información resumida. Al hacer click en un equipo, se abre un Dialog/modal con todo el detalle completo.
 
-## Cambios
+## Diseño Visual
 
-### 1. Selector de Torneo (header del panel)
+```text
+Equipos Registrados          [Torneo: Marlin 2026 (Activo) v]
 
-Justo debajo del titulo "Panel Financiero", se agrega un selector con:
-- Nombre del torneo + badge de estado (Activo / Finalizado)
-- Opcion "Todos los torneos" al inicio
-- Se pre-selecciona automaticamente el torneo activo al cargar
+--- Activos (12) -------------------------------------------
+  Equipo              Capitán         Participantes  Pago       
+  Los Marlines        Juan Pérez      4              Pagado    >
+  Team Dorado         María López     3              Pendiente >
+  Barracudas FC       Carlos Ruiz     5              Pagado    >
 
-### 2. Filtrado de Datos
+--- Inactivos (2) ------------------------------------------
+  Equipo              Capitán         Participantes  Pago
+  Los Tiburones       Pedro Gómez     4              Pagado    >
+  Delfines MX         Ana Torres      3              Pagado    >
+```
 
-Todas las consultas a la base de datos se modifican para filtrar por `torneo_id` cuando hay un torneo seleccionado:
+Al hacer click en una fila se abre un modal con:
+- Información del equipo (capitán, contacto, permiso, foto de permiso)
+- Información de inscripción (total, método de pago, referencia, fecha)
+- Pollas seleccionadas
+- Ficha de pago (imagen)
+- Lista de participantes
 
-| Tabla | Campo de filtro |
-|-------|----------------|
-| ingresos | torneo_id |
-| gastos | torneo_id |
-| presupuestos | torneo_id |
-| pagos | torneo_id |
-| cuentas_por_cobrar | torneo_id |
-| conciliaciones | torneo_id |
+## Cambios en `src/pages/Equipos.tsx`
 
-### 3. Tarjetas de Resumen Actualizadas
+### 1. Nuevo estado para el equipo seleccionado
+- Agregar `selectedEquipo` para controlar qué equipo mostrar en el modal de detalle
 
-Las 6 tarjetas superiores (Ingresos, Gastos, Balance, Cuentas por Pagar, Cuentas por Cobrar, Gastos por Comprobar) mostraran los totales filtrados por el torneo seleccionado.
+### 2. Agrupar equipos por estado
+- Separar la lista en grupos: "Activos" e "Inactivos" (u otros estados que existan)
+- Cada grupo tiene un encabezado colapsable con el conteo de equipos
 
-### 4. Graficos Actualizados
+### 3. Vista de lista compacta
+- Reemplazar las tarjetas grandes por una tabla simple por cada grupo
+- Columnas: Nombre del equipo, Capitán, Num. Participantes, Estado de Pago
+- Cada fila es clickeable y abre el modal de detalle
 
-- "Ingresos vs Gastos por Torneo": cuando se filtra por un torneo especifico, muestra desglose mensual en vez de comparacion entre torneos
-- "Distribucion de Gastos": filtra solo las categorias del torneo seleccionado
+### 4. Modal de detalle
+- Reutilizar todo el contenido que actualmente se muestra en las tarjetas (info del equipo, inscripción, participantes, imágenes)
+- Se muestra en un Dialog grande al hacer click en la fila
 
-### 5. Componentes hijos
-
-Los componentes `InscripcionesPendientes` y `ConciliacionAutomaticaTab` tambien recibiran el `torneoId` seleccionado como prop para filtrar sus datos internamente.
-
-## Archivos a Modificar
+## Archivo a Modificar
 
 | Archivo | Cambio |
 |---------|--------|
-| `src/pages/Finanzas.tsx` | Agregar estado `selectedTorneoId`, selector UI, pasar filtro a queries y a componentes hijos |
-| `src/components/finanzas/InscripcionesPendientes.tsx` | Recibir prop `torneoId` y filtrar inscripciones |
-| `src/components/finanzas/ConciliacionAutomaticaTab.tsx` | Recibir prop `torneoId` y filtrar datos |
+| `src/pages/Equipos.tsx` | Reemplazar tarjetas por lista agrupada + modal de detalle |
 
-## Detalles Tecnicos
+## Detalles Técnicos
 
-### Estado del selector
-
-```text
-selectedTorneoId: string | "todos"
-- Inicializado al ID del primer torneo donde activo=true y finalizado=false
-- Si no hay torneo activo, se queda en "todos"
-```
-
-### Logica de filtrado
-
-Al cambiar el torneo seleccionado, se vuelve a ejecutar `fetchData()` con el filtro aplicado. Las queries de Supabase agregan `.eq("torneo_id", selectedTorneoId)` cuando el valor no es "todos".
-
-### UI del selector
-
-Se usa el componente `Select` existente de shadcn/ui, colocado junto al titulo:
-
-```text
-Panel Financiero
-Torneo: [ Torneo Marlin 2026 (Activo) v ]
-```
-
-## Secuencia de Implementacion
-
-1. Agregar estado `selectedTorneoId` y logica de inicializacion con torneo activo
-2. Agregar componente Select en el header
-3. Modificar `fetchData` para aplicar filtro por torneo en todas las queries
-4. Actualizar calculos de totales para usar datos filtrados
-5. Actualizar graficos para reflejar datos del torneo seleccionado
-6. Pasar `torneoId` como prop a componentes hijos y filtrar internamente
+- Se usan componentes `Collapsible` para las secciones por estado (abiertas por defecto)
+- El Dialog reutiliza exactamente el mismo contenido de detalle que hoy tienen las tarjetas
+- Se mantiene el selector de torneo existente sin cambios
+- Se mantiene el Dialog de imagen ampliada existente
