@@ -76,25 +76,37 @@ Deno.serve(async (req) => {
 
     console.log(`Admin ${currentUser.email} is deleting user ${userId}`);
 
-    // Delete user roles first
-    const { error: rolesDeleteError } = await serviceClient
-      .from('user_roles')
-      .delete()
-      .eq('user_id', userId);
+    // Delete all related records before deleting the auth user
+    // Order matters due to foreign key constraints
 
-    if (rolesDeleteError) {
-      console.error('Error deleting user roles:', rolesDeleteError);
-    }
+    // 1. post_approvals (references user_id)
+    await serviceClient.from('post_approvals').delete().eq('user_id', userId);
 
-    // Delete profile
-    const { error: profileDeleteError } = await serviceClient
-      .from('profiles')
-      .delete()
-      .eq('user_id', userId);
+    // 2. notificaciones (references user_id)
+    await serviceClient.from('notificaciones').delete().eq('user_id', userId);
 
-    if (profileDeleteError) {
-      console.error('Error deleting profile:', profileDeleteError);
-    }
+    // 3. participantes (references user_id)
+    await serviceClient.from('participantes').delete().eq('user_id', userId);
+
+    // 4. pagos (references created_by)
+    await serviceClient.from('pagos').update({ created_by: currentUser.id }).eq('created_by', userId);
+
+    // 5. cuentas_por_cobrar (references created_by)
+    await serviceClient.from('cuentas_por_cobrar').update({ created_by: currentUser.id }).eq('created_by', userId);
+
+    // 6. transferencias_spei (references created_by)
+    await serviceClient.from('transferencias_spei').update({ created_by: currentUser.id }).eq('created_by', userId);
+
+    // 7. beneficiarios (references created_by)
+    await serviceClient.from('beneficiarios').update({ created_by: currentUser.id }).eq('created_by', userId);
+
+    // 8. user_roles
+    await serviceClient.from('user_roles').delete().eq('user_id', userId);
+
+    // 9. profiles
+    await serviceClient.from('profiles').delete().eq('user_id', userId);
+
+    console.log('All related records cleaned up for user:', userId);
 
     // Delete the user from auth.users using admin API
     const { error: deleteError } = await serviceClient.auth.admin.deleteUser(userId);
