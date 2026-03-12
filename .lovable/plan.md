@@ -1,66 +1,95 @@
 
 
-# Plan: Rediseno de la Pagina de Jueceo - Vista de Lista Compacta con Detalle al Click
+# Plan: Agregar Modalidad de Torneo (Marlin + Junior)
 
-## Problema Actual
+## Resumen
 
-Las capturas en cada tab (Pendientes, Aprobadas, Rechazadas) se muestran como tarjetas grandes con toda la informacion expandida (galeria de fotos, datos del equipo, detalles de peso/longitud, botones de accion). Esto ocupa mucho espacio y dificulta la navegacion cuando hay muchas capturas.
+Agregar un campo `modalidad` a la tabla `torneos` que determine las reglas, especies, sistema de puntuacion e inscripcion de cada torneo. Inicialmente se soportan dos modalidades: **MARLIN** (actual) y **JUNIOR** (nuevo, basado en el reglamento proporcionado).
 
-## Solucion
+## Cambios en Base de Datos
 
-Cambiar a una **vista de tabla compacta** en cada tab, donde cada captura se muestra en una sola fila con informacion resumida. Al hacer click en una fila, se abre un Dialog con el detalle completo y las acciones de aprobar/rechazar.
+### 1. Migración: campo `modalidad` en torneos
+```sql
+-- Tipo enum para modalidad
+CREATE TYPE public.modalidad_torneo AS ENUM ('MARLIN', 'JUNIOR', 'SABALO');
 
-## Diseno Visual
+-- Agregar campo a torneos con default MARLIN para datos existentes
+ALTER TABLE public.torneos ADD COLUMN modalidad public.modalidad_torneo NOT NULL DEFAULT 'MARLIN';
 
-```text
-Tab: Pendientes (5)
-
-  Especie          Tipo        Equipo          Fecha          Puntos Est.
-  Marlin Azul      LIBERACION  Los Marlines    24/02/2026     300 pts    >
-  Dorado           PESAJE      Team Dorado     23/02/2026     250 pts    >
-  Marlin Blanco    LIBERACION  Barracudas      23/02/2026     100 pts    >
+-- Campo opcional: modalidad de participación en inscripciones (muro/lancha para Junior)
+ALTER TABLE public.inscripciones ADD COLUMN modalidad_participacion TEXT;
 ```
 
-Al hacer click en una fila se abre un Dialog con:
-- Galeria de fotos/videos (CapturaMediaGallery)
-- Info del equipo y torneo
-- Detalles de peso, longitud, puntos calculados
-- Botones de Aprobar / Rechazar (solo en Pendientes)
-- Motivo de rechazo (en tab Rechazadas)
+## Cambios por Archivo
 
-## Cambios
+### `src/pages/Admin.tsx`
+- Agregar selector de modalidad al crear torneo (MARLIN, JUNIOR, SABALO)
+- Mostrar la modalidad como badge en la lista de torneos
+- Al seleccionar JUNIOR, ocultar campos no relevantes (ej: pollas betting complejas)
 
-### 1. Tab Pendientes
-- Reemplazar el grid de tarjetas `CapturaReview` por una tabla compacta
-- Columnas: Especie, Tipo (badge), Equipo, Fecha, Puntos estimados
-- Click en fila abre Dialog con el contenido completo de `CapturaReview` + botones de accion
+### `src/pages/Inscripcion.tsx`
+- Detectar la modalidad del torneo activo
+- **MARLIN**: flujo actual sin cambios (equipo + participantes + pollas + pago)
+- **JUNIOR**: adaptar formulario:
+  - Titulo cambia a "Inscripcion Participante"
+  - EquipoForm se simplifica: nombre del nino, edad, nombre del adulto responsable, contacto
+  - Selector de modalidad de participacion: "Pesca desde muro" o "Pesca desde lancha"
+  - Pollas opcionales o deshabilitadas segun configuracion
+  - Permiso de pesca es opcional (los ninos pueden no tenerlo)
 
-### 2. Tab Aprobadas
-- Reemplazar las Cards por la misma tabla compacta
-- Columnas: Especie, Tipo, Equipo, Fecha, Puntos
-- Click en fila abre Dialog con detalle (sin botones de accion)
+### `src/components/inscripcion/EquipoForm.tsx`
+- Recibir prop `modalidadTorneo`
+- Si es JUNIOR: campos adaptados (nombre participante, edad 6-16, adulto responsable)
+- Si es MARLIN: formulario actual sin cambios
 
-### 3. Tab Rechazadas
-- Reemplazar las Cards por tabla compacta
-- Columnas: Especie, Tipo, Equipo, Fecha, Motivo (truncado)
-- Click en fila abre Dialog con detalle completo incluyendo motivo de rechazo
+### `src/pages/RegistrarCaptura.tsx`
+- Detectar modalidad del torneo
+- **MARLIN**: flujo actual (especie libre, tipo PESAJE/LIBERACION, tag)
+- **JUNIOR**: solo tipo LIBERACION, especie via selector predefinido (Sabalo 50pts, Tunidos 40pts, Peto 30pts, Robalo 25pts, Jurel 20pts, Barracuda 15pts, Bonito 10pts, Bagre 5pts), sin campo tag, sin peso/longitud
 
-### 4. Dialog de Detalle
-- Nuevo estado `selectedCaptura` en `Jueceo.tsx`
-- El Dialog muestra la galeria de medios, info del equipo/torneo, detalles de captura
-- Para capturas pendientes: incluye los botones Aprobar/Rechazar que abren el sub-dialog de revision existente en `CapturaReview`
+### `src/components/jueceo/CapturaReview.tsx` y `src/pages/Jueceo.tsx`
+- Adaptar calculo de puntos segun modalidad:
+  - **MARLIN**: logica actual (LIBERACION por especie, PESAJE por libra, bonos de peso, tag)
+  - **JUNIOR**: puntos fijos por especie segun tabla del reglamento, sin peso/longitud
 
-## Archivo a Modificar
+### `src/pages/Reglamento.tsx`
+- Mostrar tabs o selector para ver reglamento de cada modalidad
+- Agregar el PDF/contenido del reglamento Junior
+- Copiar el documento Junior a `public/docs/reglamento-junior-2026.pdf`
+
+### `src/pages/Leaderboard.tsx`
+- El leaderboard ya filtra por torneo, asi que automaticamente separa resultados
+- Para torneos JUNIOR: mostrar separacion por modalidad (muro vs lancha) si el torneo tiene esa data
+
+### `src/pages/Equipos.tsx`
+- Para torneos JUNIOR: cambiar etiquetas ("Participante" en vez de "Equipo", "Adulto responsable" en vez de "Capitan")
+
+## Tabla de Puntuacion Junior (hardcoded por modalidad)
+
+```text
+Especie     Puntos
+Sabalo      50
+Tunidos     40
+Peto        30
+Robalo      25
+Jurel       20
+Barracuda   15
+Bonito      10
+Bagre        5
+```
+
+## Archivos Afectados
 
 | Archivo | Cambio |
 |---------|--------|
-| `src/pages/Jueceo.tsx` | Reemplazar tarjetas/cards por tablas compactas en los 3 tabs, agregar Dialog de detalle con estado `selectedCaptura` |
-
-## Detalles Tecnicos
-
-- Se importan los componentes `Table`, `TableBody`, `TableCell`, `TableHead`, `TableHeader`, `TableRow` y `Dialog`
-- Se agrega estado `selectedCaptura` y `isDetailOpen` para controlar el modal
-- El componente `CapturaReview` se sigue usando DENTRO del Dialog de detalle para las capturas pendientes (mantiene toda la logica de aprobacion/rechazo)
-- Para aprobadas y rechazadas, el Dialog muestra la info en modo lectura
-- Las filas usan `cursor-pointer` y `hover:bg-muted/50` para indicar que son clickeables
+| DB Migration | Agregar `modalidad` a torneos, `modalidad_participacion` a inscripciones |
+| `src/pages/Admin.tsx` | Selector de modalidad al crear torneo |
+| `src/pages/Inscripcion.tsx` | Flujo condicional segun modalidad |
+| `src/components/inscripcion/EquipoForm.tsx` | Formulario adaptado para Junior |
+| `src/pages/RegistrarCaptura.tsx` | Especies predefinidas y solo liberacion para Junior |
+| `src/pages/Jueceo.tsx` | Calculo de puntos por modalidad |
+| `src/components/jueceo/CapturaReview.tsx` | Puntos fijos por especie en Junior |
+| `src/pages/Reglamento.tsx` | Tabs para reglamento por modalidad |
+| `src/pages/Leaderboard.tsx` | Separacion por modalidad en Junior |
+| `src/pages/Equipos.tsx` | Etiquetas adaptadas para Junior |
 
