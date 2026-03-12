@@ -45,6 +45,8 @@ export default function Inscripcion() {
     permisoNum: "",
     permisoVigencia: "",
     permisoFile: null as File | null,
+    edadParticipante: "",
+    modalidadParticipacion: "",
   });
   const [participantes, setParticipantes] = useState<any[]>([]);
   const [pollasSeleccionadas, setPollasSeleccionadas] = useState<string[]>([]);
