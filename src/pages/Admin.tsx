@@ -333,6 +333,14 @@ const Admin = () => {
       // 2. Crear precios de Stripe para las pollas que cambiaron
       toast.info("Actualizando precios de pollas en Stripe...");
       const pollaUpdatePromises = pollas.map(async (polla) => {
+        // Skip pollas with no amount (can't create a $0 price in Stripe)
+        if (!polla.monto || polla.monto <= 0) {
+          return supabase
+            .from("pollas")
+            .update({ monto: polla.monto })
+            .eq("id", polla.id);
+        }
+
         // Create new Stripe price for polla
         const pollaPriceId = await createStripePrice(
           `Polla - ${polla.nombre}`,
