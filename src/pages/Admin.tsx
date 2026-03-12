@@ -360,10 +360,10 @@ const Admin = () => {
           sede: newTorneo.sede,
           fechas: fechasFormateadas,
           descripcion: newTorneo.descripcion || null,
-          // Guardar en centavos para consistencia con el resto del sistema
           costo_inscripcion: torneoAmountCents,
-          stripe_price_id: torneoPriceId
-        });
+          stripe_price_id: torneoPriceId,
+          modalidad: newTorneo.modalidad,
+        } as any);
 
       if (error) throw error;
 
