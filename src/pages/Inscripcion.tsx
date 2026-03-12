@@ -290,6 +290,7 @@ export default function Inscripcion() {
 
       // 3. Crear equipo
       const equipoId = crypto.randomUUID();
+      const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
 
       const { error: equipoError } = await supabase
         .from("equipos")
@@ -299,39 +300,69 @@ export default function Inscripcion() {
           capitan: equipoData.capitan,
           email: equipoData.email,
           contacto: equipoData.contacto,
-          permiso_num: equipoData.permisoNum,
-          permiso_vigencia: equipoData.permisoVigencia,
+          permiso_num: equipoData.permisoNum || 'N/A',
+          permiso_vigencia: equipoData.permisoVigencia || new Date().toISOString().split('T')[0],
           permiso_foto_url: permisoFotoUrl,
         });
 
       if (equipoError) throw equipoError;
 
       // 4. Crear participantes
-      const normalize = (s: string) => s.trim().toLowerCase();
-      const linkedIndex = (() => {
-        const capitan = normalize(equipoData.capitan || "");
-        const byName = participantes.findIndex((p) => normalize(p.nombre || "") === capitan);
-        if (byName >= 0) return byName;
-        const byRole = participantes.findIndex((p) => (p.rol || "").toLowerCase().includes("capit"));
-        if (byRole >= 0) return byRole;
-        return 0;
-      })();
+      if (isJunior) {
+        // For Junior: create participant (child) + adult as two entries
+        const participantesJunior = [
+          {
+            equipo_id: equipoId,
+            nombre: equipoData.nombre,
+            rol_en_equipo: 'Participante',
+            telefono: equipoData.contacto,
+            email: equipoData.email,
+            acepta_reglamento: true,
+            user_id: user.id,
+          },
+          {
+            equipo_id: equipoId,
+            nombre: equipoData.capitan,
+            rol_en_equipo: 'Adulto Responsable',
+            telefono: equipoData.contacto,
+            email: equipoData.email,
+            acepta_reglamento: true,
+            user_id: null,
+          },
+        ];
 
-      const participantesInsert = participantes.map((p, index) => ({
-        equipo_id: equipoId,
-        nombre: p.nombre,
-        rol_en_equipo: p.rol,
-        telefono: p.telefono,
-        email: p.email,
-        acepta_reglamento: p.aceptaReglamento,
-        user_id: index === linkedIndex ? user.id : null,
-      }));
+        const { error: participantesError } = await supabase
+          .from("participantes")
+          .insert(participantesJunior);
 
-      const { error: participantesError } = await supabase
-        .from("participantes")
-        .insert(participantesInsert);
+        if (participantesError) throw participantesError;
+      } else {
+        const normalize = (s: string) => s.trim().toLowerCase();
+        const linkedIndex = (() => {
+          const capitan = normalize(equipoData.capitan || "");
+          const byName = participantes.findIndex((p) => normalize(p.nombre || "") === capitan);
+          if (byName >= 0) return byName;
+          const byRole = participantes.findIndex((p) => (p.rol || "").toLowerCase().includes("capit"));
+          if (byRole >= 0) return byRole;
+          return 0;
+        })();
 
-      if (participantesError) throw participantesError;
+        const participantesInsert = participantes.map((p, index) => ({
+          equipo_id: equipoId,
+          nombre: p.nombre,
+          rol_en_equipo: p.rol,
+          telefono: p.telefono,
+          email: p.email,
+          acepta_reglamento: p.aceptaReglamento,
+          user_id: index === linkedIndex ? user.id : null,
+        }));
+
+        const { error: participantesError } = await supabase
+          .from("participantes")
+          .insert(participantesInsert);
+
+        if (participantesError) throw participantesError;
+      }
 
       // 5. Calcular total usando precio vigente o base
       const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
@@ -349,7 +380,8 @@ export default function Inscripcion() {
           metodo_pago: metodo,
           estado_pago: "EN_REVISION",
           ficha_url: comprobanteUrl,
-        })
+          modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
+        } as any)
         .select()
         .single();
 
