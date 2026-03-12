@@ -415,9 +415,11 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess, embedded = f
                           />
                         </FormControl>
                         <p className="text-xs text-muted-foreground mt-1">
-                          {captura.tipo === "LIBERACION" 
-                            ? "Marlín Azul: 300pts | Marlín Blanco: 100pts | +10 por TAG"
-                            : "1pt/lb + Bonus: ≥350lb=+800pts | <350lb y ≥99\"=+500pts | <99\"=-100pts"}
+                          {torneo?.modalidad === 'JUNIOR'
+                            ? "Junior: puntos fijos por especie según tabla"
+                            : captura.tipo === "LIBERACION" 
+                              ? "Marlín Azul: 300pts | Marlín Blanco: 100pts | +10 por TAG"
+                              : "1pt/lb + Bonus: ≥350lb=+800pts | <350lb y ≥99\"=+500pts | <99\"=-100pts"}
                         </p>
                         <FormMessage />
                       </FormItem>

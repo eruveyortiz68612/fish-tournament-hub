@@ -2,15 +2,18 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { FileText, Download, BookOpen, Award, Trophy } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { FileText, Download, BookOpen, Award, Trophy, Fish } from "lucide-react";
+import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 
 const Reglamento = () => {
-  const pdfUrl = "/docs/reglamento-marlin-2026.pdf";
+  const marlinPdfUrl = "/docs/reglamento-marlin-2026.pdf";
+  const juniorDocUrl = "/docs/reglamento-junior-2026.docx";
 
-  const handleDownload = () => {
+  const handleDownload = (url: string, filename: string) => {
     const link = document.createElement("a");
-    link.href = pdfUrl;
-    link.download = "Reglamento-Marlin-2026.pdf";
+    link.href = url;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -26,103 +29,186 @@ const Reglamento = () => {
             </div>
             <h1 className="text-3xl font-bold">Reglamento del Torneo</h1>
             <p className="text-muted-foreground mt-2">
-              Marlin 2026 - Documento oficial
+              Documentos oficiales y sistema de puntuación
             </p>
           </div>
 
-          {/* Download Card */}
-          <Card className="mb-8">
-            <CardHeader className="text-center border-b">
-              <CardTitle className="flex items-center justify-center gap-2">
-                <FileText className="h-5 w-5 text-primary" />
-                Reglamento Oficial
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="pt-6">
-              <div className="text-center space-y-6">
-                <p className="text-muted-foreground">
-                  Descarga el reglamento completo del torneo. 
-                  Contiene todas las reglas, puntuación y normativas oficiales.
-                </p>
-                
-                <Button size="lg" onClick={handleDownload} className="gap-2">
-                  <Download className="h-5 w-5" />
-                  Descargar Reglamento PDF
-                </Button>
+          <Tabs defaultValue="marlin" className="space-y-6">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="marlin">🎣 Marlín</TabsTrigger>
+              <TabsTrigger value="junior">🧒 Junior</TabsTrigger>
+            </TabsList>
 
-                <div className="pt-4 border-t">
-                  <p className="text-sm text-muted-foreground">
-                    Si tienes dudas sobre el reglamento, visita la sección de{" "}
-                    <a href="/ayuda" className="text-primary hover:underline">
-                      Ayuda
-                    </a>
-                  </p>
-                </div>
+            {/* MARLIN TAB */}
+            <TabsContent value="marlin" className="space-y-6">
+              <Card>
+                <CardHeader className="text-center border-b">
+                  <CardTitle className="flex items-center justify-center gap-2">
+                    <FileText className="h-5 w-5 text-primary" />
+                    Reglamento Oficial Marlín
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pt-6">
+                  <div className="text-center space-y-6">
+                    <p className="text-muted-foreground">
+                      Descarga el reglamento completo del torneo de Marlín.
+                    </p>
+                    <Button size="lg" onClick={() => handleDownload(marlinPdfUrl, "Reglamento-Marlin-2026.pdf")} className="gap-2">
+                      <Download className="h-5 w-5" />
+                      Descargar Reglamento PDF
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Puntuación Marlin */}
+              <div className="text-center mb-4">
+                <h2 className="text-2xl font-bold mb-2">Puntuación Marlín</h2>
+                <p className="text-muted-foreground">Sistema profesional de puntos</p>
               </div>
-            </CardContent>
-          </Card>
 
-          {/* Puntuación Marlin Section */}
-          <div className="text-center mb-8">
-            <h2 className="text-2xl md:text-3xl font-bold mb-2">Puntuación Marlin</h2>
-            <p className="text-muted-foreground">Sistema profesional de puntos</p>
+              <div className="grid md:grid-cols-2 gap-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center">
+                      <Award className="h-5 w-5 mr-2 text-secondary" />
+                      Liberación
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    <div className="flex justify-between items-center py-2 border-b">
+                      <span>Marlin Azul</span>
+                      <Badge variant="secondary">300 pts</Badge>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b">
+                      <span>Marlin Blanco</span>
+                      <Badge variant="secondary">100 pts</Badge>
+                    </div>
+                    <div className="flex justify-between items-center py-2">
+                      <span>TAG (bonificación)</span>
+                      <Badge>+10 pts</Badge>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="flex items-center">
+                      <Trophy className="h-5 w-5 mr-2 text-warning" />
+                      Pesaje
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    <div className="flex justify-between items-center py-2 border-b">
+                      <span>1 punto por libra</span>
+                      <Badge variant="outline">Base</Badge>
+                    </div>
+                    <div className="flex justify-between items-center py-2 border-b">
+                      <span>≥ 350 lb</span>
+                      <Badge className="bg-warning text-warning-foreground">+800 pts</Badge>
+                    </div>
+                    <div className="flex justify-between items-center py-2">
+                      <span>&gt; 99" y &lt; 350 lb</span>
+                      <Badge className="bg-warning text-warning-foreground">+500 pts</Badge>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <Card className="border-destructive/50">
+                <CardContent className="pt-6">
+                  <p className="text-sm text-center">
+                    <strong className="text-destructive">Penalización:</strong> Capturas &lt; 99" no pesan y reciben -100 pts
+                  </p>
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            {/* JUNIOR TAB */}
+            <TabsContent value="junior" className="space-y-6">
+              <Card>
+                <CardHeader className="text-center border-b">
+                  <CardTitle className="flex items-center justify-center gap-2">
+                    <FileText className="h-5 w-5 text-primary" />
+                    Reglamento Oficial Junior
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pt-6">
+                  <div className="text-center space-y-6">
+                    <p className="text-muted-foreground">
+                      Descarga el reglamento completo del torneo Masters Junior.
+                    </p>
+                    <Button size="lg" onClick={() => handleDownload(juniorDocUrl, "Reglamento-Junior-2026.docx")} className="gap-2">
+                      <Download className="h-5 w-5" />
+                      Descargar Reglamento
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Puntuación Junior */}
+              <div className="text-center mb-4">
+                <h2 className="text-2xl font-bold mb-2">Puntuación Junior</h2>
+                <p className="text-muted-foreground">100% Catch & Release — Puntos fijos por especie</p>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <Fish className="h-5 w-5 mr-2 text-primary" />
+                    Tabla de Puntuación
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  {ESPECIES_JUNIOR.map((e) => (
+                    <div key={e.especie} className="flex justify-between items-center py-2 border-b last:border-b-0">
+                      <span>{e.especie}</span>
+                      <Badge variant="secondary">{e.puntos} pts</Badge>
+                    </div>
+                  ))}
+                </CardContent>
+              </Card>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Modalidades</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2 text-sm">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">Muro</Badge>
+                      <span>Pesca desde los muelles de la Marina</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline">Lancha</Badge>
+                      <span>Pesca abierta (río y/o mar)</span>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Requisitos</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2 text-sm text-muted-foreground">
+                    <p>• Edad: 6 a 16 años</p>
+                    <p>• Acompañamiento de adulto obligatorio</p>
+                    <p>• Horario: 07:00 a 13:00 hrs</p>
+                    <p>• Equipo de pesca propio</p>
+                  </CardContent>
+                </Card>
+              </div>
+            </TabsContent>
+          </Tabs>
+
+          <div className="pt-4 text-center">
+            <p className="text-sm text-muted-foreground">
+              Si tienes dudas sobre el reglamento, visita la sección de{" "}
+              <a href="/ayuda" className="text-primary hover:underline">
+                Ayuda
+              </a>
+            </p>
           </div>
-
-          <div className="grid md:grid-cols-2 gap-6 mb-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Award className="h-5 w-5 mr-2 text-secondary" />
-                  Liberación
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <div className="flex justify-between items-center py-2 border-b">
-                  <span>Marlin Azul</span>
-                  <Badge variant="secondary">300 pts</Badge>
-                </div>
-                <div className="flex justify-between items-center py-2 border-b">
-                  <span>Marlin Blanco</span>
-                  <Badge variant="secondary">100 pts</Badge>
-                </div>
-                <div className="flex justify-between items-center py-2">
-                  <span>TAG (bonificación)</span>
-                  <Badge>+10 pts</Badge>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Trophy className="h-5 w-5 mr-2 text-warning" />
-                  Pesaje
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <div className="flex justify-between items-center py-2 border-b">
-                  <span>1 punto por libra</span>
-                  <Badge variant="outline">Base</Badge>
-                </div>
-                <div className="flex justify-between items-center py-2 border-b">
-                  <span>≥ 350 lb</span>
-                  <Badge className="bg-warning text-warning-foreground">+800 pts</Badge>
-                </div>
-                <div className="flex justify-between items-center py-2">
-                  <span>&gt; 99" y &lt; 350 lb</span>
-                  <Badge className="bg-warning text-warning-foreground">+500 pts</Badge>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card className="border-destructive/50">
-            <CardContent className="pt-6">
-              <p className="text-sm text-center">
-                <strong className="text-destructive">Penalización:</strong> Capturas &lt; 99" no pesan y reciben -100 pts
-              </p>
-            </CardContent>
-          </Card>
         </div>
       </div>
     </Layout>
