@@ -49,23 +49,27 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess, embedded = f
   const [action, setAction] = useState<"PUBLICADO" | "RECHAZADO">("PUBLICADO");
   const [loading, setLoading] = useState(false);
 
-  // Calcular puntos según la tabla de reglas
+  // Calcular puntos según la tabla de reglas y modalidad del torneo
   const calcularPuntos = (peso?: number | null, longitud?: number | null) => {
-    // LIBERACIÓN
+    const modalidad = torneo?.modalidad;
+    
+    // JUNIOR: puntos fijos por especie
+    if (modalidad === 'JUNIOR') {
+      return getPuntosJunior(captura.especie);
+    }
+    
+    // LIBERACIÓN (MARLIN)
     if (captura.tipo === "LIBERACION") {
       let puntos = 0;
       
-      // Puntos base por especie
       if (captura.especie.toLowerCase().includes("marlin azul") || captura.especie.toLowerCase() === "marlin azul") {
         puntos = 300;
       } else if (captura.especie.toLowerCase().includes("marlin blanco") || captura.especie.toLowerCase() === "marlin blanco") {
         puntos = 100;
       } else {
-        // Otras especies de liberación
         puntos = 50;
       }
       
-      // Bonus por TAG (+10 por ejemplar)
       if (captura.tag) {
         puntos += 10;
       }
@@ -73,29 +77,23 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess, embedded = f
       return puntos;
     }
     
-    // PESAJE
+    // PESAJE (MARLIN)
     if (captura.tipo === "PESAJE") {
       const pesoLb = peso || 0;
       const longitudIn = longitud || 0;
       
-      // Si mide menos de 99", penalización de -100 puntos
       if (longitudIn > 0 && longitudIn < 99) {
         return -100;
       }
       
-      // Puntos base: 1 punto por libra
       let puntos = pesoLb;
       
-      // Bonus según peso
       if (pesoLb >= 350) {
-        // Más de 350lbs: bonus de 800pts
         puntos += 800;
       } else if (longitudIn >= 99 && pesoLb > 0 && pesoLb < 350) {
-        // Más de 99" y menor a 350lbs: bonus de 500pts
         puntos += 500;
       }
       
-      // Bonus por TAG (+10)
       if (captura.tag) {
         puntos += 10;
       }
