@@ -376,6 +376,7 @@ const Admin = () => {
         fechas: "",
         descripcion: "",
         costo_inscripcion: 2000,
+        modalidad: "MARLIN",
         fecha_inicio_dia: "",
         fecha_inicio_mes: "",
         fecha_inicio_anio: "",
