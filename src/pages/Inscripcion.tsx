@@ -645,7 +645,18 @@ export default function Inscripcion() {
 
           {/* Step Content */}
           {currentStep === "equipo" && (
-            <EquipoForm initialData={equipoData} onSubmit={handleEquipoSubmit} />
+            <EquipoForm 
+              initialData={equipoData} 
+              onSubmit={(data) => {
+                setEquipoData(data);
+                if ((torneoActivo as any)?.modalidad === 'JUNIOR') {
+                  setCurrentStep("pollas");
+                } else {
+                  setCurrentStep("participantes");
+                }
+              }}
+              modalidadTorneo={(torneoActivo as any)?.modalidad || 'MARLIN'}
+            />
           )}
 
           {currentStep === "participantes" && (
