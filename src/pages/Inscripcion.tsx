@@ -599,6 +599,9 @@ export default function Inscripcion() {
             <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
               Inscripción {torneoActivo.nombre}
             </h1>
+            {(torneoActivo as any).modalidad && (torneoActivo as any).modalidad !== 'MARLIN' && (
+              <Badge className="mt-2 w-fit">{(torneoActivo as any).modalidad === 'JUNIOR' ? '🧒 Torneo Junior' : '🐟 Torneo Sábalo'}</Badge>
+            )}
             <p className="text-muted-foreground mt-2">
               {torneoActivo.fechas} • {torneoActivo.sede}
             </p>
