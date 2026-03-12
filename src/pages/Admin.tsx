@@ -855,7 +855,26 @@ const Admin = () => {
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="costo">Costo de Inscripción ($MXN)</Label>
+                      <Label htmlFor="modalidad">Modalidad del Torneo *</Label>
+                      <Select
+                        value={newTorneo.modalidad}
+                        onValueChange={(value: "MARLIN" | "JUNIOR" | "SABALO") => setNewTorneo({...newTorneo, modalidad: value})}
+                        disabled={creatingTorneo}
+                      >
+                        <SelectTrigger id="modalidad">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="MARLIN">Marlín</SelectItem>
+                          <SelectItem value="JUNIOR">Junior</SelectItem>
+                          <SelectItem value="SABALO">Sábalo</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Determina las reglas, especies y sistema de puntuación
+                      </p>
+                    </div>
+                    <div className="grid gap-2">
                       <Input
                         id="costo"
                         type="number"
