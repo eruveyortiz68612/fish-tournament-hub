@@ -944,7 +944,16 @@ const Admin = () => {
               <TableBody>
                 {torneos.map((torneo) => (
                   <TableRow key={torneo.id}>
-                    <TableCell className="font-medium">{torneo.nombre}</TableCell>
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-2">
+                        {torneo.nombre}
+                        {torneo.modalidad && torneo.modalidad !== 'MARLIN' && (
+                          <Badge className={`${getModalidadColor(torneo.modalidad)} text-white text-xs`}>
+                            {getModalidadLabel(torneo.modalidad)}
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>{torneo.sede}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{torneo.fechas}</TableCell>
                     <TableCell>
