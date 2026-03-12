@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { Check, X, Award, Ruler, Weight } from "lucide-react";
 import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
+import { getPuntosJunior } from "@/lib/torneoConfig";
 
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
