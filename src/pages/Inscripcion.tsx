@@ -45,6 +45,8 @@ export default function Inscripcion() {
     permisoNum: "",
     permisoVigencia: "",
     permisoFile: null as File | null,
+    edadParticipante: "",
+    modalidadParticipacion: "",
   });
   const [participantes, setParticipantes] = useState<any[]>([]);
   const [pollasSeleccionadas, setPollasSeleccionadas] = useState<string[]>([]);
@@ -290,6 +292,7 @@ export default function Inscripcion() {
 
       // 3. Crear equipo
       const equipoId = crypto.randomUUID();
+      const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
 
       const { error: equipoError } = await supabase
         .from("equipos")
@@ -299,39 +302,69 @@ export default function Inscripcion() {
           capitan: equipoData.capitan,
           email: equipoData.email,
           contacto: equipoData.contacto,
-          permiso_num: equipoData.permisoNum,
-          permiso_vigencia: equipoData.permisoVigencia,
+          permiso_num: equipoData.permisoNum || 'N/A',
+          permiso_vigencia: equipoData.permisoVigencia || new Date().toISOString().split('T')[0],
           permiso_foto_url: permisoFotoUrl,
         });
 
       if (equipoError) throw equipoError;
 
       // 4. Crear participantes
-      const normalize = (s: string) => s.trim().toLowerCase();
-      const linkedIndex = (() => {
-        const capitan = normalize(equipoData.capitan || "");
-        const byName = participantes.findIndex((p) => normalize(p.nombre || "") === capitan);
-        if (byName >= 0) return byName;
-        const byRole = participantes.findIndex((p) => (p.rol || "").toLowerCase().includes("capit"));
-        if (byRole >= 0) return byRole;
-        return 0;
-      })();
+      if (isJunior) {
+        // For Junior: create participant (child) + adult as two entries
+        const participantesJunior = [
+          {
+            equipo_id: equipoId,
+            nombre: equipoData.nombre,
+            rol_en_equipo: 'Participante',
+            telefono: equipoData.contacto,
+            email: equipoData.email,
+            acepta_reglamento: true,
+            user_id: user.id,
+          },
+          {
+            equipo_id: equipoId,
+            nombre: equipoData.capitan,
+            rol_en_equipo: 'Adulto Responsable',
+            telefono: equipoData.contacto,
+            email: equipoData.email,
+            acepta_reglamento: true,
+            user_id: null,
+          },
+        ];
 
-      const participantesInsert = participantes.map((p, index) => ({
-        equipo_id: equipoId,
-        nombre: p.nombre,
-        rol_en_equipo: p.rol,
-        telefono: p.telefono,
-        email: p.email,
-        acepta_reglamento: p.aceptaReglamento,
-        user_id: index === linkedIndex ? user.id : null,
-      }));
+        const { error: participantesError } = await supabase
+          .from("participantes")
+          .insert(participantesJunior);
 
-      const { error: participantesError } = await supabase
-        .from("participantes")
-        .insert(participantesInsert);
+        if (participantesError) throw participantesError;
+      } else {
+        const normalize = (s: string) => s.trim().toLowerCase();
+        const linkedIndex = (() => {
+          const capitan = normalize(equipoData.capitan || "");
+          const byName = participantes.findIndex((p) => normalize(p.nombre || "") === capitan);
+          if (byName >= 0) return byName;
+          const byRole = participantes.findIndex((p) => (p.rol || "").toLowerCase().includes("capit"));
+          if (byRole >= 0) return byRole;
+          return 0;
+        })();
 
-      if (participantesError) throw participantesError;
+        const participantesInsert = participantes.map((p, index) => ({
+          equipo_id: equipoId,
+          nombre: p.nombre,
+          rol_en_equipo: p.rol,
+          telefono: p.telefono,
+          email: p.email,
+          acepta_reglamento: p.aceptaReglamento,
+          user_id: index === linkedIndex ? user.id : null,
+        }));
+
+        const { error: participantesError } = await supabase
+          .from("participantes")
+          .insert(participantesInsert);
+
+        if (participantesError) throw participantesError;
+      }
 
       // 5. Calcular total usando precio vigente o base
       const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
@@ -349,7 +382,8 @@ export default function Inscripcion() {
           metodo_pago: metodo,
           estado_pago: "EN_REVISION",
           ficha_url: comprobanteUrl,
-        })
+          modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
+        } as any)
         .select()
         .single();
 
@@ -599,6 +633,9 @@ export default function Inscripcion() {
             <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
               Inscripción {torneoActivo.nombre}
             </h1>
+            {(torneoActivo as any).modalidad && (torneoActivo as any).modalidad !== 'MARLIN' && (
+              <Badge className="mt-2 w-fit">{(torneoActivo as any).modalidad === 'JUNIOR' ? '🧒 Torneo Junior' : '🐟 Torneo Sábalo'}</Badge>
+            )}
             <p className="text-muted-foreground mt-2">
               {torneoActivo.fechas} • {torneoActivo.sede}
             </p>
@@ -606,32 +643,54 @@ export default function Inscripcion() {
 
           {/* Progress Steps */}
           <div className="flex justify-between mb-8">
-            {[
-              { id: "equipo", label: "Equipo" },
-              { id: "participantes", label: "Participantes" },
-              { id: "pollas", label: "Pollas" },
-              { id: "resumen", label: "Resumen" },
-              { id: "pago", label: "Pago" },
-            ].map((step, idx) => (
-              <div key={step.id} className="flex items-center flex-1">
-                <div
-                  className={`flex items-center justify-center w-10 h-10 rounded-full border-2 ${
-                    currentStep === step.id
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-muted-foreground/30 text-muted-foreground"
-                  }`}
-                >
-                  {idx + 1}
+            {(() => {
+              const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+              const steps = isJunior
+                ? [
+                    { id: "equipo", label: "Participante" },
+                    { id: "pollas", label: "Pollas" },
+                    { id: "resumen", label: "Resumen" },
+                    { id: "pago", label: "Pago" },
+                  ]
+                : [
+                    { id: "equipo", label: "Equipo" },
+                    { id: "participantes", label: "Participantes" },
+                    { id: "pollas", label: "Pollas" },
+                    { id: "resumen", label: "Resumen" },
+                    { id: "pago", label: "Pago" },
+                  ];
+              return steps.map((step, idx) => (
+                <div key={step.id} className="flex items-center flex-1">
+                  <div
+                    className={`flex items-center justify-center w-10 h-10 rounded-full border-2 ${
+                      currentStep === step.id
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-muted-foreground/30 text-muted-foreground"
+                    }`}
+                  >
+                    {idx + 1}
+                  </div>
+                  <span className="ml-2 text-sm font-medium hidden md:inline">{step.label}</span>
+                  {idx < steps.length - 1 && <div className="flex-1 h-0.5 bg-muted mx-2" />}
                 </div>
-                <span className="ml-2 text-sm font-medium hidden md:inline">{step.label}</span>
-                {idx < 4 && <div className="flex-1 h-0.5 bg-muted mx-2" />}
-              </div>
-            ))}
+              ));
+            })()}
           </div>
 
           {/* Step Content */}
           {currentStep === "equipo" && (
-            <EquipoForm initialData={equipoData} onSubmit={handleEquipoSubmit} />
+            <EquipoForm 
+              initialData={equipoData} 
+              onSubmit={(data) => {
+                setEquipoData(data);
+                if ((torneoActivo as any)?.modalidad === 'JUNIOR') {
+                  setCurrentStep("pollas");
+                } else {
+                  setCurrentStep("participantes");
+                }
+              }}
+              modalidadTorneo={(torneoActivo as any)?.modalidad || 'MARLIN'}
+            />
           )}
 
           {currentStep === "participantes" && (
@@ -649,7 +708,7 @@ export default function Inscripcion() {
               torneo={torneoActivo}
               precioVigente={precioVigente}
               onSubmit={handlePollasSubmit}
-              onBack={() => setCurrentStep("participantes")}
+              onBack={() => setCurrentStep((torneoActivo as any)?.modalidad === 'JUNIOR' ? "equipo" : "participantes")}
             />
           )}
 

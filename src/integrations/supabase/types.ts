@@ -531,6 +531,7 @@ export type Database = {
           ficha_url: string | null
           id: string
           metodo_pago: string
+          modalidad_participacion: string | null
           motivo_rechazo: string | null
           referencia: string | null
           torneo_id: string
@@ -544,6 +545,7 @@ export type Database = {
           ficha_url?: string | null
           id?: string
           metodo_pago: string
+          modalidad_participacion?: string | null
           motivo_rechazo?: string | null
           referencia?: string | null
           torneo_id: string
@@ -557,6 +559,7 @@ export type Database = {
           ficha_url?: string | null
           id?: string
           metodo_pago?: string
+          modalidad_participacion?: string | null
           motivo_rechazo?: string | null
           referencia?: string | null
           torneo_id?: string
@@ -1133,6 +1136,7 @@ export type Database = {
           fechas: string
           finalizado: boolean | null
           id: string
+          modalidad: Database["public"]["Enums"]["modalidad_torneo"]
           nombre: string
           sede: string
           stripe_price_id: string | null
@@ -1148,6 +1152,7 @@ export type Database = {
           fechas: string
           finalizado?: boolean | null
           id?: string
+          modalidad?: Database["public"]["Enums"]["modalidad_torneo"]
           nombre: string
           sede: string
           stripe_price_id?: string | null
@@ -1163,6 +1168,7 @@ export type Database = {
           fechas?: string
           finalizado?: boolean | null
           id?: string
+          modalidad?: Database["public"]["Enums"]["modalidad_torneo"]
           nombre?: string
           sede?: string
           stripe_price_id?: string | null
@@ -1333,6 +1339,7 @@ export type Database = {
         | "PUBLICADO"
         | "RECHAZADO"
       estado_pago: "EN_REVISION" | "PAGADO" | "RECHAZADO"
+      modalidad_torneo: "MARLIN" | "JUNIOR" | "SABALO"
       social_platform: "TWITTER" | "INSTAGRAM" | "FACEBOOK" | "TIKTOK"
     }
     CompositeTypes: {
@@ -1479,6 +1486,7 @@ export const Constants = {
         "RECHAZADO",
       ],
       estado_pago: ["EN_REVISION", "PAGADO", "RECHAZADO"],
+      modalidad_torneo: ["MARLIN", "JUNIOR", "SABALO"],
       social_platform: ["TWITTER", "INSTAGRAM", "FACEBOOK", "TIKTOK"],
     },
   },

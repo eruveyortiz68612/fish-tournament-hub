@@ -19,6 +19,7 @@ import { ResumenEjecutivo } from "@/components/admin/ResumenEjecutivo";
 import { TestingPanel } from "@/components/admin/TestingPanel";
 import { PreciosEscalonadosManager } from "@/components/admin/PreciosEscalonadosManager";
 import { CreateStaffUserDialog } from "@/components/admin/CreateStaffUserDialog";
+import { getModalidadLabel, getModalidadColor } from "@/lib/torneoConfig";
 
 type AppRole = 'ADMIN' | 'JUEZ' | 'FINANZAS' | 'MARKETING' | 'OPERACIONES' | 'PUBLICO';
 
@@ -71,6 +72,7 @@ const Admin = () => {
     fechas: "",
     descripcion: "",
     costo_inscripcion: 2000,
+    modalidad: "MARLIN" as "MARLIN" | "JUNIOR" | "SABALO",
     fecha_inicio_dia: "",
     fecha_inicio_mes: "",
     fecha_inicio_anio: "",
@@ -358,10 +360,10 @@ const Admin = () => {
           sede: newTorneo.sede,
           fechas: fechasFormateadas,
           descripcion: newTorneo.descripcion || null,
-          // Guardar en centavos para consistencia con el resto del sistema
           costo_inscripcion: torneoAmountCents,
-          stripe_price_id: torneoPriceId
-        });
+          stripe_price_id: torneoPriceId,
+          modalidad: newTorneo.modalidad,
+        } as any);
 
       if (error) throw error;
 
@@ -374,6 +376,7 @@ const Admin = () => {
         fechas: "",
         descripcion: "",
         costo_inscripcion: 2000,
+        modalidad: "MARLIN",
         fecha_inicio_dia: "",
         fecha_inicio_mes: "",
         fecha_inicio_anio: "",
@@ -852,7 +855,26 @@ const Admin = () => {
                       />
                     </div>
                     <div className="grid gap-2">
-                      <Label htmlFor="costo">Costo de Inscripción ($MXN)</Label>
+                      <Label htmlFor="modalidad">Modalidad del Torneo *</Label>
+                      <Select
+                        value={newTorneo.modalidad}
+                        onValueChange={(value: "MARLIN" | "JUNIOR" | "SABALO") => setNewTorneo({...newTorneo, modalidad: value})}
+                        disabled={creatingTorneo}
+                      >
+                        <SelectTrigger id="modalidad">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="MARLIN">Marlín</SelectItem>
+                          <SelectItem value="JUNIOR">Junior</SelectItem>
+                          <SelectItem value="SABALO">Sábalo</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        Determina las reglas, especies y sistema de puntuación
+                      </p>
+                    </div>
+                    <div className="grid gap-2">
                       <Input
                         id="costo"
                         type="number"
@@ -922,7 +944,16 @@ const Admin = () => {
               <TableBody>
                 {torneos.map((torneo) => (
                   <TableRow key={torneo.id}>
-                    <TableCell className="font-medium">{torneo.nombre}</TableCell>
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-2">
+                        {torneo.nombre}
+                        {torneo.modalidad && torneo.modalidad !== 'MARLIN' && (
+                          <Badge className={`${getModalidadColor(torneo.modalidad)} text-white text-xs`}>
+                            {getModalidadLabel(torneo.modalidad)}
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>{torneo.sede}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{torneo.fechas}</TableCell>
                     <TableCell>

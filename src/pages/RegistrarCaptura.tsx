@@ -14,6 +14,7 @@ import { useOffline } from "@/hooks/useOffline";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { Badge } from "@/components/ui/badge";
 import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
+import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
@@ -502,57 +503,96 @@ export default function RegistrarCaptura() {
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSubmit} className="space-y-6">
-                <div className="space-y-2">
-                  <Label htmlFor="tipo">Tipo de Captura *</Label>
-                  <Select
-                    value={formData.tipo}
-                    onValueChange={(value: "PESAJE" | "LIBERACION") =>
-                      setFormData({ ...formData, tipo: value })
-                    }
-                  >
-                    <SelectTrigger id="tipo">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="PESAJE">Pesaje</SelectItem>
-                      <SelectItem value="LIBERACION">Liberación</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+                {(() => {
+                  const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+                  
+                  if (isJunior) {
+                    return (
+                      <>
+                        <div className="space-y-2">
+                          <Label htmlFor="especie">Especie *</Label>
+                          <Select
+                            value={formData.especie}
+                            onValueChange={(value) => setFormData({ ...formData, especie: value, tipo: "LIBERACION" })}
+                          >
+                            <SelectTrigger id="especie">
+                              <SelectValue placeholder="Selecciona la especie" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {ESPECIES_JUNIOR.map((e) => (
+                                <SelectItem key={e.especie} value={e.especie}>
+                                  {e.especie} ({e.puntos} pts)
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="especie">Especie *</Label>
-                  <Input
-                    id="especie"
-                    placeholder="Ej: Dorado, Marlin, Pez Vela"
-                    value={formData.especie}
-                    onChange={(e) =>
-                      setFormData({ ...formData, especie: e.target.value })
-                    }
-                    required
-                  />
-                </div>
+                        <div className="p-3 bg-muted rounded-lg">
+                          <p className="text-sm text-muted-foreground">
+                            Torneo Junior: todas las capturas son de liberación (Catch & Release). Los puntos se asignan automáticamente según la especie.
+                          </p>
+                        </div>
+                      </>
+                    );
+                  }
 
-                <div className="p-3 bg-muted rounded-lg">
-                  <p className="text-sm text-muted-foreground">
-                    {formData.tipo === "PESAJE" 
-                      ? "El peso y la longitud serán registrados por los jueces durante la validación en báscula."
-                      : "Para liberaciones, el peso y longitud no son requeridos."}
-                  </p>
-                </div>
+                  return (
+                    <>
+                      <div className="space-y-2">
+                        <Label htmlFor="tipo">Tipo de Captura *</Label>
+                        <Select
+                          value={formData.tipo}
+                          onValueChange={(value: "PESAJE" | "LIBERACION") =>
+                            setFormData({ ...formData, tipo: value })
+                          }
+                        >
+                          <SelectTrigger id="tipo">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="PESAJE">Pesaje</SelectItem>
+                            <SelectItem value="LIBERACION">Liberación</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
 
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="tag"
-                    checked={formData.tag}
-                    onCheckedChange={(checked) =>
-                      setFormData({ ...formData, tag: checked as boolean })
-                    }
-                  />
-                  <Label htmlFor="tag" className="cursor-pointer">
-                    ¿Tiene TAG?
-                  </Label>
-                </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="especie">Especie *</Label>
+                        <Input
+                          id="especie"
+                          placeholder="Ej: Dorado, Marlin, Pez Vela"
+                          value={formData.especie}
+                          onChange={(e) =>
+                            setFormData({ ...formData, especie: e.target.value })
+                          }
+                          required
+                        />
+                      </div>
+
+                      <div className="p-3 bg-muted rounded-lg">
+                        <p className="text-sm text-muted-foreground">
+                          {formData.tipo === "PESAJE" 
+                            ? "El peso y la longitud serán registrados por los jueces durante la validación en báscula."
+                            : "Para liberaciones, el peso y longitud no son requeridos."}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center space-x-2">
+                        <Checkbox
+                          id="tag"
+                          checked={formData.tag}
+                          onCheckedChange={(checked) =>
+                            setFormData({ ...formData, tag: checked as boolean })
+                          }
+                        />
+                        <Label htmlFor="tag" className="cursor-pointer">
+                          ¿Tiene TAG?
+                        </Label>
+                      </div>
+                    </>
+                  );
+                })()}
 
                 {/* Multi Media Uploader */}
                 <MultiMediaUploader

@@ -4,19 +4,28 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Upload, FileImage } from "lucide-react";
+import { MODALIDADES_PARTICIPACION_JUNIOR } from "@/lib/torneoConfig";
+import type { ModalidadTorneo } from "@/lib/torneoConfig";
 
 interface EquipoFormProps {
   initialData: any;
   onSubmit: (data: any) => void;
+  modalidadTorneo?: ModalidadTorneo;
 }
 
-export function EquipoForm({ initialData, onSubmit }: EquipoFormProps) {
+export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }: EquipoFormProps) {
   const [permisoFile, setPermisoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
+  const isJunior = modalidadTorneo === 'JUNIOR';
   
   const form = useForm({
-    defaultValues: initialData,
+    defaultValues: {
+      ...initialData,
+      edadParticipante: initialData.edadParticipante || "",
+      modalidadParticipacion: initialData.modalidadParticipacion || "",
+    },
   });
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -36,20 +45,31 @@ export function EquipoForm({ initialData, onSubmit }: EquipoFormProps) {
   };
 
   const handleSubmit = (data: any) => {
-    if (!permisoFile) {
+    // For Junior, permit photo is optional
+    if (!isJunior && !permisoFile) {
       form.setError("permisoFoto", { 
         message: "Debes subir una foto del permiso de pesca" 
       });
       return;
     }
-    onSubmit({ ...data, permisoFile });
+    if (isJunior && !data.modalidadParticipacion) {
+      form.setError("modalidadParticipacion", {
+        message: "Selecciona la modalidad de participación"
+      });
+      return;
+    }
+    onSubmit({ ...data, permisoFile: permisoFile || null });
   };
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Datos del Equipo</CardTitle>
-        <CardDescription>Información general del equipo y permisos de pesca</CardDescription>
+        <CardTitle>{isJunior ? "Datos del Participante" : "Datos del Equipo"}</CardTitle>
+        <CardDescription>
+          {isJunior 
+            ? "Información del participante junior y adulto responsable" 
+            : "Información general del equipo y permisos de pesca"}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <Form {...form}>
@@ -57,27 +77,51 @@ export function EquipoForm({ initialData, onSubmit }: EquipoFormProps) {
             <FormField
               control={form.control}
               name="nombre"
-              rules={{ required: "El nombre del equipo es requerido" }}
+              rules={{ required: isJunior ? "El nombre del participante es requerido" : "El nombre del equipo es requerido" }}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Nombre del Equipo</FormLabel>
+                  <FormLabel>{isJunior ? "Nombre del Participante (Niño/a)" : "Nombre del Equipo"}</FormLabel>
                   <FormControl>
-                    <Input placeholder="Ej: Los Marlinos" {...field} />
+                    <Input placeholder={isJunior ? "Nombre completo del niño/a" : "Ej: Los Marlinos"} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
 
+            {isJunior && (
+              <FormField
+                control={form.control}
+                name="edadParticipante"
+                rules={{ 
+                  required: "La edad es requerida",
+                  validate: (value) => {
+                    const edad = parseInt(value);
+                    if (isNaN(edad) || edad < 6 || edad > 16) return "La edad debe ser entre 6 y 16 años";
+                    return true;
+                  }
+                }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Edad del Participante</FormLabel>
+                    <FormControl>
+                      <Input type="number" min={6} max={16} placeholder="Ej: 10" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
             <FormField
               control={form.control}
               name="capitan"
-              rules={{ required: "El nombre del capitán es requerido" }}
+              rules={{ required: isJunior ? "El nombre del adulto responsable es requerido" : "El nombre del capitán es requerido" }}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Capitán</FormLabel>
+                  <FormLabel>{isJunior ? "Adulto Responsable" : "Capitán"}</FormLabel>
                   <FormControl>
-                    <Input placeholder="Nombre completo del capitán" {...field} />
+                    <Input placeholder={isJunior ? "Nombre completo del adulto responsable" : "Nombre completo del capitán"} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -98,7 +142,7 @@ export function EquipoForm({ initialData, onSubmit }: EquipoFormProps) {
                 <FormItem>
                   <FormLabel>Email de Contacto</FormLabel>
                   <FormControl>
-                    <Input type="email" placeholder="Ej: capitan@ejemplo.com" {...field} />
+                    <Input type="email" placeholder="Ej: contacto@ejemplo.com" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -126,53 +170,85 @@ export function EquipoForm({ initialData, onSubmit }: EquipoFormProps) {
               )}
             />
 
-            <FormField
-              control={form.control}
-              name="permisoNum"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Matrícula de la Lancha</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Ej: ABC-1234" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {isJunior && (
+              <FormField
+                control={form.control}
+                name="modalidadParticipacion"
+                rules={{ required: "Selecciona la modalidad de participación" }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Modalidad de Participación *</FormLabel>
+                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Selecciona modalidad" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {MODALIDADES_PARTICIPACION_JUNIOR.map((m) => (
+                          <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
 
-            <FormField
-              control={form.control}
-              name="permisoVigencia"
-              rules={{ required: "La vigencia del permiso es requerida" }}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Vigencia del Permiso</FormLabel>
-                  <FormControl>
-                    <Input type="date" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {!isJunior && (
+              <>
+                <FormField
+                  control={form.control}
+                  name="permisoNum"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Matrícula de la Lancha</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Ej: ABC-1234" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
-            <div className="text-sm text-muted-foreground bg-muted/50 rounded-md p-3 border">
-              ¿No tienes permiso de pesca?{" "}
-              <a 
-                href="https://tramites.ebajacalifornia.gob.mx/ventanillaunica/tramites/pesca/pesca-deportiva" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-primary underline hover:text-primary/80"
-              >
-                Tramítalo aquí
-              </a>
-            </div>
+                <FormField
+                  control={form.control}
+                  name="permisoVigencia"
+                  rules={{ required: "La vigencia del permiso es requerida" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Vigencia del Permiso</FormLabel>
+                      <FormControl>
+                        <Input type="date" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <div className="text-sm text-muted-foreground bg-muted/50 rounded-md p-3 border">
+                  ¿No tienes permiso de pesca?{" "}
+                  <a 
+                    href="https://tramites.ebajacalifornia.gob.mx/ventanillaunica/tramites/pesca/pesca-deportiva" 
+                    target="_blank" 
+                    rel="noopener noreferrer"
+                    className="text-primary underline hover:text-primary/80"
+                  >
+                    Tramítalo aquí
+                  </a>
+                </div>
+              </>
+            )}
 
             <FormField
               control={form.control}
               name="permisoFoto"
               render={() => (
                 <FormItem>
-                  <FormLabel>Foto del Permiso de Pesca *</FormLabel>
+                  <FormLabel>
+                    {isJunior ? "Foto del Permiso de Pesca (opcional)" : "Foto del Permiso de Pesca *"}
+                  </FormLabel>
                   <FormControl>
                     <div className="space-y-4">
                       <div className="flex items-center gap-4">
