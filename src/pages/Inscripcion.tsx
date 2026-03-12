@@ -609,27 +609,38 @@ export default function Inscripcion() {
 
           {/* Progress Steps */}
           <div className="flex justify-between mb-8">
-            {[
-              { id: "equipo", label: "Equipo" },
-              { id: "participantes", label: "Participantes" },
-              { id: "pollas", label: "Pollas" },
-              { id: "resumen", label: "Resumen" },
-              { id: "pago", label: "Pago" },
-            ].map((step, idx) => (
-              <div key={step.id} className="flex items-center flex-1">
-                <div
-                  className={`flex items-center justify-center w-10 h-10 rounded-full border-2 ${
-                    currentStep === step.id
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-muted-foreground/30 text-muted-foreground"
-                  }`}
-                >
-                  {idx + 1}
+            {(() => {
+              const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+              const steps = isJunior
+                ? [
+                    { id: "equipo", label: "Participante" },
+                    { id: "pollas", label: "Pollas" },
+                    { id: "resumen", label: "Resumen" },
+                    { id: "pago", label: "Pago" },
+                  ]
+                : [
+                    { id: "equipo", label: "Equipo" },
+                    { id: "participantes", label: "Participantes" },
+                    { id: "pollas", label: "Pollas" },
+                    { id: "resumen", label: "Resumen" },
+                    { id: "pago", label: "Pago" },
+                  ];
+              return steps.map((step, idx) => (
+                <div key={step.id} className="flex items-center flex-1">
+                  <div
+                    className={`flex items-center justify-center w-10 h-10 rounded-full border-2 ${
+                      currentStep === step.id
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-muted-foreground/30 text-muted-foreground"
+                    }`}
+                  >
+                    {idx + 1}
+                  </div>
+                  <span className="ml-2 text-sm font-medium hidden md:inline">{step.label}</span>
+                  {idx < steps.length - 1 && <div className="flex-1 h-0.5 bg-muted mx-2" />}
                 </div>
-                <span className="ml-2 text-sm font-medium hidden md:inline">{step.label}</span>
-                {idx < 4 && <div className="flex-1 h-0.5 bg-muted mx-2" />}
-              </div>
-            ))}
+              ));
+            })()}
           </div>
 
           {/* Step Content */}
