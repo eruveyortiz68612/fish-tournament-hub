@@ -14,6 +14,7 @@ import { useOffline } from "@/hooks/useOffline";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { Badge } from "@/components/ui/badge";
 import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
+import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
