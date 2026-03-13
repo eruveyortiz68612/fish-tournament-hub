@@ -306,10 +306,10 @@ const Equipos = () => {
               <div className="space-y-6 mt-2">
                 {/* Info del equipo */}
                 <div className="grid sm:grid-cols-3 gap-4">
-                  <div className="flex items-start space-x-3">
+                   <div className="flex items-start space-x-3">
                     <Users className="h-5 w-5 text-muted-foreground mt-0.5" />
                     <div>
-                      <p className="text-sm font-medium">Capitán</p>
+                      <p className="text-sm font-medium">{isJuniorView ? 'Adulto Responsable' : 'Capitán'}</p>
                       <p className="text-sm text-muted-foreground">{selectedEquipo.capitan}</p>
                     </div>
                   </div>

@@ -56,7 +56,7 @@ const Jueceo = () => {
   };
 
   const fetchTorneos = async () => {
-    const { data } = await supabase.from("torneos").select("id, nombre, activo, finalizado");
+    const { data } = await supabase.from("torneos").select("id, nombre, activo, finalizado, modalidad");
     if (data) {
       setTorneos(data);
       const activo = data.find(t => t.activo && !t.finalizado);
