@@ -67,7 +67,7 @@ const Equipos = () => {
     try {
       const { data, error } = await supabase
         .from("torneos")
-        .select("id, nombre, activo, finalizado")
+        .select("id, nombre, activo, finalizado, modalidad")
         .order("created_at", { ascending: false });
       
       if (error) throw error;
@@ -178,6 +178,8 @@ const Equipos = () => {
   };
 
   const selectedInscripcion = selectedEquipo ? getEquipoInscripcion(selectedEquipo.id) : null;
+  const selectedTorneoData = torneos.find(t => t.id === selectedTorneoId);
+  const isJuniorView = selectedTorneoData?.modalidad === 'JUNIOR';
 
   if (loading) {
     return (
@@ -193,7 +195,9 @@ const Equipos = () => {
     <Layout>
       <div className="container py-12">
         <div className="mb-8">
-          <h1 className="text-4xl font-bold mb-4">Equipos Registrados</h1>
+          <h1 className="text-4xl font-bold mb-4">
+            {selectedTorneoData?.modalidad === 'JUNIOR' ? 'Participantes Registrados' : 'Equipos Registrados'}
+          </h1>
           
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
             <p className="text-muted-foreground">
@@ -256,9 +260,9 @@ const Equipos = () => {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Equipo</TableHead>
-                            <TableHead>Capitán</TableHead>
-                            <TableHead className="text-center">Participantes</TableHead>
+                             <TableHead>{isJuniorView ? 'Participante' : 'Equipo'}</TableHead>
+                             <TableHead>{isJuniorView ? 'Adulto Responsable' : 'Capitán'}</TableHead>
+                             <TableHead className="text-center">{isJuniorView ? 'Integrantes' : 'Participantes'}</TableHead>
                             <TableHead>Pago</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -302,10 +306,10 @@ const Equipos = () => {
               <div className="space-y-6 mt-2">
                 {/* Info del equipo */}
                 <div className="grid sm:grid-cols-3 gap-4">
-                  <div className="flex items-start space-x-3">
+                   <div className="flex items-start space-x-3">
                     <Users className="h-5 w-5 text-muted-foreground mt-0.5" />
                     <div>
-                      <p className="text-sm font-medium">Capitán</p>
+                      <p className="text-sm font-medium">{isJuniorView ? 'Adulto Responsable' : 'Capitán'}</p>
                       <p className="text-sm text-muted-foreground">{selectedEquipo.capitan}</p>
                     </div>
                   </div>
