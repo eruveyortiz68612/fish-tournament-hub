@@ -153,13 +153,35 @@ const Leaderboard = () => {
           logo_url
         ),
         torneo:torneo_id (
-          nombre
+          nombre,
+          modalidad
         )
       `)
       .in("estado", ["VALIDADO", "PUBLICADO"])
       .eq("torneo_id", selectedTorneo);
 
     const { data } = await query;
+
+    // For Junior tournaments, fetch inscripciones to get modalidad_participacion per equipo
+    const currentTorneo = torneos.find(t => t.id === selectedTorneo);
+    const isJunior = currentTorneo?.modalidad === 'JUNIOR';
+    
+    if (isJunior) {
+      const { data: inscData } = await supabase
+        .from("inscripciones")
+        .select("equipo_id, modalidad_participacion")
+        .eq("torneo_id", selectedTorneo);
+      
+      const newMap = new Map<string, string>();
+      inscData?.forEach((insc: any) => {
+        if (insc.modalidad_participacion) {
+          newMap.set(insc.equipo_id, insc.modalidad_participacion);
+        }
+      });
+      setInscripcionesMap(newMap);
+    } else {
+      setInscripcionesMap(new Map());
+    }
     
     if (data) {
       // Agrupar por equipo y sumar puntos
