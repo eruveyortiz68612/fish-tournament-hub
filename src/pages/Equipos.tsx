@@ -260,9 +260,9 @@ const Equipos = () => {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Equipo</TableHead>
-                            <TableHead>Capitán</TableHead>
-                            <TableHead className="text-center">Participantes</TableHead>
+                             <TableHead>{isJuniorView ? 'Participante' : 'Equipo'}</TableHead>
+                             <TableHead>{isJuniorView ? 'Adulto Responsable' : 'Capitán'}</TableHead>
+                             <TableHead className="text-center">{isJuniorView ? 'Integrantes' : 'Participantes'}</TableHead>
                             <TableHead>Pago</TableHead>
                           </TableRow>
                         </TableHeader>
