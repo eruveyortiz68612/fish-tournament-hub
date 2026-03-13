@@ -23,6 +23,8 @@ const Leaderboard = () => {
   const [userRoles, setUserRoles] = useState<string[]>([]);
   const [usingCache, setUsingCache] = useState(false);
   const [cacheTime, setCacheTime] = useState<string | null>(null);
+  const [modalidadFilter, setModalidadFilter] = useState<string>("todos");
+  const [inscripcionesMap, setInscripcionesMap] = useState<Map<string, string>>(new Map());
 
   const {
     isOnline,
