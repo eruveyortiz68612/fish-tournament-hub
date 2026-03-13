@@ -292,6 +292,24 @@ const Leaderboard = () => {
                   ))}
                 </SelectContent>
               </Select>
+              {(() => {
+                const currentTorneo = torneos.find(t => t.id === selectedTorneo);
+                if (currentTorneo?.modalidad === 'JUNIOR') {
+                  return (
+                    <Select value={modalidadFilter} onValueChange={setModalidadFilter}>
+                      <SelectTrigger className="w-[180px]">
+                        <SelectValue placeholder="Modalidad" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="todos">Todas las modalidades</SelectItem>
+                        <SelectItem value="muro">🧱 Pesca desde muro</SelectItem>
+                        <SelectItem value="lancha">🚤 Pesca desde lancha</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  );
+                }
+                return null;
+              })()}
             </div>
           </div>
 
