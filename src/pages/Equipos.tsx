@@ -178,6 +178,8 @@ const Equipos = () => {
   };
 
   const selectedInscripcion = selectedEquipo ? getEquipoInscripcion(selectedEquipo.id) : null;
+  const selectedTorneoData = torneos.find(t => t.id === selectedTorneoId);
+  const isJuniorView = selectedTorneoData?.modalidad === 'JUNIOR';
 
   if (loading) {
     return (
