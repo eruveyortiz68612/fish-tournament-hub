@@ -363,17 +363,17 @@ const Leaderboard = () => {
           </Alert>
 
           {/* Podium for Top 3 */}
-          {!loading && equipos.length >= 3 && (
+          {!loading && filteredEquipos.length >= 3 && (
             <div className="grid grid-cols-3 gap-4 mb-8">
               {/* 2nd Place */}
               <div 
                 className="flex flex-col items-center cursor-pointer group"
-                onClick={() => handleEquipoClick(equipos[1])}
+                onClick={() => handleEquipoClick(filteredEquipos[1])}
               >
                 <div className="relative">
                   <TeamAvatar
-                    logoUrl={equipos[1]?.logo_url}
-                    teamName={equipos[1]?.nombre}
+                    logoUrl={filteredEquipos[1]?.logo_url}
+                    teamName={filteredEquipos[1]?.nombre}
                     size="lg"
                     showBorder
                     rank={2}
@@ -384,9 +384,9 @@ const Leaderboard = () => {
                   </div>
                 </div>
                 <div className="mt-4 text-center">
-                  <p className="font-semibold text-sm truncate max-w-[120px]">{equipos[1]?.nombre}</p>
-                  <p className="text-xs text-muted-foreground">{equipos[1]?.capitan}</p>
-                  <p className="text-2xl font-bold text-primary mt-1">{equipos[1]?.puntos}</p>
+                  <p className="font-semibold text-sm truncate max-w-[120px]">{filteredEquipos[1]?.nombre}</p>
+                  <p className="text-xs text-muted-foreground">{filteredEquipos[1]?.capitan}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{filteredEquipos[1]?.puntos}</p>
                   <Badge variant="secondary" className="mt-1">2º Lugar</Badge>
                 </div>
               </div>
@@ -394,12 +394,12 @@ const Leaderboard = () => {
               {/* 1st Place */}
               <div 
                 className="flex flex-col items-center -mt-6 cursor-pointer group"
-                onClick={() => handleEquipoClick(equipos[0])}
+                onClick={() => handleEquipoClick(filteredEquipos[0])}
               >
                 <div className="relative">
                   <TeamAvatar
-                    logoUrl={equipos[0]?.logo_url}
-                    teamName={equipos[0]?.nombre}
+                    logoUrl={filteredEquipos[0]?.logo_url}
+                    teamName={filteredEquipos[0]?.nombre}
                     size="xl"
                     showBorder
                     rank={1}
@@ -410,9 +410,9 @@ const Leaderboard = () => {
                   </div>
                 </div>
                 <div className="mt-4 text-center">
-                  <p className="font-bold text-base truncate max-w-[140px]">{equipos[0]?.nombre}</p>
-                  <p className="text-sm text-muted-foreground">{equipos[0]?.capitan}</p>
-                  <p className="text-3xl font-bold text-primary mt-1">{equipos[0]?.puntos}</p>
+                  <p className="font-bold text-base truncate max-w-[140px]">{filteredEquipos[0]?.nombre}</p>
+                  <p className="text-sm text-muted-foreground">{filteredEquipos[0]?.capitan}</p>
+                  <p className="text-3xl font-bold text-primary mt-1">{filteredEquipos[0]?.puntos}</p>
                   <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>
                 </div>
               </div>
@@ -420,12 +420,12 @@ const Leaderboard = () => {
               {/* 3rd Place */}
               <div 
                 className="flex flex-col items-center cursor-pointer group"
-                onClick={() => handleEquipoClick(equipos[2])}
+                onClick={() => handleEquipoClick(filteredEquipos[2])}
               >
                 <div className="relative">
                   <TeamAvatar
-                    logoUrl={equipos[2]?.logo_url}
-                    teamName={equipos[2]?.nombre}
+                    logoUrl={filteredEquipos[2]?.logo_url}
+                    teamName={filteredEquipos[2]?.nombre}
                     size="lg"
                     showBorder
                     rank={3}
@@ -436,9 +436,9 @@ const Leaderboard = () => {
                   </div>
                 </div>
                 <div className="mt-4 text-center">
-                  <p className="font-semibold text-sm truncate max-w-[120px]">{equipos[2]?.nombre}</p>
-                  <p className="text-xs text-muted-foreground">{equipos[2]?.capitan}</p>
-                  <p className="text-2xl font-bold text-primary mt-1">{equipos[2]?.puntos}</p>
+                  <p className="font-semibold text-sm truncate max-w-[120px]">{filteredEquipos[2]?.nombre}</p>
+                  <p className="text-xs text-muted-foreground">{filteredEquipos[2]?.capitan}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{filteredEquipos[2]?.puntos}</p>
                   <Badge variant="outline" className="mt-1">3º Lugar</Badge>
                 </div>
               </div>
@@ -461,9 +461,9 @@ const Leaderboard = () => {
                 <div className="text-center py-8">
                   <p className="text-muted-foreground">Cargando resultados...</p>
                 </div>
-              ) : equipos.length > 0 ? (
+              ) : filteredEquipos.length > 0 ? (
                 <div className="space-y-3">
-                  {equipos.map((equipo: any, index: number) => (
+                  {filteredEquipos.map((equipo: any, index: number) => (
                     <div
                       key={equipo.id}
                       className={`flex items-center gap-4 p-4 rounded-lg cursor-pointer transition-all hover:bg-accent ${
