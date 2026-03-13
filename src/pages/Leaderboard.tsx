@@ -261,6 +261,13 @@ const Leaderboard = () => {
     });
   };
 
+  // Filter equipos by modalidad_participacion for Junior tournaments
+  const currentTorneoObj = torneos.find(t => t.id === selectedTorneo);
+  const isJuniorTorneo = currentTorneoObj?.modalidad === 'JUNIOR';
+  const filteredEquipos = (isJuniorTorneo && modalidadFilter !== 'todos')
+    ? equipos.filter(eq => inscripcionesMap.get(eq.id) === modalidadFilter)
+    : equipos;
+
   return (
     <Layout>
       <div className="container py-12">
