@@ -193,7 +193,9 @@ const Equipos = () => {
     <Layout>
       <div className="container py-12">
         <div className="mb-8">
-          <h1 className="text-4xl font-bold mb-4">Equipos Registrados</h1>
+          <h1 className="text-4xl font-bold mb-4">
+            {selectedTorneoData?.modalidad === 'JUNIOR' ? 'Participantes Registrados' : 'Equipos Registrados'}
+          </h1>
           
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
             <p className="text-muted-foreground">
