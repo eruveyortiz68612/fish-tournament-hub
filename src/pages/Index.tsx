@@ -26,9 +26,9 @@ const Index = () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        const { data: participantes } = await supabase
-          .from("participantes")
-          .select(`
+        const { data: participantes } = await supabase.
+        from("participantes").
+        select(`
             equipo_id,
             equipos (
               id,
@@ -38,15 +38,15 @@ const Index = () => {
                 torneo_id
               )
             )
-          `)
-          .eq("user_id", user.id);
-        
+          `).
+        eq("user_id", user.id);
+
         // Check if user has any team with PAGADO inscription
-        const paidParticipante = participantes?.find(p => {
+        const paidParticipante = participantes?.find((p) => {
           const equipos = p.equipos as any;
           return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
         });
-        
+
         const hasTeamWithPaidInscription = !!paidParticipante;
         setHasTeam(hasTeamWithPaidInscription);
 
@@ -56,7 +56,7 @@ const Index = () => {
           const equipos = paidParticipante.equipos as any;
           const paidInscription = equipos?.inscripciones?.find((i: any) => i.estado_pago === "PAGADO");
           const inscripcionId = paidInscription?.id;
-          
+
           if (inscripcionId) {
             // Mostrar este aviso SOLO UNA VEZ (global), no cada que el usuario entra
             const notifiedKey = "inscription_success_notified";
@@ -77,23 +77,23 @@ const Index = () => {
               try {
                 localStorage.setItem(notifiedKey, "true");
               } catch {
+
                 // noop
               }
-              
               // Get tournament name for the message
-              const { data: inscripcion } = await supabase
-                .from("inscripciones")
-                .select("torneo:torneos(nombre)")
-                .eq("id", inscripcionId)
-                .maybeSingle();
-              
+              const { data: inscripcion } = await supabase.
+              from("inscripciones").
+              select("torneo:torneos(nombre)").
+              eq("id", inscripcionId).
+              maybeSingle();
+
               const torneoNombre = (inscripcion?.torneo as any)?.nombre || "el torneo";
-              
+
               toast.success(
                 `¡Felicidades! Tu equipo está inscrito en ${torneoNombre}`,
-                { 
+                {
                   description: "Tu pago fue aprobado. ¡Buena suerte!",
-                  duration: 6000 
+                  duration: 6000
                 }
               );
             }
@@ -108,21 +108,21 @@ const Index = () => {
   };
 
   const fetchTorneos = async () => {
-    const { data } = await supabase
-      .from("torneos")
-      .select("*")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .order("created_at", { ascending: false });
-    
+    const { data } = await supabase.
+    from("torneos").
+    select("*").
+    eq("activo", true).
+    eq("finalizado", false).
+    order("created_at", { ascending: false });
+
     setTorneos(data || []);
     setLoading(false);
   };
 
   const scrollToTorneos = () => {
-    document.getElementById("torneos-activos")?.scrollIntoView({ 
-      behavior: "smooth", 
-      block: "start" 
+    document.getElementById("torneos-activos")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start"
     });
   };
 
@@ -131,13 +131,13 @@ const Index = () => {
       {/* Hero Section */}
       <section className="relative text-white overflow-hidden">
         <div className="absolute inset-0">
-          <img src={heroBg} alt="" className="w-full h-full object-cover object-left" />
+          <img src={heroBg} alt="" className="w-full h-full object-cover" />
           <div className="absolute inset-0 bg-primary/60" />
         </div>
         
-        <div className="container relative z-10 py-24 md:py-32">
+        <div className="container relative z-10 py-24 md:py-32 shadow-none">
           <div className="max-w-3xl mx-auto text-center space-y-6">
-            <img src={mastersLogo} alt="Masters del Golfo" className="h-40 md:h-48 w-auto mx-auto mb-4 drop-shadow-lg" />
+            <img src={mastersLogo} alt="Masters del Golfo" className="h-28 w-auto mb-4 drop-shadow-lg" />
             <h1 className="text-5xl md:text-6xl font-heading font-bold leading-tight">
               Masters del Golfo
             </h1>
@@ -146,18 +146,18 @@ const Index = () => {
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
               {!checkingTeam && (
-                hasTeam ? (
-                  <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
+              hasTeam ?
+              <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
                     <Link to="/mi-equipo">
                       Ver Mi Equipo
                     </Link>
-                  </Button>
-                ) : (
-                  <Button size="lg" onClick={scrollToTorneos} variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
+                  </Button> :
+
+              <Button size="lg" onClick={scrollToTorneos} variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
                     Inscribir Equipo
-                  </Button>
-                )
-              )}
+                  </Button>)
+
+              }
               <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/30 text-white">
                 <Link to="/leaderboard">
                   Ver Leaderboard
@@ -236,14 +236,14 @@ const Index = () => {
             <h2 className="text-3xl md:text-4xl font-bold mb-4">Torneos Activos</h2>
           </div>
 
-          {loading ? (
-            <div className="text-center py-12">
+          {loading ?
+          <div className="text-center py-12">
               <p className="text-muted-foreground">Cargando torneos...</p>
-            </div>
-          ) : torneos.length > 0 ? (
-            <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-              {torneos.map((torneo) => (
-                <Card key={torneo.id} className="overflow-hidden">
+            </div> :
+          torneos.length > 0 ?
+          <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+              {torneos.map((torneo) =>
+            <Card key={torneo.id} className="overflow-hidden">
                   <CardHeader className="bg-gradient-to-br from-primary/10 to-secondary/10">
                     <div className="flex justify-between items-start">
                       <div>
@@ -262,11 +262,11 @@ const Index = () => {
                         <MapPin className="h-4 w-4 mr-2 text-muted-foreground" />
                         {torneo.sede}
                       </div>
-                      {torneo.descripcion && (
-                        <p className="text-sm text-muted-foreground pt-2">
+                      {torneo.descripcion &&
+                  <p className="text-sm text-muted-foreground pt-2">
                           {torneo.descripcion}
                         </p>
-                      )}
+                  }
                     </div>
                     <div className="grid grid-cols-2 gap-3 mt-6">
                       <Button asChild className="flex-1">
@@ -278,10 +278,10 @@ const Index = () => {
                     </div>
                   </CardContent>
                 </Card>
-              ))}
-            </div>
-          ) : (
-            <Card className="max-w-2xl mx-auto">
+            )}
+            </div> :
+
+          <Card className="max-w-2xl mx-auto">
               <CardContent className="py-12 text-center">
                 <Trophy className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
                 <h3 className="text-xl font-semibold mb-2">No hay torneos activos</h3>
@@ -290,12 +290,12 @@ const Index = () => {
                 </p>
               </CardContent>
             </Card>
-          )}
+          }
         </div>
       </section>
 
-    </Layout>
-  );
+    </Layout>);
+
 };
 
 export default Index;
