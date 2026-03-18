@@ -131,7 +131,7 @@ const Index = () => {
       {/* Hero Section */}
       <section className="relative text-white overflow-hidden">
         <div className="absolute inset-0">
-          <img src={heroBg} alt="" className="w-full h-full object-cover" />
+          <img src={heroBg} alt="" className="w-full h-full object-cover object-left" />
           <div className="absolute inset-0 bg-primary/60" />
         </div>
         
