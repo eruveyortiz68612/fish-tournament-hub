@@ -29,6 +29,7 @@ export function ResumenInscripcion({
   pollas,
   torneo,
   precioVigente,
+  metodoPago,
   onBack,
   onSubmit,
   loading,
@@ -36,7 +37,12 @@ export function ResumenInscripcion({
   const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
   const costoInscripcion = precioVigente?.monto || torneo?.costo_inscripcion || 200000;
   const precioBase = torneo?.costo_inscripcion || 200000;
-  const total = costoInscripcion + totalPollas;
+  const subtotal = costoInscripcion + totalPollas;
+  const ahorro = precioVigente ? precioBase - precioVigente.monto : 0;
+  
+  // Comisión de Stripe: 3.6% + $3 MXN (300 centavos)
+  const comisionStripe = metodoPago === "stripe" ? Math.round((subtotal * 0.036) + 300) : 0;
+  const total = subtotal + comisionStripe;
   const ahorro = precioVigente ? precioBase - precioVigente.monto : 0;
 
   return (
