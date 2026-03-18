@@ -367,7 +367,7 @@ export default function Inscripcion() {
       }
 
       // 5. Calcular total usando precio vigente o base
-370:       const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
+const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
       const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
       const costoInscripcion = getCostoInscripcion();
       const subtotal = costoInscripcion + totalPollas;
