@@ -50,7 +50,7 @@
  
      // Create Belvo auth header
      const belvoAuth = btoa(`${belvoSecretId}:${belvoSecretPassword}`);
-     const belvoBaseUrl = "https://sandbox.belvo.com"; // Use "https://api.belvo.com" for production
+     const belvoBaseUrl = "https://api.belvo.com";
  
      // Create payment intent with Belvo
      const paymentResponse = await fetch(`${belvoBaseUrl}/payments/`, {

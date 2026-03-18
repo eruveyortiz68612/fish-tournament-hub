@@ -30,7 +30,7 @@
  
      // Create Belvo auth header
      const belvoAuth = btoa(`${belvoSecretId}:${belvoSecretPassword}`);
-     const belvoBaseUrl = "https://sandbox.belvo.com"; // Use "https://api.belvo.com" for production
+     const belvoBaseUrl = "https://api.belvo.com";
  
      // Register link with Belvo
      const linkResponse = await fetch(`${belvoBaseUrl}/api/links/`, {
