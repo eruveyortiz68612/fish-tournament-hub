@@ -1,0 +1,1 @@
+ALTER TABLE public.transferencias_spei ADD COLUMN stp_clave_rastreo text;

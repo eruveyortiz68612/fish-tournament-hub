@@ -1191,6 +1191,7 @@ export type Database = {
           id: string
           monto: number
           referencia_numerica: string | null
+          stp_clave_rastreo: string | null
         }
         Insert: {
           belvo_payment_id?: string | null
@@ -1206,6 +1207,7 @@ export type Database = {
           id?: string
           monto: number
           referencia_numerica?: string | null
+          stp_clave_rastreo?: string | null
         }
         Update: {
           belvo_payment_id?: string | null
@@ -1221,6 +1223,7 @@ export type Database = {
           id?: string
           monto?: number
           referencia_numerica?: string | null
+          stp_clave_rastreo?: string | null
         }
         Relationships: [
           {

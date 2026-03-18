@@ -10,17 +10,16 @@
  import { TransferenciaSPEIForm } from "./TransferenciaSPEIForm";
  import { Switch } from "@/components/ui/switch";
  
- interface CuentaBancaria {
-   id: string;
-   nombre: string;
-   banco: string;
-   clabe: string;
-   tipo: string;
-   saldo_actual: number | null;
-   activa: boolean | null;
-   ultima_sincronizacion: string | null;
-   belvo_link_id: string | null;
- }
+interface CuentaBancaria {
+  id: string;
+  nombre: string;
+  banco: string;
+  clabe: string;
+  tipo: string;
+  saldo_actual: number | null;
+  activa: boolean | null;
+  ultima_sincronizacion: string | null;
+}
  
  export function CuentasBancariasTab() {
    const [cuentas, setCuentas] = useState<CuentaBancaria[]>([]);
@@ -89,22 +88,9 @@
      }
    };
  
-   const handleSyncMovimientos = async (cuentaId: string) => {
-     setSyncing(cuentaId);
-     try {
-       const { data, error } = await supabase.functions.invoke("belvo-sync-transactions", {
-         body: { cuenta_bancaria_id: cuentaId },
-       });
- 
-       if (error) throw error;
-       toast.success("Movimientos sincronizados correctamente");
-       fetchCuentas();
-     } catch (error: any) {
-       toast.error(error.message || "Error al sincronizar movimientos");
-     } finally {
-       setSyncing(null);
-     }
-   };
+  const handleSyncMovimientos = async (_cuentaId: string) => {
+    toast.info("La sincronización de movimientos se realiza automáticamente vía STP.");
+  };
  
    const formatCurrency = (amount: number | null) => {
      if (amount === null) return "$0.00";
@@ -217,15 +203,15 @@
                      <Send className="h-3 w-3 mr-1" />
                      Transferir
                    </Button>
-                   <Button
-                     variant="outline"
-                     size="sm"
-                     onClick={() => handleSyncMovimientos(cuenta.id)}
-                     disabled={syncing === cuenta.id || !cuenta.belvo_link_id}
-                   >
-                     <RefreshCw className={`h-3 w-3 mr-1 ${syncing === cuenta.id ? "animate-spin" : ""}`} />
-                     Sincronizar
-                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleSyncMovimientos(cuenta.id)}
+                    disabled={!!syncing}
+                  >
+                    <RefreshCw className={`h-3 w-3 mr-1 ${syncing === cuenta.id ? "animate-spin" : ""}`} />
+                    Sincronizar
+                  </Button>
                    <Button
                      variant="ghost"
                      size="sm"

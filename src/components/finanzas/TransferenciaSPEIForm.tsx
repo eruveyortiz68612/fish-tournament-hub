@@ -21,14 +21,13 @@
    clabe: string;
  }
  
- interface CuentaBancaria {
-   id: string;
-   nombre: string;
-   banco: string;
-   clabe: string;
-   saldo_actual: number | null;
-   belvo_link_id?: string | null;
- }
+interface CuentaBancaria {
+  id: string;
+  nombre: string;
+  banco: string;
+  clabe: string;
+  saldo_actual: number | null;
+}
  
  const formSchema = z.object({
    beneficiario_id: z.string().min(1, "Selecciona un beneficiario"),
@@ -123,24 +122,20 @@
  
        if (insertError) throw insertError;
  
-       // Try to execute via Belvo (if integration is active)
-       if (cuentaOrigen.belvo_link_id) {
-         try {
-           const { error: funcError } = await supabase.functions.invoke("belvo-create-transfer", {
-             body: { transferencia_id: transferencia.id },
-           });
- 
-           if (funcError) {
-             toast.warning("Transferencia guardada pero no ejecutada automáticamente. Ejecuta manualmente.");
-           } else {
-             toast.success("Transferencia SPEI ejecutada correctamente");
-           }
-         } catch {
-           toast.warning("Transferencia guardada. Pendiente de ejecución manual.");
-         }
-       } else {
-         toast.success("Transferencia registrada (sin conexión Belvo, ejecución manual requerida)");
-       }
+      // Execute via STP
+      try {
+        const { error: funcError } = await supabase.functions.invoke("stp-create-transfer", {
+          body: { transferencia_id: transferencia.id },
+        });
+
+        if (funcError) {
+          toast.warning("Transferencia guardada pero no ejecutada automáticamente. Revisa el estado en el panel.");
+        } else {
+          toast.success("Transferencia SPEI enviada a STP correctamente");
+        }
+      } catch {
+        toast.warning("Transferencia registrada. Pendiente de ejecución.");
+      }
  
        onSuccess();
        onOpenChange(false);
