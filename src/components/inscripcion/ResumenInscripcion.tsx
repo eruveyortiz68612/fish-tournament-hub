@@ -156,6 +156,10 @@ export function ResumenInscripcion({
           <span className="text-primary text-2xl">${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
         </div>
 
+        <p className="text-xs text-muted-foreground text-center">
+          * Al pagar con tarjeta se aplicará una comisión por procesamiento (3.6% + $3.00 MXN)
+        </p>
+
         {precioVigente && (
           <div className="bg-green-50 dark:bg-green-950/30 p-3 rounded-lg text-sm text-center">
             <p className="text-green-700 dark:text-green-400">
