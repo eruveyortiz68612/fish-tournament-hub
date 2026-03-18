@@ -137,7 +137,7 @@ const Index = () => {
             <div className="inline-flex p-4 bg-white/10 backdrop-blur-sm rounded-full mb-4">
               <Anchor className="h-16 w-16" />
             </div>
-            <h1 className="text-5xl md:text-6xl font-bold leading-tight">
+            <h1 className="text-5xl md:text-6xl font-heading font-bold leading-tight">
               Torneos de Pesca Deportiva
             </h1>
             <p className="text-xl md:text-2xl text-primary-foreground/90">
