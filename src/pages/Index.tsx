@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import mastersLogo from "@/assets/masters-logo.png";
 import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
