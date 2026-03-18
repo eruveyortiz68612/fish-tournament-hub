@@ -142,7 +142,7 @@ const Layout = ({ children }: LayoutProps) => {
             <div className="p-2 bg-gradient-to-br from-primary to-secondary rounded-lg">
               <Anchor className="h-6 w-6 text-primary-foreground" />
             </div>
-            <span className="font-bold text-xl bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
+            <span className="font-heading font-bold text-xl text-primary">
               Torneos Pesca
             </span>
           </Link>

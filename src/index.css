@@ -4,124 +4,120 @@
 
 /* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
 All colors MUST be HSL.
+Brand: Midnight Blue (#183250) + Soft Cream (#F1CE81)
+Fonts: Playfair Display SC (headings) + Lato (body)
 */
 
 @layer base {
   :root {
-    /* Oceanic palette - deep navy, turquoise, silver, amber */
-    --background: 210 25% 98%;
-    --foreground: 210 50% 10%;
+    /* Midnight Blue + Soft Cream palette */
+    --background: 210 25% 97%;
+    --foreground: 210 53% 15%;
 
     --card: 0 0% 100%;
-    --card-foreground: 210 50% 10%;
+    --card-foreground: 210 53% 15%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 210 50% 10%;
+    --popover-foreground: 210 53% 15%;
 
-    /* Deep ocean blue - main brand */
-    --primary: 210 100% 25%;
-    --primary-foreground: 0 0% 100%;
-    --primary-glow: 210 100% 40%;
+    /* Midnight Blue - main brand #183250 */
+    --primary: 210 53% 21%;
+    --primary-foreground: 40 82% 93%;
+    --primary-glow: 210 45% 32%;
 
-    /* Turquoise accent - tropical waters */
-    --secondary: 180 65% 55%;
-    --secondary-foreground: 0 0% 100%;
+    /* Soft Cream - secondary #F1CE81 */
+    --secondary: 40 82% 73%;
+    --secondary-foreground: 210 53% 15%;
 
-    /* Muted ocean tones */
-    --muted: 210 20% 95%;
+    /* Muted tones */
+    --muted: 210 15% 93%;
     --muted-foreground: 210 15% 45%;
 
-    /* Silver/metallic - trophy tones */
-    --accent: 200 10% 85%;
-    --accent-foreground: 210 50% 10%;
+    /* Accent - warm cream variant */
+    --accent: 40 60% 88%;
+    --accent-foreground: 210 53% 15%;
 
     /* Destructive */
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 0 0% 100%;
 
     /* Borders */
-    --border: 210 20% 88%;
-    --input: 210 20% 88%;
-    --ring: 210 100% 40%;
+    --border: 210 18% 85%;
+    --input: 210 18% 85%;
+    --ring: 40 82% 73%;
 
-    /* Amber highlight - sunset/awards */
-    --warning: 35 95% 55%;
-    --warning-foreground: 0 0% 100%;
+    /* Warning - golden */
+    --warning: 40 90% 55%;
+    --warning-foreground: 210 53% 15%;
 
-    /* Success - emerald waters */
-    --success: 165 75% 40%;
+    /* Success */
+    --success: 165 75% 35%;
     --success-foreground: 0 0% 100%;
 
     /* Gradients */
-    --gradient-ocean: linear-gradient(135deg, hsl(210 100% 25%), hsl(200 95% 35%));
-    --gradient-tropical: linear-gradient(135deg, hsl(180 65% 55%), hsl(190 80% 45%));
-    --gradient-sunset: linear-gradient(135deg, hsl(35 95% 55%), hsl(25 90% 50%));
-    --gradient-silver: linear-gradient(135deg, hsl(200 10% 85%), hsl(210 15% 75%));
+    --gradient-ocean: linear-gradient(135deg, hsl(210 53% 21%), hsl(210 45% 32%));
+    --gradient-tropical: linear-gradient(135deg, hsl(40 82% 73%), hsl(35 85% 65%));
+    --gradient-sunset: linear-gradient(135deg, hsl(40 90% 55%), hsl(30 85% 50%));
+    --gradient-silver: linear-gradient(135deg, hsl(210 15% 88%), hsl(210 18% 78%));
 
     /* Shadows */
-    --shadow-ocean: 0 10px 40px -10px hsl(210 100% 25% / 0.3);
-    --shadow-glow: 0 0 50px hsl(180 65% 55% / 0.4);
+    --shadow-ocean: 0 10px 40px -10px hsl(210 53% 21% / 0.3);
+    --shadow-glow: 0 0 50px hsl(40 82% 73% / 0.35);
 
     /* Animation */
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
     --radius: 0.75rem;
 
-    --sidebar-background: 0 0% 98%;
-
-    --sidebar-foreground: 240 5.3% 26.1%;
-
-    --sidebar-primary: 240 5.9% 10%;
-
-    --sidebar-primary-foreground: 0 0% 98%;
-
-    --sidebar-accent: 240 4.8% 95.9%;
-
-    --sidebar-accent-foreground: 240 5.9% 10%;
-
-    --sidebar-border: 220 13% 91%;
-
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 210 25% 97%;
+    --sidebar-foreground: 210 53% 15%;
+    --sidebar-primary: 210 53% 21%;
+    --sidebar-primary-foreground: 40 82% 93%;
+    --sidebar-accent: 40 60% 88%;
+    --sidebar-accent-foreground: 210 53% 15%;
+    --sidebar-border: 210 18% 85%;
+    --sidebar-ring: 40 82% 73%;
   }
 
   .dark {
-    /* Deep ocean night mode */
-    --background: 210 50% 8%;
-    --foreground: 210 30% 95%;
+    /* Midnight Blue dark mode */
+    --background: 210 53% 8%;
+    --foreground: 40 30% 92%;
 
-    --card: 210 40% 12%;
-    --card-foreground: 210 30% 95%;
+    --card: 210 45% 12%;
+    --card-foreground: 40 30% 92%;
 
-    --popover: 210 40% 12%;
-    --popover-foreground: 210 30% 95%;
+    --popover: 210 45% 12%;
+    --popover-foreground: 40 30% 92%;
 
-    --primary: 180 65% 55%;
-    --primary-foreground: 210 50% 10%;
-    --primary-glow: 180 75% 65%;
+    --primary: 40 82% 73%;
+    --primary-foreground: 210 53% 12%;
+    --primary-glow: 40 85% 80%;
 
-    --secondary: 210 100% 35%;
-    --secondary-foreground: 0 0% 100%;
+    --secondary: 210 45% 28%;
+    --secondary-foreground: 40 30% 92%;
 
     --muted: 210 35% 18%;
-    --muted-foreground: 210 20% 65%;
+    --muted-foreground: 210 20% 60%;
 
     --accent: 210 30% 22%;
-    --accent-foreground: 210 30% 95%;
+    --accent-foreground: 40 30% 92%;
 
     --destructive: 0 72% 50%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 210 35% 20%;
     --input: 210 35% 20%;
-    --ring: 180 65% 55%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --ring: 40 82% 73%;
+
+    --sidebar-background: 210 53% 10%;
+    --sidebar-foreground: 40 30% 92%;
+    --sidebar-primary: 40 82% 73%;
+    --sidebar-primary-foreground: 210 53% 12%;
+    --sidebar-accent: 210 30% 18%;
+    --sidebar-accent-foreground: 40 30% 92%;
+    --sidebar-border: 210 35% 20%;
+    --sidebar-ring: 40 82% 73%;
   }
 }
 
@@ -132,5 +128,10 @@ All colors MUST be HSL.
 
   body {
     @apply bg-background text-foreground;
+    font-family: 'Lato', sans-serif;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: 'Playfair Display SC', serif;
   }
 }
