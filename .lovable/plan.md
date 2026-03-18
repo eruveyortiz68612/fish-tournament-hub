@@ -1,66 +1,73 @@
 
 
-# Plan: Rediseno de la Pagina de Jueceo - Vista de Lista Compacta con Detalle al Click
+## Plan: Migrar transferencias SPEI de Belvo a STP directo
 
-## Problema Actual
+### Contexto
 
-Las capturas en cada tab (Pendientes, Aprobadas, Rechazadas) se muestran como tarjetas grandes con toda la informacion expandida (galeria de fotos, datos del equipo, detalles de peso/longitud, botones de accion). Esto ocupa mucho espacio y dificulta la navegacion cuando hay muchas capturas.
+STP (Sistema de Transferencias y Pagos) cobra ~$3-5 MXN por transferencia sin cuota mensual fija. Su API usa SOAP/WSDL con firma digital (llave privada ECDSA/RSA). Requiere un contrato formal con STP como Persona Moral.
 
-## Solucion
+### Requisitos previos (acción del usuario)
 
-Cambiar a una **vista de tabla compacta** en cada tab, donde cada captura se muestra en una sola fila con informacion resumida. Al hacer click en una fila, se abre un Dialog con el detalle completo y las acciones de aprobar/rechazar.
+1. **Contratar con STP** — firmar contrato y obtener credenciales:
+   - Cuenta CLABE STP asignada (empresa)
+   - Clave de empresa (e.g. `"MIEMPRESA"`)
+   - Llave privada (.pem) para firmar órdenes
+   - Passphrase de la llave
+2. **Proporcionar credenciales** — se almacenarán como secrets del proyecto:
+   - `STP_EMPRESA` — clave de empresa
+   - `STP_CUENTA_ORDENANTE` — CLABE de la cuenta STP
+   - `STP_PRIVATE_KEY` — llave privada PEM (base64-encoded)
+   - `STP_PASSPHRASE` — passphrase de la llave
+   - `STP_WSDL_URL` — URL del WSDL (demo o producción)
 
-## Diseno Visual
+### Cambios técnicos
+
+#### 1. Nueva Edge Function: `stp-create-transfer`
+- Reemplaza `belvo-create-transfer`
+- Construye el XML SOAP para `registraOrden` con los campos requeridos por STP:
+  - `claveRastreo`, `conceptoPago`, `cuentaBeneficiario`, `cuentaOrdenante`, `empresa`, `institucionContraparte`, `institucionOperante`, `monto`, `nombreBeneficiario`, `nombreOrdenante`, `referenciaNumerica`
+- Firma la cadena original con la llave privada ECDSA
+- Envía la petición SOAP al WSDL de STP
+- Actualiza `transferencias_spei` con el resultado (estado PROCESANDO o ERROR)
+
+#### 2. Nueva Edge Function: `stp-webhook`
+- Endpoint para recibir notificaciones de STP sobre el estado de las transferencias
+- Actualiza `transferencias_spei.estado` a COMPLETADO, DEVUELTO o ERROR según la respuesta
+
+#### 3. Migración DB: agregar campo `stp_clave_rastreo`
+- Agregar columna `stp_clave_rastreo text` a `transferencias_spei` (reemplaza `belvo_payment_id` conceptualmente)
+
+#### 4. Actualizar `TransferenciaSPEIForm.tsx`
+- Cambiar la invocación de `belvo-create-transfer` → `stp-create-transfer`
+- Remover la dependencia de `belvo_link_id` para determinar si ejecutar automáticamente
+- Usar la cuenta STP configurada como cuenta origen por defecto
+
+#### 5. Actualizar `CuentasBancariasTab.tsx`
+- Remover lógica de sincronización Belvo
+- Simplificar el indicador de conexión (STP siempre activo si hay credenciales)
+
+#### 6. Limpieza
+- Remover o deprecar las 3 edge functions de Belvo (`belvo-connect`, `belvo-create-transfer`, `belvo-sync-transactions`)
+- Remover references a `belvo_link_id` en la UI
+
+### Flujo resultante
 
 ```text
-Tab: Pendientes (5)
-
-  Especie          Tipo        Equipo          Fecha          Puntos Est.
-  Marlin Azul      LIBERACION  Los Marlines    24/02/2026     300 pts    >
-  Dorado           PESAJE      Team Dorado     23/02/2026     250 pts    >
-  Marlin Blanco    LIBERACION  Barracudas      23/02/2026     100 pts    >
+Usuario crea transferencia en UI
+  → Edge Function stp-create-transfer
+    → Firma cadena con llave privada
+    → SOAP registraOrden → STP
+    → STP procesa SPEI en tiempo real
+    → Webhook confirma estado
+  → transferencias_spei.estado = COMPLETADO
 ```
 
-Al hacer click en una fila se abre un Dialog con:
-- Galeria de fotos/videos (CapturaMediaGallery)
-- Info del equipo y torneo
-- Detalles de peso, longitud, puntos calculados
-- Botones de Aprobar / Rechazar (solo en Pendientes)
-- Motivo de rechazo (en tab Rechazadas)
+### Complejidad principal
 
-## Cambios
+La API de STP usa **SOAP con firma digital ECDSA**. Deno (Edge Functions) no tiene soporte nativo de SOAP, así que se construirá el XML manualmente y se usará la crypto API de Deno para firmar. Esto es factible pero requiere implementar la generación de la cadena original y la firma según las especificaciones de STP.
 
-### 1. Tab Pendientes
-- Reemplazar el grid de tarjetas `CapturaReview` por una tabla compacta
-- Columnas: Especie, Tipo (badge), Equipo, Fecha, Puntos estimados
-- Click en fila abre Dialog con el contenido completo de `CapturaReview` + botones de accion
+### Estimación
 
-### 2. Tab Aprobadas
-- Reemplazar las Cards por la misma tabla compacta
-- Columnas: Especie, Tipo, Equipo, Fecha, Puntos
-- Click en fila abre Dialog con detalle (sin botones de accion)
-
-### 3. Tab Rechazadas
-- Reemplazar las Cards por tabla compacta
-- Columnas: Especie, Tipo, Equipo, Fecha, Motivo (truncado)
-- Click en fila abre Dialog con detalle completo incluyendo motivo de rechazo
-
-### 4. Dialog de Detalle
-- Nuevo estado `selectedCaptura` en `Jueceo.tsx`
-- El Dialog muestra la galeria de medios, info del equipo/torneo, detalles de captura
-- Para capturas pendientes: incluye los botones Aprobar/Rechazar que abren el sub-dialog de revision existente en `CapturaReview`
-
-## Archivo a Modificar
-
-| Archivo | Cambio |
-|---------|--------|
-| `src/pages/Jueceo.tsx` | Reemplazar tarjetas/cards por tablas compactas en los 3 tabs, agregar Dialog de detalle con estado `selectedCaptura` |
-
-## Detalles Tecnicos
-
-- Se importan los componentes `Table`, `TableBody`, `TableCell`, `TableHead`, `TableHeader`, `TableRow` y `Dialog`
-- Se agrega estado `selectedCaptura` y `isDetailOpen` para controlar el modal
-- El componente `CapturaReview` se sigue usando DENTRO del Dialog de detalle para las capturas pendientes (mantiene toda la logica de aprobacion/rechazo)
-- Para aprobadas y rechazadas, el Dialog muestra la info en modo lectura
-- Las filas usan `cursor-pointer` y `hover:bg-muted/50` para indicar que son clickeables
+- 4-5 archivos modificados/creados
+- Se necesitan los secrets de STP antes de poder probar
 
