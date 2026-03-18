@@ -17,6 +17,7 @@ interface ResumenInscripcionProps {
   pollas: any[];
   torneo: any;
   precioVigente?: PrecioEscalonado | null;
+  metodoPago?: "stripe" | "transferencia" | null;
   onBack: () => void;
   onSubmit: () => void;
   loading: boolean;
