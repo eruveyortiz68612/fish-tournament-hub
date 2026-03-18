@@ -60,6 +60,10 @@ export function MetodoPagoSelection({
     onSubmit(metodoPago, comprobanteFile || undefined);
   };
 
+  // Comisión de Stripe: 3.6% + $3 MXN (300 centavos)
+  const comisionStripe = Math.round((total * 0.036) + 300);
+  const totalConComision = metodoPago === "stripe" ? total + comisionStripe : total;
+
   return (
     <Card>
       <CardHeader>
@@ -67,10 +71,26 @@ export function MetodoPagoSelection({
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="text-center p-4 bg-muted/50 rounded-lg">
-          <p className="text-sm text-muted-foreground">Total a pagar</p>
-          <p className="text-3xl font-bold text-primary">
-            ${(total / 100).toLocaleString('en-US')} MXN
-          </p>
+          {metodoPago === "stripe" ? (
+            <div className="space-y-1">
+              <p className="text-sm text-muted-foreground">Subtotal</p>
+              <p className="text-xl font-semibold">${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</p>
+              <p className="text-sm text-muted-foreground">
+                Comisión por procesamiento (3.6% + $3.00): <span className="font-medium">${(comisionStripe / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
+              </p>
+              <p className="text-3xl font-bold text-primary">
+                ${(totalConComision / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
+              </p>
+              <p className="text-xs text-muted-foreground">Total con comisión</p>
+            </div>
+          ) : (
+            <>
+              <p className="text-sm text-muted-foreground">Total a pagar</p>
+              <p className="text-3xl font-bold text-primary">
+                ${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
+              </p>
+            </>
+          )}
         </div>
 
         <RadioGroup
