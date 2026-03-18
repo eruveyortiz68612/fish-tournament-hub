@@ -129,9 +129,10 @@ const Index = () => {
   return (
     <Layout>
       {/* Hero Section */}
-      <section className="relative bg-gradient-to-br from-primary via-primary-glow to-secondary text-primary-foreground overflow-hidden">
-        <div className="absolute inset-0 opacity-20">
-          <Waves className="w-full h-full" />
+      <section className="relative text-white overflow-hidden">
+        <div className="absolute inset-0">
+          <img src={heroBg} alt="" className="w-full h-full object-cover" />
+          <div className="absolute inset-0 bg-primary/60" />
         </div>
         
         <div className="container relative z-10 py-24 md:py-32">
