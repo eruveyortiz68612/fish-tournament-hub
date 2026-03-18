@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useState } from "react";
+import mastersLogo from "@/assets/masters-logo.png";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -139,11 +140,9 @@ const Layout = ({ children }: LayoutProps) => {
       <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container flex h-16 items-center justify-between">
           <Link to="/" className="flex items-center space-x-2">
-            <div className="p-2 bg-gradient-to-br from-primary to-secondary rounded-lg">
-              <Anchor className="h-6 w-6 text-primary-foreground" />
-            </div>
+            <img src={mastersLogo} alt="Masters del Golfo" className="h-10 w-auto" />
             <span className="font-heading font-bold text-xl text-primary">
-              Torneos Pesca
+              Masters del Golfo
             </span>
           </Link>
 
@@ -382,7 +381,7 @@ const Layout = ({ children }: LayoutProps) => {
       {/* Footer */}
       <footer className="border-t py-6 bg-muted/30">
         <div className="container text-center text-sm text-muted-foreground">
-          <p>&copy; {new Date().getFullYear()} Torneos de Pesca. Sistema de gestión integral.</p>
+          <p>&copy; {new Date().getFullYear()} Masters del Golfo. Sistema de gestión integral.</p>
         </div>
       </footer>
 
