@@ -17,6 +17,7 @@ interface ResumenInscripcionProps {
   pollas: any[];
   torneo: any;
   precioVigente?: PrecioEscalonado | null;
+  metodoPago?: "stripe" | "transferencia" | null;
   onBack: () => void;
   onSubmit: () => void;
   loading: boolean;
@@ -28,6 +29,7 @@ export function ResumenInscripcion({
   pollas,
   torneo,
   precioVigente,
+  metodoPago,
   onBack,
   onSubmit,
   loading,
@@ -35,8 +37,12 @@ export function ResumenInscripcion({
   const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
   const costoInscripcion = precioVigente?.monto || torneo?.costo_inscripcion || 200000;
   const precioBase = torneo?.costo_inscripcion || 200000;
-  const total = costoInscripcion + totalPollas;
+  const subtotal = costoInscripcion + totalPollas;
   const ahorro = precioVigente ? precioBase - precioVigente.monto : 0;
+  
+  // Comisión de Stripe: 3.6% + $3 MXN (300 centavos)
+  const comisionStripe = metodoPago === "stripe" ? Math.round((subtotal * 0.036) + 300) : 0;
+  const total = subtotal + comisionStripe;
 
   return (
     <Card>
@@ -130,11 +136,29 @@ export function ResumenInscripcion({
 
         <Separator />
 
+        {/* Subtotal y comisión */}
+        {comisionStripe > 0 && (
+          <div className="space-y-2">
+            <div className="flex justify-between text-sm">
+              <span>Subtotal</span>
+              <span className="font-medium">${(subtotal / 100).toLocaleString('en-US')} MXN</span>
+            </div>
+            <div className="flex justify-between text-sm text-muted-foreground">
+              <span>Comisión por procesamiento (3.6% + $3.00)</span>
+              <span>${(comisionStripe / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
+            </div>
+          </div>
+        )}
+
         {/* Total */}
         <div className="flex justify-between items-center text-lg font-bold">
           <span>Total a Pagar:</span>
-          <span className="text-primary text-2xl">${(total / 100).toLocaleString('en-US')} MXN</span>
+          <span className="text-primary text-2xl">${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
         </div>
+
+        <p className="text-xs text-muted-foreground text-center">
+          * Al pagar con tarjeta se aplicará una comisión por procesamiento (3.6% + $3.00 MXN)
+        </p>
 
         {precioVigente && (
           <div className="bg-green-50 dark:bg-green-950/30 p-3 rounded-lg text-sm text-center">

@@ -185,6 +185,8 @@ export function MejorarPollasModal({
 
   const pollasSeleccionadas = pollasDisponibles.filter(p => selectedPollas.includes(p.id));
   const totalAPagar = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
+  const comisionStripeMonto = Math.round((totalAPagar * 0.036) + 300);
+  const totalConComision = totalAPagar + comisionStripeMonto;
 
   const handleContinueToPayment = () => {
     if (selectedPollas.length === 0) {
@@ -245,10 +247,26 @@ export function MejorarPollasModal({
         }
       }
 
-      const line_items = pollasSeleccionadas.map(p => ({
+      const line_items: any[] = pollasSeleccionadas.map(p => ({
         price: p.stripe_price_id,
         quantity: 1,
       }));
+
+      // Agregar comisión de Stripe (3.6% + $3 MXN)
+      const subtotalPollas = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
+      const comisionStripe = Math.round((subtotalPollas * 0.036) + 300);
+      if (comisionStripe > 0) {
+        line_items.push({
+          price_data: {
+            currency: 'mxn',
+            product_data: {
+              name: 'Comisión por procesamiento de pago',
+            },
+            unit_amount: comisionStripe,
+          },
+          quantity: 1,
+        });
+      }
 
       const { data, error } = await supabase.functions.invoke("upgrade-pollas-checkout", {
         body: {
@@ -537,8 +555,11 @@ export function MejorarPollasModal({
               <div className="space-y-4">
                 <div className="bg-muted/50 rounded-lg p-4 mb-4">
                   <p className="text-sm text-muted-foreground">Pollas seleccionadas: {selectedPollas.length}</p>
-                  <p className="text-xl font-bold text-primary">
-                    Total: ${(totalAPagar / 100).toLocaleString('es-MX')} MXN
+                  <p className="text-lg font-medium">
+                    Subtotal: ${(totalAPagar / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Al pagar con tarjeta se agrega comisión de procesamiento (3.6% + $3.00): ${(comisionStripeMonto / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
                   </p>
                 </div>
 

@@ -367,10 +367,14 @@ export default function Inscripcion() {
       }
 
       // 5. Calcular total usando precio vigente o base
-      const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
+const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
       const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
       const costoInscripcion = getCostoInscripcion();
-      const total = costoInscripcion + totalPollas;
+      const subtotal = costoInscripcion + totalPollas;
+      
+      // Calcular comisión de Stripe si aplica
+      const comisionStripe = metodo === "stripe" ? Math.round((subtotal * 0.036) + 300) : 0;
+      const total = subtotal + comisionStripe;
 
       // 6. Crear inscripción
       const { data: inscripcion, error: inscripcionError } = await supabase
@@ -415,7 +419,7 @@ export default function Inscripcion() {
 
         const pollasConPrecio = pollas.filter(p => p.stripe_price_id);
         
-        const lineItems = [
+        const lineItems: any[] = [
           {
             price: stripePriceId,
             quantity: 1,
@@ -425,6 +429,20 @@ export default function Inscripcion() {
             quantity: 1,
           })),
         ];
+
+        // Agregar comisión como line_item con price_data
+        if (comisionStripe > 0) {
+          lineItems.push({
+            price_data: {
+              currency: 'mxn',
+              product_data: {
+                name: 'Comisión por procesamiento de pago',
+              },
+              unit_amount: comisionStripe,
+            },
+            quantity: 1,
+          });
+        }
 
         const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
           "create-checkout",
