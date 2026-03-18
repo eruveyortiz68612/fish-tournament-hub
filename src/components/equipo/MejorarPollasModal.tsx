@@ -555,19 +555,12 @@ export function MejorarPollasModal({
               <div className="space-y-4">
                 <div className="bg-muted/50 rounded-lg p-4 mb-4">
                   <p className="text-sm text-muted-foreground">Pollas seleccionadas: {selectedPollas.length}</p>
-                  <p className="text-xl font-bold text-primary">
+                  <p className="text-lg font-medium">
                     Subtotal: ${(totalAPagar / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
                   </p>
-                  {paymentMethod === "stripe" && (
-                    <div className="mt-2 space-y-1">
-                      <p className="text-sm text-muted-foreground">
-                        Comisión por procesamiento (3.6% + $3.00): ${(comisionStripeMonto / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
-                      </p>
-                      <p className="text-lg font-bold text-primary">
-                        Total: ${(totalConComision / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
-                      </p>
-                    </div>
-                  )}
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Al pagar con tarjeta se agrega comisión de procesamiento (3.6% + $3.00): ${(comisionStripeMonto / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
+                  </p>
                 </div>
 
                 <Card 
