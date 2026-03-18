@@ -21,14 +21,13 @@
    clabe: string;
  }
  
- interface CuentaBancaria {
-   id: string;
-   nombre: string;
-   banco: string;
-   clabe: string;
-   saldo_actual: number | null;
-   belvo_link_id?: string | null;
- }
+interface CuentaBancaria {
+  id: string;
+  nombre: string;
+  banco: string;
+  clabe: string;
+  saldo_actual: number | null;
+}
  
  const formSchema = z.object({
    beneficiario_id: z.string().min(1, "Selecciona un beneficiario"),
