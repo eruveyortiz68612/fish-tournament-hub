@@ -136,10 +136,24 @@ export function ResumenInscripcion({
 
         <Separator />
 
+        {/* Subtotal y comisión */}
+        {comisionStripe > 0 && (
+          <div className="space-y-2">
+            <div className="flex justify-between text-sm">
+              <span>Subtotal</span>
+              <span className="font-medium">${(subtotal / 100).toLocaleString('en-US')} MXN</span>
+            </div>
+            <div className="flex justify-between text-sm text-muted-foreground">
+              <span>Comisión por procesamiento (3.6% + $3.00)</span>
+              <span>${(comisionStripe / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
+            </div>
+          </div>
+        )}
+
         {/* Total */}
         <div className="flex justify-between items-center text-lg font-bold">
           <span>Total a Pagar:</span>
-          <span className="text-primary text-2xl">${(total / 100).toLocaleString('en-US')} MXN</span>
+          <span className="text-primary text-2xl">${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
         </div>
 
         {precioVigente && (
