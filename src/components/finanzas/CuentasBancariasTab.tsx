@@ -203,15 +203,15 @@ interface CuentaBancaria {
                      <Send className="h-3 w-3 mr-1" />
                      Transferir
                    </Button>
-                   <Button
-                     variant="outline"
-                     size="sm"
-                     onClick={() => handleSyncMovimientos(cuenta.id)}
-                     disabled={syncing === cuenta.id || !cuenta.belvo_link_id}
-                   >
-                     <RefreshCw className={`h-3 w-3 mr-1 ${syncing === cuenta.id ? "animate-spin" : ""}`} />
-                     Sincronizar
-                   </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleSyncMovimientos(cuenta.id)}
+                    disabled={!!syncing}
+                  >
+                    <RefreshCw className={`h-3 w-3 mr-1 ${syncing === cuenta.id ? "animate-spin" : ""}`} />
+                    Sincronizar
+                  </Button>
                    <Button
                      variant="ghost"
                      size="sm"
