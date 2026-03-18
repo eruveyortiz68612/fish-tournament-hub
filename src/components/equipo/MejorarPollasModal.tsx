@@ -245,10 +245,26 @@ export function MejorarPollasModal({
         }
       }
 
-      const line_items = pollasSeleccionadas.map(p => ({
+      const line_items: any[] = pollasSeleccionadas.map(p => ({
         price: p.stripe_price_id,
         quantity: 1,
       }));
+
+      // Agregar comisión de Stripe (3.6% + $3 MXN)
+      const subtotalPollas = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
+      const comisionStripe = Math.round((subtotalPollas * 0.036) + 300);
+      if (comisionStripe > 0) {
+        line_items.push({
+          price_data: {
+            currency: 'mxn',
+            product_data: {
+              name: 'Comisión por procesamiento de pago',
+            },
+            unit_amount: comisionStripe,
+          },
+          quantity: 1,
+        });
+      }
 
       const { data, error } = await supabase.functions.invoke("upgrade-pollas-checkout", {
         body: {
