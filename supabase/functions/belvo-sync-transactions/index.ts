@@ -45,7 +45,7 @@
  
      // Create Belvo auth header
      const belvoAuth = btoa(`${belvoSecretId}:${belvoSecretPassword}`);
-     const belvoBaseUrl = "https://sandbox.belvo.com"; // Use "https://api.belvo.com" for production
+     const belvoBaseUrl = "https://api.belvo.com";
  
      // Get transactions from last 30 days
      const dateFrom = new Date();
