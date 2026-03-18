@@ -91,11 +91,9 @@ const Auth = () => {
       <Card className="w-full max-w-md relative z-10 shadow-2xl">
         <CardHeader className="space-y-3 text-center">
           <div className="flex justify-center">
-            <div className="p-4 bg-gradient-to-br from-primary to-secondary rounded-full">
-              <Anchor className="h-12 w-12 text-primary-foreground" />
-            </div>
+            <img src={mastersLogo} alt="Masters del Golfo" className="h-20 w-auto" />
           </div>
-          <CardTitle className="text-3xl font-bold">Torneos de Pesca</CardTitle>
+          <CardTitle className="text-3xl font-bold">Masters del Golfo</CardTitle>
           <CardDescription>Sistema de gestión integral</CardDescription>
         </CardHeader>
         

@@ -6,7 +6,7 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Anchor, Trophy, Users, Calendar, MapPin, Award, Waves, FileText } from "lucide-react";
+import { Trophy, Users, Calendar, MapPin, Award, Waves, FileText } from "lucide-react";
 import { DashboardStats } from "@/components/DashboardStats";
 import { toast } from "sonner";
 const Index = () => {
