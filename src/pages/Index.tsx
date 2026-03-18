@@ -135,11 +135,9 @@ const Index = () => {
         
         <div className="container relative z-10 py-24 md:py-32">
           <div className="max-w-3xl mx-auto text-center space-y-6">
-            <div className="inline-flex p-4 bg-white/10 backdrop-blur-sm rounded-full mb-4">
-              <Anchor className="h-16 w-16" />
-            </div>
+            <img src={mastersLogo} alt="Masters del Golfo" className="h-28 w-auto mb-4 drop-shadow-lg" />
             <h1 className="text-5xl md:text-6xl font-heading font-bold leading-tight">
-              Torneos de Pesca Deportiva
+              Masters del Golfo
             </h1>
             <p className="text-xl md:text-2xl text-primary-foreground/90">
               Sistema completo de gestión para competencias profesionales

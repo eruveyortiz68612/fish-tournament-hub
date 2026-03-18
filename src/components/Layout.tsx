@@ -381,7 +381,7 @@ const Layout = ({ children }: LayoutProps) => {
       {/* Footer */}
       <footer className="border-t py-6 bg-muted/30">
         <div className="container text-center text-sm text-muted-foreground">
-          <p>&copy; {new Date().getFullYear()} Torneos de Pesca. Sistema de gestión integral.</p>
+          <p>&copy; {new Date().getFullYear()} Masters del Golfo. Sistema de gestión integral.</p>
         </div>
       </footer>
 
