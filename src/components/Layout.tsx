@@ -140,11 +140,9 @@ const Layout = ({ children }: LayoutProps) => {
       <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container flex h-16 items-center justify-between">
           <Link to="/" className="flex items-center space-x-2">
-            <div className="p-2 bg-gradient-to-br from-primary to-secondary rounded-lg">
-              <Anchor className="h-6 w-6 text-primary-foreground" />
-            </div>
+            <img src={mastersLogo} alt="Masters del Golfo" className="h-10 w-auto" />
             <span className="font-heading font-bold text-xl text-primary">
-              Torneos Pesca
+              Masters del Golfo
             </span>
           </Link>
 
