@@ -17,7 +17,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { Anchor, LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X, PiggyBank } from "lucide-react";
+import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X, PiggyBank } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
@@ -223,9 +223,7 @@ const Layout = ({ children }: LayoutProps) => {
               <SheetContent side="right" className="w-[300px] sm:w-[350px]">
                 <SheetHeader>
                   <SheetTitle className="flex items-center space-x-2">
-                    <div className="p-2 bg-gradient-to-br from-primary to-secondary rounded-lg">
-                      <Anchor className="h-5 w-5 text-primary-foreground" />
-                    </div>
+                    <img src={mastersLogo} alt="Masters del Golfo" className="h-8 w-auto" />
                     <span>Menú</span>
                   </SheetTitle>
                 </SheetHeader>

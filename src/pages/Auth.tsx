@@ -7,7 +7,8 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Anchor, Waves } from "lucide-react";
+import { Waves } from "lucide-react";
+import mastersLogo from "@/assets/masters-logo.png";
 
 const Auth = () => {
   const navigate = useNavigate();
@@ -90,11 +91,9 @@ const Auth = () => {
       <Card className="w-full max-w-md relative z-10 shadow-2xl">
         <CardHeader className="space-y-3 text-center">
           <div className="flex justify-center">
-            <div className="p-4 bg-gradient-to-br from-primary to-secondary rounded-full">
-              <Anchor className="h-12 w-12 text-primary-foreground" />
-            </div>
+            <img src={mastersLogo} alt="Masters del Golfo" className="h-20 w-auto" />
           </div>
-          <CardTitle className="text-3xl font-bold">Torneos de Pesca</CardTitle>
+          <CardTitle className="text-3xl font-bold">Masters del Golfo</CardTitle>
           <CardDescription>Sistema de gestión integral</CardDescription>
         </CardHeader>
         
