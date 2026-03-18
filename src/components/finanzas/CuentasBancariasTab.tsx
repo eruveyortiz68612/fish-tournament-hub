@@ -88,22 +88,9 @@ interface CuentaBancaria {
      }
    };
  
-   const handleSyncMovimientos = async (cuentaId: string) => {
-     setSyncing(cuentaId);
-     try {
-       const { data, error } = await supabase.functions.invoke("belvo-sync-transactions", {
-         body: { cuenta_bancaria_id: cuentaId },
-       });
- 
-       if (error) throw error;
-       toast.success("Movimientos sincronizados correctamente");
-       fetchCuentas();
-     } catch (error: any) {
-       toast.error(error.message || "Error al sincronizar movimientos");
-     } finally {
-       setSyncing(null);
-     }
-   };
+  const handleSyncMovimientos = async (_cuentaId: string) => {
+    toast.info("La sincronización de movimientos se realiza automáticamente vía STP.");
+  };
  
    const formatCurrency = (amount: number | null) => {
      if (amount === null) return "$0.00";
