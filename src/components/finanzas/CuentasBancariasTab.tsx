@@ -10,17 +10,16 @@
  import { TransferenciaSPEIForm } from "./TransferenciaSPEIForm";
  import { Switch } from "@/components/ui/switch";
  
- interface CuentaBancaria {
-   id: string;
-   nombre: string;
-   banco: string;
-   clabe: string;
-   tipo: string;
-   saldo_actual: number | null;
-   activa: boolean | null;
-   ultima_sincronizacion: string | null;
-   belvo_link_id: string | null;
- }
+interface CuentaBancaria {
+  id: string;
+  nombre: string;
+  banco: string;
+  clabe: string;
+  tipo: string;
+  saldo_actual: number | null;
+  activa: boolean | null;
+  ultima_sincronizacion: string | null;
+}
  
  export function CuentasBancariasTab() {
    const [cuentas, setCuentas] = useState<CuentaBancaria[]>([]);
