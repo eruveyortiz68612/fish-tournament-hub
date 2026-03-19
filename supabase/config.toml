@@ -50,3 +50,15 @@ verify_jwt = true
 
 [functions.notificar-rechazo]
 verify_jwt = false
+
+[functions.stp-webhook]
+verify_jwt = false
+
+[functions.stp-create-transfer]
+verify_jwt = false
+
+[functions.stp-consulta-saldo]
+verify_jwt = false
+
+[functions.stp-consulta-movimientos]
+verify_jwt = false
