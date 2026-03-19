@@ -179,14 +179,18 @@ export default function Inscripcion() {
             (i: any) => i.torneo_id === torneoActivo.id
           );
           // Solo bloquear si el pago está confirmado o en revisión
-          // PENDIENTE_PAGO = usuario no completó el pago con Stripe, puede reintentar
           if (inscripcion?.estado_pago === 'PAGADO' || inscripcion?.estado_pago === 'EN_REVISION') {
             setExistingInscripcion({
               equipo: inscripcionExistente.equipos,
               inscripcion,
             });
+          } else if (inscripcion?.estado_pago === 'PENDIENTE_PAGO') {
+            // Mostrar pantalla de pago pendiente con opción de reintentar
+            setPendingPaymentInscripcion({
+              equipo: inscripcionExistente.equipos,
+              inscripcion,
+            });
           }
-          // Si es PENDIENTE_PAGO, no bloqueamos — el usuario puede inscribirse de nuevo
         }
       }
     } catch (error) {
