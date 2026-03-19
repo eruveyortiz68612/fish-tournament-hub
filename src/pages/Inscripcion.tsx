@@ -34,6 +34,7 @@ export default function Inscripcion() {
   const [user, setUser] = useState<any>(null);
   const [torneoActivo, setTorneoActivo] = useState<any>(null);
   const [existingInscripcion, setExistingInscripcion] = useState<any>(null);
+  const [pendingPaymentInscripcion, setPendingPaymentInscripcion] = useState<any>(null);
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
   const [precioVigente, setPrecioVigente] = useState<PrecioEscalonado | null>(null);
   // Datos del formulario
