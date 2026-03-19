@@ -1,32 +1,41 @@
 
 
-## Plan: Ocultar inscripción en torneos con fechas vencidas
+## Plan: Gestión de participantes recurrentes y recuperación de contraseña
 
-### Problema
-El torneo "TORNEO JR" tiene fechas 15/3 - 18/3/2026, pero hoy es 19/3. Sigue apareciendo como activo con botón "Inscribirse" porque:
-1. El campo `fechas` es texto libre (no se puede filtrar por fecha)
-2. No hay campo `cierre_inscripciones` configurado para este torneo
-3. No existe un campo de fecha de fin real en la tabla `torneos`
+### Contexto
+Solo hay un torneo abierto a la vez, así que la selección automática del torneo activo es correcta. El problema real es:
+1. El botón hero muestra "Ver Mi Equipo" si ya tiene CUALQUIER inscripción pagada (de cualquier torneo), ocultando "Inscribir Equipo" para el torneo actual
+2. No existe recuperación de contraseña
+3. No hay visibilidad de historial de participación
 
 ### Cambios necesarios
 
-**1. Agregar columna `fecha_fin` a la tabla `torneos`** (migración SQL)
-- Tipo `date`, nullable (para no romper torneos existentes)
-- Permite filtrar automáticamente torneos cuya fecha ya pasó
+**1. Corregir lógica del botón hero en `Index.tsx`**
+- Cambiar `hasTeam` para que solo sea `true` si el usuario tiene inscripción pagada **en el torneo activo actual**
+- Si tiene inscripciones en torneos anteriores pero NO en el actual, mostrar "Inscribir Equipo"
+- Si tiene inscripción pagada en el torneo actual, mostrar "Ver Mi Equipo"
 
-**2. Actualizar `Index.tsx`**
-- Filtrar torneos: no mostrar los que tengan `fecha_fin < hoy` o `cierre_inscripciones < ahora`
-- Alternativamente, mostrar el torneo pero sin botón "Inscribirse" (solo "Ver Resultados") si las inscripciones están cerradas o la fecha ya pasó
+**2. Agregar recuperación de contraseña**
+- En `Auth.tsx`: agregar enlace "¿Olvidaste tu contraseña?" que llame a `supabase.auth.resetPasswordForEmail()` con `redirectTo` a `/reset-password`
+- Crear nueva página `/reset-password` que permita al usuario establecer nueva contraseña usando `supabase.auth.updateUser({ password })`
+- Agregar ruta en `App.tsx`
 
-**3. Actualizar `Inscripcion.tsx` (fetchTorneoActivo)**
-- Además de `cierre_inscripciones`, verificar `fecha_fin` para rechazar inscripciones a torneos vencidos
-
-**4. Actualizar `Admin.tsx`**
-- Agregar campo para capturar `fecha_fin` al crear/editar torneo
+**3. Panel de historial de participación (Admin)**
+- En `Admin.tsx`: agregar pestaña/sección "Participantes" que muestre:
+  - Lista de todos los usuarios registrados con sus inscripciones históricas
+  - Frecuencia de participación (número de torneos)
+  - Último torneo en que participaron
+  - Filtro: "No inscritos en torneo actual" (para campañas de marketing/invitaciones)
+- Consulta: cruzar `profiles` → `participantes` → `inscripciones` → `torneos` para construir el historial
 
 ### Archivos a modificar
-- Migración SQL: agregar columna `fecha_fin` a `torneos`
-- `src/pages/Index.tsx`: lógica de visibilidad del botón Inscribirse
-- `src/pages/Inscripcion.tsx`: validación de fecha fin
-- `src/pages/Admin.tsx`: campo de fecha fin en formulario de torneo
+- `src/pages/Index.tsx` — lógica de `hasTeam` per-torneo-activo
+- `src/pages/Auth.tsx` — enlace y flujo de "Olvidé mi contraseña"
+- `src/pages/ResetPassword.tsx` — nueva página para establecer nueva contraseña
+- `src/App.tsx` — agregar ruta `/reset-password`
+- `src/pages/Admin.tsx` — panel de historial de participantes
+
+### Notas
+- No se requieren cambios en la base de datos; las tablas `profiles`, `participantes`, `inscripciones` y `torneos` ya tienen toda la información necesaria para construir el historial
+- La recuperación de contraseña usa la funcionalidad nativa de autenticación, no requiere configuración adicional
 
