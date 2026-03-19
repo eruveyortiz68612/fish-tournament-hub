@@ -1,0 +1,1 @@
+UPDATE inscripciones SET estado_pago = 'PENDIENTE_PAGO' WHERE metodo_pago = 'stripe' AND estado_pago = 'EN_REVISION' AND referencia IS NULL AND ficha_url IS NULL;
