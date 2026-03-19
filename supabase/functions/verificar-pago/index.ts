@@ -36,12 +36,16 @@ serve(async (req) => {
       throw new Error("El pago no ha sido completado");
     }
 
+    const paymentIntentId = typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : session.payment_intent?.id;
+
     // Actualizar el estado de la inscripción
     const { error: updateError } = await supabaseClient
       .from("inscripciones")
       .update({
         estado_pago: "PAGADO",
-        referencia: session.payment_intent as string,
+        referencia: paymentIntentId ?? null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", inscripcionId);
@@ -51,22 +55,45 @@ serve(async (req) => {
       throw new Error("Error al actualizar la inscripción");
     }
 
-    // Registrar el ingreso
-    const { data: inscripcionData } = await supabaseClient
+    // Obtener inscripción completa para regresar datos al cliente sin depender de la sesión del navegador
+    const { data: inscripcionData, error: inscripcionError } = await supabaseClient
       .from("inscripciones")
-      .select("total, torneo_id")
+      .select(`
+        *,
+        equipo:equipos(*),
+        torneo:torneos(*),
+        inscripcion_pollas(
+          *,
+          polla:pollas(*)
+        )
+      `)
       .eq("id", inscripcionId)
       .single();
 
-    if (inscripcionData) {
-      await supabaseClient.from("ingresos").insert({
-        torneo_id: inscripcionData.torneo_id,
-        tipo: "inscripcion",
-        origen: "Stripe",
-        monto: inscripcionData.total,
-        referencia: session.payment_intent as string,
-        fecha: new Date().toISOString(),
-      });
+    if (inscripcionError || !inscripcionData) {
+      console.error("Error obteniendo inscripción completa:", inscripcionError);
+      throw new Error("Error al obtener la inscripción verificada");
+    }
+
+    // Registrar el ingreso evitando duplicados por payment_intent
+    if (inscripcionData.torneo_id && paymentIntentId) {
+      const { data: existingIngreso } = await supabaseClient
+        .from("ingresos")
+        .select("id")
+        .eq("referencia", paymentIntentId)
+        .eq("tipo", "inscripcion")
+        .maybeSingle();
+
+      if (!existingIngreso) {
+        await supabaseClient.from("ingresos").insert({
+          torneo_id: inscripcionData.torneo_id,
+          tipo: "inscripcion",
+          origen: "Stripe",
+          monto: inscripcionData.total,
+          referencia: paymentIntentId,
+          fecha: new Date().toISOString(),
+        });
+      }
     }
 
     console.log("Pago verificado exitosamente:", inscripcionId);
@@ -76,6 +103,7 @@ serve(async (req) => {
         success: true,
         message: "Pago verificado y registrado",
         inscripcionId,
+        inscripcion: inscripcionData,
       }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
