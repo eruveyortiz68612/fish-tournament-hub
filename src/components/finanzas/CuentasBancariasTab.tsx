@@ -88,8 +88,30 @@ interface CuentaBancaria {
      }
    };
  
-  const handleSyncMovimientos = async (_cuentaId: string) => {
-    toast.info("La sincronización de movimientos se realiza automáticamente vía STP.");
+  const handleSyncMovimientos = async (cuentaId: string) => {
+    setSyncing(cuentaId);
+    try {
+      // First sync saldo
+      const { error: saldoError } = await supabase.functions.invoke("stp-consulta-saldo", {
+        body: { cuenta_bancaria_id: cuentaId },
+      });
+      if (saldoError) console.warn("Error consultando saldo STP:", saldoError);
+
+      // Then sync movimientos
+      const { data, error } = await supabase.functions.invoke("stp-consulta-movimientos", {
+        body: { cuenta_bancaria_id: cuentaId },
+      });
+      if (error) throw error;
+
+      toast.success(
+        `Sincronización completa: ${data?.enviadas || 0} enviadas, ${data?.recibidas || 0} recibidas, ${data?.nuevos_registrados || 0} nuevos registrados`
+      );
+      fetchCuentas();
+    } catch (error: any) {
+      toast.error("Error al sincronizar con STP: " + (error?.message || "Error desconocido"));
+    } finally {
+      setSyncing(null);
+    }
   };
  
    const formatCurrency = (amount: number | null) => {

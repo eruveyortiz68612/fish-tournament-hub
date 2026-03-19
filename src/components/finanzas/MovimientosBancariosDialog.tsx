@@ -1,10 +1,11 @@
- import { useState, useEffect } from "react";
- import { supabase } from "@/integrations/supabase/client";
- import { toast } from "sonner";
- import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
- import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
- import { Badge } from "@/components/ui/badge";
- import { ArrowUpRight, ArrowDownLeft, Check, X } from "lucide-react";
+import { useState, useEffect } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { ArrowUpRight, ArrowDownLeft, Check, X, RefreshCw } from "lucide-react";
  
  interface Movimiento {
    id: string;
@@ -24,9 +25,10 @@
  }
  
  export function MovimientosBancariosDialog({ open, onOpenChange, cuentaId }: MovimientosBancariosDialogProps) {
-   const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
-   const [loading, setLoading] = useState(false);
-   const [cuentaNombre, setCuentaNombre] = useState("");
+  const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [cuentaNombre, setCuentaNombre] = useState("");
  
    useEffect(() => {
      if (open && cuentaId) {
@@ -79,12 +81,35 @@
      });
    };
  
-   return (
-     <Dialog open={open} onOpenChange={onOpenChange}>
-       <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
-         <DialogHeader>
-           <DialogTitle>Movimientos Bancarios - {cuentaNombre}</DialogTitle>
-         </DialogHeader>
+  const handleSyncFromSTP = async () => {
+    if (!cuentaId) return;
+    setSyncing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("stp-consulta-movimientos", {
+        body: { cuenta_bancaria_id: cuentaId },
+      });
+      if (error) throw error;
+      toast.success(`${data?.nuevos_registrados || 0} nuevos movimientos sincronizados`);
+      fetchMovimientos();
+    } catch {
+      toast.error("Error al sincronizar movimientos desde STP");
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
+        <DialogHeader>
+          <div className="flex items-center justify-between">
+            <DialogTitle>Movimientos Bancarios - {cuentaNombre}</DialogTitle>
+            <Button variant="outline" size="sm" onClick={handleSyncFromSTP} disabled={syncing}>
+              <RefreshCw className={`h-3 w-3 mr-1 ${syncing ? "animate-spin" : ""}`} />
+              Sincronizar STP
+            </Button>
+          </div>
+        </DialogHeader>
  
          <div className="overflow-auto flex-1">
            {loading ? (
