@@ -41,11 +41,15 @@ serve(async (req) => {
       : session.payment_intent?.id;
 
     // Actualizar el estado de la inscripción
+    // Sincronizar el total con lo que Stripe realmente cobró
+    const totalRealCobrado = session.amount_total;
+
     const { error: updateError } = await supabaseClient
       .from("inscripciones")
       .update({
         estado_pago: "PAGADO",
         referencia: paymentIntentId ?? null,
+        total: totalRealCobrado ?? undefined,
         updated_at: new Date().toISOString(),
       })
       .eq("id", inscripcionId);
