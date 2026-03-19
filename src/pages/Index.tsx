@@ -292,7 +292,8 @@ const Index = () => {
                     </div>
                   </CardContent>
                 </Card>
-            )}
+            );
+            })}
             </div> :
 
           <Card className="max-w-2xl mx-auto">
