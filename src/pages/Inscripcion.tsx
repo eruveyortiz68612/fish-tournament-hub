@@ -620,7 +620,7 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
           price_data: {
             currency: 'mxn',
             product_data: { name: inscNombre },
-            unit_amount: inscMonto * 100,
+            unit_amount: inscMonto,
           },
           quantity: 1,
         }];
