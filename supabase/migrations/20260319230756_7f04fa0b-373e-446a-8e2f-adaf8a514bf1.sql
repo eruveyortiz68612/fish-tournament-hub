@@ -1,0 +1,1 @@
+UPDATE ingresos SET monto = 1315 WHERE referencia = 'pi_3TCoYGRtPVjPGUwK1H4MqWQD' AND tipo = 'inscripcion';
