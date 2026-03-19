@@ -1,66 +1,48 @@
 
+Objetivo: eliminar el problema de preview “congelado” para que siempre cargue la versión actual y no la app vieja azul que sigues viendo.
 
-# Plan: Rediseno de la Pagina de Jueceo - Vista de Lista Compacta con Detalle al Click
+Diagnóstico
+- Ya confirmé que el código actual sí tiene la nueva versión:
+  - `src/pages/Index.tsx` muestra “Masters del Golfo”.
+  - `src/components/Layout.tsx` también usa el branding nuevo.
+  - `index.html` ya tiene título y meta nuevos.
+- También confirmé en navegador remoto que la app correcta sí carga: la captura muestra “Masters del Golfo” con la foto del pez.
+- Con eso, el problema no es que los cambios se hayan revertido: tu preview local está atrapado en una versión cacheada.
 
-## Problema Actual
+Plan de solución
+1. Desactivar PWA/cache en preview y desarrollo
+- Cambiar `vite.config.ts` para que `VitePWA(...)` solo se active en producción publicada.
+- Mantener PWA si la quieres para la app final, pero evitarla en preview/dev, que es donde está causando confusión.
 
-Las capturas en cada tab (Pendientes, Aprobadas, Rechazadas) se muestran como tarjetas grandes con toda la informacion expandida (galeria de fotos, datos del equipo, detalles de peso/longitud, botones de accion). Esto ocupa mucho espacio y dificulta la navegacion cuando hay muchas capturas.
+2. Agregar limpieza automática de service workers viejos
+- En `src/main.tsx` agregar una rutina que, cuando estemos en preview/dev:
+  - desregistre service workers existentes
+  - limpie `caches` del navegador
+- Esto evita que una versión vieja siga controlando el preview aunque el hard refresh no funcione.
 
-## Solucion
+3. Corregir metadatos PWA para evitar inconsistencias
+- Alinear `manifest`, `short_name`, descripción e íconos con “Masters del Golfo”.
+- Esto no corrige por sí solo el bug, pero evita que el navegador conserve identidad vieja de la app.
 
-Cambiar a una **vista de tabla compacta** en cada tab, donde cada captura se muestra en una sola fila con informacion resumida. Al hacer click en una fila, se abre un Dialog con el detalle completo y las acciones de aprobar/rechazar.
+4. Agregar una marca visible de versión en preview
+- Mostrar una pequeña etiqueta tipo “Preview build actual” o timestamp/hash en modo preview.
+- Así podrás validar inmediatamente si estás viendo el build nuevo o uno cacheado.
 
-## Diseno Visual
+5. Validación final
+- Verificar que preview y publicado muestren el mismo home actualizado.
+- Confirmar que al refrescar ya no reaparece la pantalla azul anterior.
 
-```text
-Tab: Pendientes (5)
+Archivos a tocar
+- `vite.config.ts`
+- `src/main.tsx`
+- opcionalmente `index.html` si ajustamos más metadatos visibles
 
-  Especie          Tipo        Equipo          Fecha          Puntos Est.
-  Marlin Azul      LIBERACION  Los Marlines    24/02/2026     300 pts    >
-  Dorado           PESAJE      Team Dorado     23/02/2026     250 pts    >
-  Marlin Blanco    LIBERACION  Barracudas      23/02/2026     100 pts    >
-```
+Resultado esperado
+- El preview dejará de reutilizar la versión vieja.
+- Los cambios recientes se verán sin depender de Ctrl+F5 / hard reset.
+- Tendrás una forma clara de saber si estás viendo el build correcto.
 
-Al hacer click en una fila se abre un Dialog con:
-- Galeria de fotos/videos (CapturaMediaGallery)
-- Info del equipo y torneo
-- Detalles de peso, longitud, puntos calculados
-- Botones de Aprobar / Rechazar (solo en Pendientes)
-- Motivo de rechazo (en tab Rechazadas)
-
-## Cambios
-
-### 1. Tab Pendientes
-- Reemplazar el grid de tarjetas `CapturaReview` por una tabla compacta
-- Columnas: Especie, Tipo (badge), Equipo, Fecha, Puntos estimados
-- Click en fila abre Dialog con el contenido completo de `CapturaReview` + botones de accion
-
-### 2. Tab Aprobadas
-- Reemplazar las Cards por la misma tabla compacta
-- Columnas: Especie, Tipo, Equipo, Fecha, Puntos
-- Click en fila abre Dialog con detalle (sin botones de accion)
-
-### 3. Tab Rechazadas
-- Reemplazar las Cards por tabla compacta
-- Columnas: Especie, Tipo, Equipo, Fecha, Motivo (truncado)
-- Click en fila abre Dialog con detalle completo incluyendo motivo de rechazo
-
-### 4. Dialog de Detalle
-- Nuevo estado `selectedCaptura` en `Jueceo.tsx`
-- El Dialog muestra la galeria de medios, info del equipo/torneo, detalles de captura
-- Para capturas pendientes: incluye los botones Aprobar/Rechazar que abren el sub-dialog de revision existente en `CapturaReview`
-
-## Archivo a Modificar
-
-| Archivo | Cambio |
-|---------|--------|
-| `src/pages/Jueceo.tsx` | Reemplazar tarjetas/cards por tablas compactas en los 3 tabs, agregar Dialog de detalle con estado `selectedCaptura` |
-
-## Detalles Tecnicos
-
-- Se importan los componentes `Table`, `TableBody`, `TableCell`, `TableHead`, `TableHeader`, `TableRow` y `Dialog`
-- Se agrega estado `selectedCaptura` y `isDetailOpen` para controlar el modal
-- El componente `CapturaReview` se sigue usando DENTRO del Dialog de detalle para las capturas pendientes (mantiene toda la logica de aprobacion/rechazo)
-- Para aprobadas y rechazadas, el Dialog muestra la info en modo lectura
-- Las filas usan `cursor-pointer` y `hover:bg-muted/50` para indicar que son clickeables
-
+Detalles técnicos
+- Hoy `VitePWA` está activo siempre, incluso fuera de producción.
+- En un entorno de preview eso puede dejar service workers y caches persistentes.
+- Como el navegador remoto sí muestra la versión nueva, el backend/build está bien; el problema es cache del lado cliente en tu preview.
