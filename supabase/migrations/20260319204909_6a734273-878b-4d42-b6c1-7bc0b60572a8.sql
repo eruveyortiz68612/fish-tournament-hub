@@ -1,0 +1,2 @@
+UPDATE torneos SET costo_inscripcion = 1000, stripe_price_id = 'price_1TCnUv2O499XIzv3m4yUqOIA' WHERE activo = true;
+UPDATE precios_inscripcion SET monto = 1000, stripe_price_id = 'price_1TCnUv2O499XIzv3m4yUqOIA' WHERE activo = true;
