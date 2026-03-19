@@ -242,13 +242,21 @@ const Index = () => {
             </div> :
           torneos.length > 0 ?
           <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-              {torneos.map((torneo) =>
+          {torneos.map((torneo) => {
+            const now = new Date();
+            const isExpired = torneo.fecha_fin && new Date(torneo.fecha_fin + 'T23:59:59') < now;
+            const isClosed = torneo.cierre_inscripciones && new Date(torneo.cierre_inscripciones) <= now;
+            const canRegister = !isExpired && !isClosed;
+            
+            return (
             <Card key={torneo.id} className="overflow-hidden">
                   <CardHeader className="bg-gradient-to-br from-primary/10 to-secondary/10">
                     <div className="flex justify-between items-start">
                       <div>
                         <CardTitle className="text-2xl mb-2">{torneo.nombre}</CardTitle>
-                        <Badge variant="secondary">Activo</Badge>
+                        <Badge variant={canRegister ? "secondary" : "outline"}>
+                          {isExpired ? "Finalizado" : isClosed ? "Inscripciones cerradas" : "Activo"}
+                        </Badge>
                       </div>
                     </div>
                   </CardHeader>
@@ -269,16 +277,23 @@ const Index = () => {
                   }
                     </div>
                     <div className="grid grid-cols-2 gap-3 mt-6">
-                      <Button asChild className="flex-1">
-                        <Link to="/inscripcion">Inscribirse</Link>
-                      </Button>
+                      {canRegister ? (
+                        <Button asChild className="flex-1">
+                          <Link to="/inscripcion">Inscribirse</Link>
+                        </Button>
+                      ) : (
+                        <Button disabled className="flex-1" variant="outline">
+                          Inscripciones cerradas
+                        </Button>
+                      )}
                       <Button asChild variant="outline" className="flex-1">
                         <Link to="/leaderboard">Ver Resultados</Link>
                       </Button>
                     </div>
                   </CardContent>
                 </Card>
-            )}
+            );
+            })}
             </div> :
 
           <Card className="max-w-2xl mx-auto">

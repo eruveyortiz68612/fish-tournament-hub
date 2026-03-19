@@ -1,0 +1,1 @@
+ALTER TABLE public.torneos ADD COLUMN fecha_fin date;
