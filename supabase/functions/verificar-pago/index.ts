@@ -76,13 +76,15 @@ serve(async (req) => {
     }
 
     // Registrar el ingreso usando upsert para evitar duplicados
+    // Usar el monto real cobrado por Stripe (amount_total de la sesión) en vez del total de inscripción
     if (inscripcionData.torneo_id && paymentIntentId) {
+      const montoRealCobrado = session.amount_total || inscripcionData.total;
       await supabaseClient.from("ingresos").upsert(
         {
           torneo_id: inscripcionData.torneo_id,
           tipo: "inscripcion",
           origen: "Stripe",
-          monto: inscripcionData.total,
+          monto: montoRealCobrado,
           referencia: paymentIntentId,
           fecha: new Date().toISOString(),
         },

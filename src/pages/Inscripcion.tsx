@@ -642,9 +642,12 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
           }
         }
 
-        // Add Stripe commission
-        const subtotal = inscData.total;
-        const comisionStripe = Math.round((subtotal * 0.036) + 300);
+        // Add Stripe commission - calculate on raw subtotal (line items sum), NOT inscData.total which already includes commission
+        const rawSubtotal = (inscMonto || 0) + (inscData.inscripcion_pollas || []).reduce((sum: number, ip: any) => {
+          const polla = (ip as any).pollas;
+          return sum + (polla?.monto || 0);
+        }, 0);
+        const comisionStripe = Math.round((rawSubtotal * 0.036) + 300);
         if (comisionStripe > 0) {
           lineItems.push({
             price_data: {
