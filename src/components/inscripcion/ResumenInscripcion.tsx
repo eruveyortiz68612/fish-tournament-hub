@@ -40,8 +40,8 @@ export function ResumenInscripcion({
   const subtotal = costoInscripcion + totalPollas;
   const ahorro = precioVigente ? precioBase - precioVigente.monto : 0;
   
-  // Comisión de Stripe: 3.6% + $3 MXN (300 centavos)
-  const comisionStripe = metodoPago === "stripe" ? Math.round((subtotal * 0.036) + 300) : 0;
+  // Comisión de Stripe: 3.6% + $3 MXN (300 centavos) — siempre mostrar como referencia
+  const comisionStripe = Math.round((subtotal * 0.036) + 300);
   const total = subtotal + comisionStripe;
 
   return (
