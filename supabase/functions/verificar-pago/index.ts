@@ -75,25 +75,19 @@ serve(async (req) => {
       throw new Error("Error al obtener la inscripción verificada");
     }
 
-    // Registrar el ingreso evitando duplicados por payment_intent
+    // Registrar el ingreso usando upsert para evitar duplicados
     if (inscripcionData.torneo_id && paymentIntentId) {
-      const { data: existingIngreso } = await supabaseClient
-        .from("ingresos")
-        .select("id")
-        .eq("referencia", paymentIntentId)
-        .eq("tipo", "inscripcion")
-        .maybeSingle();
-
-      if (!existingIngreso) {
-        await supabaseClient.from("ingresos").insert({
+      await supabaseClient.from("ingresos").upsert(
+        {
           torneo_id: inscripcionData.torneo_id,
           tipo: "inscripcion",
           origen: "Stripe",
           monto: inscripcionData.total,
           referencia: paymentIntentId,
           fecha: new Date().toISOString(),
-        });
-      }
+        },
+        { onConflict: "referencia,tipo" }
+      );
     }
 
     console.log("Pago verificado exitosamente:", inscripcionId);
