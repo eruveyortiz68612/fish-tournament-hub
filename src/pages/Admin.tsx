@@ -361,6 +361,9 @@ const Admin = () => {
       await Promise.all(pollaUpdatePromises);
 
       // 3. Crear el torneo con el stripe_price_id
+      // Build fecha_fin as a proper date from the fin fields
+      const fechaFinDate = `${newTorneo.fecha_fin_anio}-${newTorneo.fecha_fin_mes.padStart(2, '0')}-${newTorneo.fecha_fin_dia.padStart(2, '0')}`;
+      
       const { error } = await supabase
         .from("torneos")
         .insert({
@@ -371,6 +374,7 @@ const Admin = () => {
           costo_inscripcion: torneoAmountCents,
           stripe_price_id: torneoPriceId,
           modalidad: newTorneo.modalidad,
+          fecha_fin: fechaFinDate,
         } as any);
 
       if (error) throw error;

@@ -133,8 +133,17 @@ export default function Inscripcion() {
     
     if (data && data.length > 0) {
       const torneo = data[0];
+      const now = new Date();
+      
+      // Check if tournament end date has passed
+      if (torneo.fecha_fin && new Date(torneo.fecha_fin + 'T23:59:59') < now) {
+        toast.error("Este torneo ya finalizó, no se aceptan más inscripciones");
+        setCheckingExisting(false);
+        return;
+      }
+      
       // Check if registrations are closed
-      if (torneo.cierre_inscripciones && new Date(torneo.cierre_inscripciones) <= new Date()) {
+      if (torneo.cierre_inscripciones && new Date(torneo.cierre_inscripciones) <= now) {
         toast.error("Las inscripciones para este torneo están cerradas");
       }
       setTorneoActivo(torneo);
