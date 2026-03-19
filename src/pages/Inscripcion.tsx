@@ -389,7 +389,7 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
           torneo_id: torneoActivo.id,
           total,
           metodo_pago: metodo,
-          estado_pago: "EN_REVISION",
+          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
           ficha_url: comprobanteUrl,
           modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
         } as any)
