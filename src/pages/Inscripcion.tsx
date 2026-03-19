@@ -127,6 +127,7 @@ export default function Inscripcion() {
       .from("torneos")
       .select("*")
       .eq("activo", true)
+      .eq("finalizado", false)
       .order("created_at", { ascending: false })
       .limit(1);
     
