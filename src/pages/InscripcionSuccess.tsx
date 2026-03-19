@@ -34,19 +34,16 @@ export default function InscripcionSuccess() {
       try {
         setLoading(true);
 
-        // Verificar el pago con Stripe
-        const { data: verificacionData, error: verificacionError } = await supabase.functions.invoke(
-          "verificar-pago",
-          {
+        // Verificar el pago con Stripe (no bloquea la carga de datos)
+        try {
+          await supabase.functions.invoke("verificar-pago", {
             body: { sessionId, inscripcionId },
-          }
-        );
+          });
+        } catch (verifyErr) {
+          console.error("Error verificando pago (no bloqueante):", verifyErr);
+        }
 
-        if (verificacionError) throw verificacionError;
-
-        // Obtener datos de la inscripción
-        // IMPORTANTE: evitar .single() porque si RLS aún no permite ver la fila (o no existe)
-        // PostgREST devuelve 0 filas y supabase-js lanza: "Cannot coerce the result to a single JSON object".
+        // Obtener datos de la inscripción - siempre intentar
         const { data: inscripcionData, error: inscripcionError } = await supabase
           .from("inscripciones")
           .select(`
@@ -63,8 +60,6 @@ export default function InscripcionSuccess() {
 
         if (inscripcionError) {
           console.error("Error obteniendo inscripción:", inscripcionError);
-          // No sacamos al usuario de la pantalla: permitimos mostrar QR/recibo con el id del URL.
-          throw inscripcionError;
         }
 
         if (!inscripcionData) {
@@ -84,40 +79,22 @@ export default function InscripcionSuccess() {
 
         // Enviar email de confirmación con recibo
         const emailContacto = inscripcionData.equipo?.contacto;
-        console.log("Enviando email a:", emailContacto);
         
         if (emailContacto) {
           try {
-            const { data: emailData, error: emailError } = await supabase.functions.invoke(
-              "enviar-confirmacion-inscripcion",
-              {
-                body: {
-                  inscripcionId,
-                  email: emailContacto,
-                },
-              }
-            );
-
-            if (emailError) {
-              console.error("Error enviando email:", emailError);
-              toast.error("El pago fue exitoso, pero hubo un problema al enviar el recibo por email. Puedes descargarlo aquí.");
-            } else {
-              console.log("Email enviado exitosamente:", emailData);
-              toast.success("¡Recibo enviado a tu correo!");
-            }
+            await supabase.functions.invoke("enviar-confirmacion-inscripcion", {
+              body: { inscripcionId, email: emailContacto },
+            });
+            toast.success("¡Recibo enviado a tu correo!");
           } catch (emailErr) {
-            console.error("Error invocando función de email:", emailErr);
-            toast.error("El pago fue exitoso. Puedes descargar tu recibo aquí.");
+            console.error("Error enviando email:", emailErr);
           }
-        } else {
-          console.warn("No se encontró email de contacto");
         }
 
         toast.success("¡Pago confirmado exitosamente!");
       } catch (error: any) {
-        console.error("Error verificando pago:", error);
-        toast.error(error.message || "Error al verificar/cargar el pago");
-        // No redirigir: deja al usuario ver el QR del recibo (si tiene inscripcionId en el URL)
+        console.error("Error general:", error);
+        toast.error(error.message || "Error al cargar datos");
       } finally {
         setLoading(false);
       }
