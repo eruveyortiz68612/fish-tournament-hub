@@ -21,24 +21,50 @@ serve(async (req) => {
     let claveRastreo: string | null = null;
     let estado: string | null = null;
     let causaDevolucion: string | null = null;
+    let tipoNotificacion: string | null = null; // "envio" or "abono"
+    let monto: number | null = null;
+    let cuentaBeneficiario: string | null = null;
+    let cuentaOrdenante: string | null = null;
+    let nombreOrdenante: string | null = null;
+    let conceptoPago: string | null = null;
+    let referenciaNumerica: string | null = null;
+    let fechaOperacion: string | null = null;
 
     if (contentType.includes("application/json")) {
       const body = await req.json();
       claveRastreo = body.claveRastreo || body.clave_rastreo;
       estado = body.estado;
       causaDevolucion = body.causaDevolucion || body.causa_devolucion;
+      tipoNotificacion = body.tipo || body.tipoNotificacion;
+      monto = body.monto ? parseFloat(body.monto) : null;
+      cuentaBeneficiario = body.cuentaBeneficiario || body.cuenta_beneficiario;
+      cuentaOrdenante = body.cuentaOrdenante || body.cuenta_ordenante;
+      nombreOrdenante = body.nombreOrdenante || body.nombre_ordenante;
+      conceptoPago = body.conceptoPago || body.concepto_pago || body.concepto;
+      referenciaNumerica = body.referenciaNumerica || body.referencia_numerica;
+      fechaOperacion = body.fechaOperacion || body.fecha_operacion;
     } else {
       // Parse XML response from STP
       const bodyText = await req.text();
       console.log("STP Webhook raw body:", bodyText);
 
-      const claveMatch = bodyText.match(/<claveRastreo>([^<]*)<\/claveRastreo>/);
-      const estadoMatch = bodyText.match(/<estado>([^<]*)<\/estado>/);
-      const causaMatch = bodyText.match(/<causaDevolucion>([^<]*)<\/causaDevolucion>/);
+      const get = (tag: string) => {
+        const m = bodyText.match(new RegExp(`<${tag}>([^<]*)</${tag}>`));
+        return m ? m[1] : null;
+      };
 
-      claveRastreo = claveMatch ? claveMatch[1] : null;
-      estado = estadoMatch ? estadoMatch[1] : null;
-      causaDevolucion = causaMatch ? causaMatch[1] : null;
+      claveRastreo = get("claveRastreo");
+      estado = get("estado");
+      causaDevolucion = get("causaDevolucion");
+      tipoNotificacion = get("tipo") || get("tipoNotificacion");
+      const montoStr = get("monto");
+      monto = montoStr ? parseFloat(montoStr) : null;
+      cuentaBeneficiario = get("cuentaBeneficiario");
+      cuentaOrdenante = get("cuentaOrdenante");
+      nombreOrdenante = get("nombreOrdenante");
+      conceptoPago = get("conceptoPago") || get("concepto");
+      referenciaNumerica = get("referenciaNumerica");
+      fechaOperacion = get("fechaOperacion");
     }
 
     if (!claveRastreo) {
@@ -49,60 +75,126 @@ serve(async (req) => {
       );
     }
 
-    // Find the transfer by clave de rastreo
-    const { data: transferencia, error: findError } = await supabase
+    console.log(`STP Webhook: claveRastreo=${claveRastreo}, estado=${estado}, tipo=${tipoNotificacion}, monto=${monto}`);
+
+    // --- Handle outgoing transfer notifications (existing logic) ---
+    const { data: transferencia } = await supabase
       .from("transferencias_spei")
       .select("id, estado")
       .eq("stp_clave_rastreo", claveRastreo)
-      .single();
+      .maybeSingle();
 
-    if (findError || !transferencia) {
-      console.error("Transfer not found for claveRastreo:", claveRastreo);
+    if (transferencia) {
+      // This is a notification for an outgoing transfer we initiated
+      let nuevoEstado: string;
+      let errorMensaje: string | null = null;
+
+      switch (estado?.toUpperCase()) {
+        case "LQ":
+        case "LIQUIDADA":
+        case "CCE":
+          nuevoEstado = "COMPLETADO";
+          break;
+        case "DV":
+        case "DEVUELTA":
+          nuevoEstado = "DEVUELTO";
+          errorMensaje = causaDevolucion || "Transferencia devuelta por el banco receptor";
+          break;
+        case "CXL":
+        case "CANCELADA":
+          nuevoEstado = "ERROR";
+          errorMensaje = causaDevolucion || "Transferencia cancelada";
+          break;
+        default:
+          nuevoEstado = "PROCESANDO";
+      }
+
+      const updateData: Record<string, unknown> = { estado: nuevoEstado };
+      if (errorMensaje) updateData.error_mensaje = errorMensaje;
+      if (nuevoEstado === "COMPLETADO") updateData.executed_at = new Date().toISOString();
+
+      await supabase
+        .from("transferencias_spei")
+        .update(updateData)
+        .eq("id", transferencia.id);
+
+      console.log(`Transfer ${transferencia.id} updated to ${nuevoEstado}`);
+
       return new Response(
-        JSON.stringify({ error: "Transfer not found" }),
-        { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        JSON.stringify({ success: true, tipo: "envio", estado: nuevoEstado }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    // Map STP status to our internal status
-    let nuevoEstado: string;
-    let errorMensaje: string | null = null;
+    // --- Handle incoming deposit (abono) notifications ---
+    if (monto && monto > 0) {
+      console.log(`Incoming deposit detected: ${monto} from ${nombreOrdenante || "unknown"}`);
 
-    switch (estado?.toUpperCase()) {
-      case "LQ": // Liquidada
-      case "LIQUIDADA":
-      case "CCE": // Confirmación de envío exitoso
-        nuevoEstado = "COMPLETADO";
-        break;
-      case "DV": // Devuelta
-      case "DEVUELTA":
-        nuevoEstado = "DEVUELTO";
-        errorMensaje = causaDevolucion || "Transferencia devuelta por el banco receptor";
-        break;
-      case "CXL": // Cancelada
-      case "CANCELADA":
-        nuevoEstado = "ERROR";
-        errorMensaje = causaDevolucion || "Transferencia cancelada";
-        break;
-      default:
-        console.log(`Unknown STP status: ${estado} for claveRastreo: ${claveRastreo}`);
-        nuevoEstado = "PROCESANDO";
+      // Check if already registered
+      const { data: existing } = await supabase
+        .from("movimientos_bancarios")
+        .select("id")
+        .eq("stp_id", claveRastreo)
+        .maybeSingle();
+
+      if (!existing) {
+        // Find the STP account by matching our CLABE
+        const stpCuenta = Deno.env.get("STP_CUENTA_ORDENANTE");
+        let cuentaBancariaId: string | null = null;
+
+        if (stpCuenta) {
+          const { data: cuenta } = await supabase
+            .from("cuentas_bancarias")
+            .select("id")
+            .eq("clabe", stpCuenta)
+            .eq("activa", true)
+            .maybeSingle();
+
+          cuentaBancariaId = cuenta?.id || null;
+        }
+
+        // If no matching account, try to find the first active STP account
+        if (!cuentaBancariaId) {
+          const { data: cuentas } = await supabase
+            .from("cuentas_bancarias")
+            .select("id")
+            .eq("activa", true)
+            .limit(1);
+
+          cuentaBancariaId = cuentas?.[0]?.id || null;
+        }
+
+        if (cuentaBancariaId) {
+          const fechaFormatted = fechaOperacion
+            ? `${fechaOperacion.substring(0, 4)}-${fechaOperacion.substring(4, 6)}-${fechaOperacion.substring(6, 8)}`
+            : new Date().toISOString().split("T")[0];
+
+          await supabase.from("movimientos_bancarios").insert({
+            cuenta_bancaria_id: cuentaBancariaId,
+            fecha: fechaFormatted,
+            concepto: conceptoPago || `Depósito de ${nombreOrdenante || "Desconocido"}`,
+            referencia: referenciaNumerica || claveRastreo,
+            monto: Math.round(monto * 100), // positive = income, in centavos
+            stp_id: claveRastreo,
+            tipo_movimiento: "ABONO",
+          });
+
+          console.log(`Incoming deposit registered: ${monto} MXN, claveRastreo: ${claveRastreo}`);
+        } else {
+          console.warn("No active bank account found to register incoming deposit");
+        }
+      }
+
+      return new Response(
+        JSON.stringify({ success: true, tipo: "abono", monto }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
-    // Update the transfer
-    const updateData: Record<string, unknown> = { estado: nuevoEstado };
-    if (errorMensaje) updateData.error_mensaje = errorMensaje;
-    if (nuevoEstado === "COMPLETADO") updateData.executed_at = new Date().toISOString();
-
-    await supabase
-      .from("transferencias_spei")
-      .update(updateData)
-      .eq("id", transferencia.id);
-
-    console.log(`Transfer ${transferencia.id} updated to ${nuevoEstado}`);
-
+    // Unknown notification type
+    console.log(`Unknown webhook notification for claveRastreo: ${claveRastreo}`);
     return new Response(
-      JSON.stringify({ success: true, estado: nuevoEstado }),
+      JSON.stringify({ success: true, tipo: "unknown" }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error: unknown) {
