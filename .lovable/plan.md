@@ -1,25 +1,32 @@
 
-## Plan: Corregir registros y prevenir inconsistencias futuras
 
-### Problema confirmado
-El cobro fue de $13.15 MXN en vez de $13.36 MXN por un bug (ya corregido) que calculaba la comisión sobre el total antiguo (404) en vez del subtotal real (1000). Diferencia: $0.21 MXN.
+## Plan: Ocultar inscripción en torneos con fechas vencidas
+
+### Problema
+El torneo "TORNEO JR" tiene fechas 15/3 - 18/3/2026, pero hoy es 19/3. Sigue apareciendo como activo con botón "Inscribirse" porque:
+1. El campo `fechas` es texto libre (no se puede filtrar por fecha)
+2. No hay campo `cierre_inscripciones` configurado para este torneo
+3. No existe un campo de fecha de fin real en la tabla `torneos`
 
 ### Cambios necesarios
 
-**1. Corregir datos en la BD**
-- Actualizar `inscripciones.total` de 404 a 1315 (el monto real cobrado por Stripe)
-- El ingreso ya refleja 1315 (correcto, es lo que Stripe realmente cobró)
+**1. Agregar columna `fecha_fin` a la tabla `torneos`** (migración SQL)
+- Tipo `date`, nullable (para no romper torneos existentes)
+- Permite filtrar automáticamente torneos cuya fecha ya pasó
 
-**2. Sincronizar total de inscripción al verificar pago**
-- En `verificar-pago/index.ts`: además de actualizar `estado_pago`, actualizar también `total` con `session.amount_total` para que la BD siempre refleje el cobro real de Stripe
-- Esto previene discrepancias futuras entre lo que se guardó al crear la inscripción y lo que Stripe realmente cobró
+**2. Actualizar `Index.tsx`**
+- Filtrar torneos: no mostrar los que tengan `fecha_fin < hoy` o `cierre_inscripciones < ahora`
+- Alternativamente, mostrar el torneo pero sin botón "Inscribirse" (solo "Ver Resultados") si las inscripciones están cerradas o la fecha ya pasó
 
-**3. Validar que el retry flow usa el subtotal correcto (ya corregido)**
-- Confirmar que el fix anterior en `Inscripcion.tsx` (línea 646-650) calcula `rawSubtotal` correctamente desde los precios actuales, no desde `inscData.total`
+**3. Actualizar `Inscripcion.tsx` (fetchTorneoActivo)**
+- Además de `cierre_inscripciones`, verificar `fecha_fin` para rechazar inscripciones a torneos vencidos
+
+**4. Actualizar `Admin.tsx`**
+- Agregar campo para capturar `fecha_fin` al crear/editar torneo
 
 ### Archivos a modificar
-- `supabase/functions/verificar-pago/index.ts` — agregar sincronización de `total` con `session.amount_total`
-- Migración SQL — corregir el registro de inscripción 577d52dc con total=1315
+- Migración SQL: agregar columna `fecha_fin` a `torneos`
+- `src/pages/Index.tsx`: lógica de visibilidad del botón Inscribirse
+- `src/pages/Inscripcion.tsx`: validación de fecha fin
+- `src/pages/Admin.tsx`: campo de fecha fin en formulario de torneo
 
-### Nota
-La diferencia de $0.21 MXN ya fue cobrada por Stripe y no puede revertirse. Futuros pagos usarán la fórmula correcta: `(subtotal × 0.036) + 300` sobre el subtotal real.
