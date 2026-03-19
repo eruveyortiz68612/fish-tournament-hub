@@ -440,7 +440,7 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
             price_data: {
               currency: 'mxn',
               product_data: { name: `Polla: ${p.nombre}` },
-              unit_amount: p.monto * 100,
+              unit_amount: p.monto,
             },
             quantity: 1,
           })),
