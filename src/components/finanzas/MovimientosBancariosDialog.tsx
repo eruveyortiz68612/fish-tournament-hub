@@ -25,9 +25,10 @@ import { ArrowUpRight, ArrowDownLeft, Check, X, RefreshCw } from "lucide-react";
  }
  
  export function MovimientosBancariosDialog({ open, onOpenChange, cuentaId }: MovimientosBancariosDialogProps) {
-   const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
-   const [loading, setLoading] = useState(false);
-   const [cuentaNombre, setCuentaNombre] = useState("");
+  const [movimientos, setMovimientos] = useState<Movimiento[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [cuentaNombre, setCuentaNombre] = useState("");
  
    useEffect(() => {
      if (open && cuentaId) {
