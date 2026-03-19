@@ -34,32 +34,44 @@ export default function InscripcionSuccess() {
       try {
         setLoading(true);
 
-        // Verificar el pago con Stripe (no bloquea la carga de datos)
+        let inscripcionData: any = null;
+
+        // Verificar el pago y preferir la respuesta del backend para no depender de la sesión del navegador
         try {
-          await supabase.functions.invoke("verificar-pago", {
+          const { data: verifyData, error: verifyError } = await supabase.functions.invoke("verificar-pago", {
             body: { sessionId, inscripcionId },
           });
+
+          if (verifyError) {
+            throw verifyError;
+          }
+
+          inscripcionData = verifyData?.inscripcion ?? null;
         } catch (verifyErr) {
           console.error("Error verificando pago (no bloqueante):", verifyErr);
         }
 
-        // Obtener datos de la inscripción - siempre intentar
-        const { data: inscripcionData, error: inscripcionError } = await supabase
-          .from("inscripciones")
-          .select(`
-            *,
-            equipo:equipos(*),
-            torneo:torneos(*),
-            inscripcion_pollas(
+        // Fallback: intentar leer con la sesión actual si el backend no regresó los datos
+        if (!inscripcionData) {
+          const { data: fallbackData, error: inscripcionError } = await supabase
+            .from("inscripciones")
+            .select(`
               *,
-              polla:pollas(*)
-            )
-          `)
-          .eq("id", inscripcionId)
-          .maybeSingle();
+              equipo:equipos(*),
+              torneo:torneos(*),
+              inscripcion_pollas(
+                *,
+                polla:pollas(*)
+              )
+            `)
+            .eq("id", inscripcionId)
+            .maybeSingle();
 
-        if (inscripcionError) {
-          console.error("Error obteniendo inscripción:", inscripcionError);
+          if (inscripcionError) {
+            console.error("Error obteniendo inscripción:", inscripcionError);
+          }
+
+          inscripcionData = fallbackData;
         }
 
         if (!inscripcionData) {
