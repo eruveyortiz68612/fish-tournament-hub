@@ -248,7 +248,11 @@ export function MejorarPollasModal({
       }
 
       const line_items: any[] = pollasSeleccionadas.map(p => ({
-        price: p.stripe_price_id,
+        price_data: {
+          currency: 'mxn',
+          product_data: { name: `Polla: ${p.nombre}` },
+          unit_amount: p.monto,
+        },
         quantity: 1,
       }));
 
