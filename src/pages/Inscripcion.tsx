@@ -245,12 +245,13 @@ export default function Inscripcion() {
     return getCostoInscripcion() + totalPollas;
   };
 
-  // Get the stripe price ID to use
-  const getStripePriceId = () => {
-    if (precioVigente && precioVigente.stripe_price_id) {
-      return precioVigente.stripe_price_id;
-    }
-    return torneoActivo?.stripe_price_id;
+  // Get the dynamic price for inscription
+  const getInscripcionPriceData = () => {
+    const monto = precioVigente?.monto ?? torneoActivo?.costo_inscripcion;
+    const nombre = precioVigente
+      ? `${torneoActivo?.nombre} - ${precioVigente.nombre}`
+      : `Inscripción ${torneoActivo?.nombre}`;
+    return { monto, nombre };
   };
 
   const handleMetodoPagoSubmit = async (metodo: "stripe" | "transferencia", comprobanteFile?: File) => {
