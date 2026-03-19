@@ -421,22 +421,27 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
 
       // 8. Procesar según el método de pago
       if (metodo === "stripe") {
-        // Usar precio escalonado o base
-        const stripePriceId = getStripePriceId();
+        const { monto: inscMonto, nombre: inscNombre } = getInscripcionPriceData();
         
-        if (!stripePriceId) {
-          throw new Error("El torneo no tiene un precio de Stripe configurado. Contacta al administrador.");
+        if (!inscMonto) {
+          throw new Error("No se pudo determinar el precio de inscripción. Contacta al administrador.");
         }
 
-        const pollasConPrecio = pollas.filter(p => p.stripe_price_id);
-        
         const lineItems: any[] = [
           {
-            price: stripePriceId,
+            price_data: {
+              currency: 'mxn',
+              product_data: { name: inscNombre },
+              unit_amount: inscMonto * 100, // centavos
+            },
             quantity: 1,
           },
-          ...pollasConPrecio.map(p => ({
-            price: p.stripe_price_id,
+          ...pollas.map(p => ({
+            price_data: {
+              currency: 'mxn',
+              product_data: { name: `Polla: ${p.nombre}` },
+              unit_amount: p.monto * 100,
+            },
             quantity: 1,
           })),
         ];
