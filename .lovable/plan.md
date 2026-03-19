@@ -1,40 +1,25 @@
 
+## Plan: Corregir registros y prevenir inconsistencias futuras
 
-# Plan: Mostrar comisión Stripe en resumen y evitar registro sin pago
+### Problema confirmado
+El cobro fue de $13.15 MXN en vez de $13.36 MXN por un bug (ya corregido) que calculaba la comisión sobre el total antiguo (404) en vez del subtotal real (1000). Diferencia: $0.21 MXN.
 
-## Problemas identificados
+### Cambios necesarios
 
-1. **Resumen no muestra la comisión Stripe en el total**: El componente `ResumenInscripcion` recibe `metodoPago` como prop pero nunca se le pasa desde `Inscripcion.tsx` (línea 733-744). El total siempre muestra solo el subtotal.
+**1. Corregir datos en la BD**
+- Actualizar `inscripciones.total` de 404 a 1315 (el monto real cobrado por Stripe)
+- El ingreso ya refleja 1315 (correcto, es lo que Stripe realmente cobró)
 
-2. **Equipo se registra sin pagar**: El flujo crea equipo + inscripción en la base de datos *antes* de que el usuario pague en Stripe. Si el pago falla o no se completa, el equipo queda registrado y bloquea futuras inscripciones.
+**2. Sincronizar total de inscripción al verificar pago**
+- En `verificar-pago/index.ts`: además de actualizar `estado_pago`, actualizar también `total` con `session.amount_total` para que la BD siempre refleje el cobro real de Stripe
+- Esto previene discrepancias futuras entre lo que se guardó al crear la inscripción y lo que Stripe realmente cobró
 
-## Cambios propuestos
+**3. Validar que el retry flow usa el subtotal correcto (ya corregido)**
+- Confirmar que el fix anterior en `Inscripcion.tsx` (línea 646-650) calcula `rawSubtotal` correctamente desde los precios actuales, no desde `inscData.total`
 
-### 1. Mostrar comisión en el Resumen (ResumenInscripcion)
-- Asumir que al mostrar el resumen, la comisión de Stripe siempre se muestra como referencia (ya que es el método más común)
-- Mostrar desglose: subtotal + comisión (3.6% + $3 MXN) = **total a pagar**
-- Eliminar la nota ambigua de "* Al pagar con tarjeta se aplicará..." y en su lugar mostrar el desglose explícito
+### Archivos a modificar
+- `supabase/functions/verificar-pago/index.ts` — agregar sincronización de `total` con `session.amount_total`
+- Migración SQL — corregir el registro de inscripción 577d52dc con total=1315
 
-**Archivos**: `src/components/inscripcion/ResumenInscripcion.tsx`
-
-### 2. No crear equipo/inscripción hasta que el pago se confirme (Stripe)
-- Para método **Stripe**: primero crear la sesión de checkout con los datos en metadata, y solo crear equipo + inscripción después de verificar el pago (en `verificar-pago` o vía webhook)
-- **Alternativa más simple**: crear equipo/inscripción con estado `PENDIENTE_PAGO`, y si el usuario tiene una inscripción con ese estado, permitirle reintentar el pago en lugar de bloquearle. Solo bloquear si el estado es `PAGADO` o `EN_REVISION`.
-
-La alternativa simple es más robusta porque:
-- No requiere reestructurar el flujo de checkout
-- Permite al usuario reintentar si el pago falló
-- Solo bloquea cuando ya hay un pago real confirmado o en revisión
-
-**Archivos**: `src/pages/Inscripcion.tsx` — modificar `checkExistingInscripcion` para solo bloquear si `estado_pago` es `PAGADO` o `EN_REVISION`, y para inscripciones `PENDIENTE_PAGO` ofrecer reintentar.
-
-### 3. Cambiar estado inicial para Stripe
-- Cuando el método es `stripe`, crear inscripción con `estado_pago: "PENDIENTE_PAGO"` en vez de `"EN_REVISION"`, para distinguir que aún no se ha pagado.
-
-**Archivos**: `src/pages/Inscripcion.tsx` línea 387
-
-## Resultado
-- El resumen mostrará: subtotal + comisión + **total real a pagar**
-- Si el usuario cierra la ventana de Stripe sin pagar, podrá volver e intentar de nuevo
-- Solo se bloquea la inscripción cuando hay un pago confirmado o comprobante en revisión
-
+### Nota
+La diferencia de $0.21 MXN ya fue cobrada por Stripe y no puede revertirse. Futuros pagos usarán la fórmula correcta: `(subtotal × 0.036) + 300` sobre el subtotal real.
