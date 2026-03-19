@@ -177,10 +177,15 @@ export default function Inscripcion() {
           const inscripcion = inscripcionExistente.equipos.inscripciones.find(
             (i: any) => i.torneo_id === torneoActivo.id
           );
-          setExistingInscripcion({
-            equipo: inscripcionExistente.equipos,
-            inscripcion,
-          });
+          // Solo bloquear si el pago está confirmado o en revisión
+          // PENDIENTE_PAGO = usuario no completó el pago con Stripe, puede reintentar
+          if (inscripcion?.estado_pago === 'PAGADO' || inscripcion?.estado_pago === 'EN_REVISION') {
+            setExistingInscripcion({
+              equipo: inscripcionExistente.equipos,
+              inscripcion,
+            });
+          }
+          // Si es PENDIENTE_PAGO, no bloqueamos — el usuario puede inscribirse de nuevo
         }
       }
     } catch (error) {
@@ -384,7 +389,7 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
           torneo_id: torneoActivo.id,
           total,
           metodo_pago: metodo,
-          estado_pago: "EN_REVISION",
+          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
           ficha_url: comprobanteUrl,
           modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
         } as any)
