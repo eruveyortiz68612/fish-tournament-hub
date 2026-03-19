@@ -630,6 +630,8 @@ export type Database = {
           registro_conciliado_id: string | null
           registro_conciliado_tipo: string | null
           saldo: number | null
+          stp_id: string | null
+          tipo_movimiento: string | null
         }
         Insert: {
           belvo_transaction_id?: string | null
@@ -644,6 +646,8 @@ export type Database = {
           registro_conciliado_id?: string | null
           registro_conciliado_tipo?: string | null
           saldo?: number | null
+          stp_id?: string | null
+          tipo_movimiento?: string | null
         }
         Update: {
           belvo_transaction_id?: string | null
@@ -658,6 +662,8 @@ export type Database = {
           registro_conciliado_id?: string | null
           registro_conciliado_tipo?: string | null
           saldo?: number | null
+          stp_id?: string | null
+          tipo_movimiento?: string | null
         }
         Relationships: [
           {
