@@ -34,6 +34,7 @@ export default function Inscripcion() {
   const [user, setUser] = useState<any>(null);
   const [torneoActivo, setTorneoActivo] = useState<any>(null);
   const [existingInscripcion, setExistingInscripcion] = useState<any>(null);
+  const [pendingPaymentInscripcion, setPendingPaymentInscripcion] = useState<any>(null);
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
   const [precioVigente, setPrecioVigente] = useState<PrecioEscalonado | null>(null);
   // Datos del formulario
@@ -178,14 +179,18 @@ export default function Inscripcion() {
             (i: any) => i.torneo_id === torneoActivo.id
           );
           // Solo bloquear si el pago está confirmado o en revisión
-          // PENDIENTE_PAGO = usuario no completó el pago con Stripe, puede reintentar
           if (inscripcion?.estado_pago === 'PAGADO' || inscripcion?.estado_pago === 'EN_REVISION') {
             setExistingInscripcion({
               equipo: inscripcionExistente.equipos,
               inscripcion,
             });
+          } else if (inscripcion?.estado_pago === 'PENDIENTE_PAGO') {
+            // Mostrar pantalla de pago pendiente con opción de reintentar
+            setPendingPaymentInscripcion({
+              equipo: inscripcionExistente.equipos,
+              inscripcion,
+            });
           }
-          // Si es PENDIENTE_PAGO, no bloqueamos — el usuario puede inscribirse de nuevo
         }
       }
     } catch (error) {
@@ -586,7 +591,125 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
     );
   }
 
-  // Check if registrations are closed
+  // Tiene inscripción pendiente de pago (Stripe no completado)
+  if (pendingPaymentInscripcion && torneoActivo) {
+    const handleRetryPayment = async () => {
+      setLoading(true);
+      try {
+        const inscripcionId = pendingPaymentInscripcion.inscripcion.id;
+        
+        // Fetch full inscription data to get line items
+        const { data: inscData } = await supabase
+          .from("inscripciones")
+          .select("*, inscripcion_pollas(*, pollas(*))")
+          .eq("id", inscripcionId)
+          .single();
+
+        if (!inscData) throw new Error("No se encontró la inscripción");
+
+        const stripePriceId = getStripePriceId();
+        if (!stripePriceId) throw new Error("El torneo no tiene un precio de Stripe configurado");
+
+        const lineItems: any[] = [{ price: stripePriceId, quantity: 1 }];
+
+        // Add pollas
+        if (inscData.inscripcion_pollas) {
+          for (const ip of inscData.inscripcion_pollas) {
+            const polla = (ip as any).pollas;
+            if (polla?.stripe_price_id) {
+              lineItems.push({ price: polla.stripe_price_id, quantity: 1 });
+            }
+          }
+        }
+
+        // Add Stripe commission
+        const subtotal = inscData.total;
+        const comisionStripe = Math.round((subtotal * 0.036) + 300);
+        if (comisionStripe > 0) {
+          lineItems.push({
+            price_data: {
+              currency: 'mxn',
+              product_data: { name: 'Comisión por procesamiento de pago' },
+              unit_amount: comisionStripe,
+            },
+            quantity: 1,
+          });
+        }
+
+        const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
+          "create-checkout",
+          { body: { inscripcionId, line_items: lineItems } }
+        );
+
+        if (checkoutError) throw new Error(checkoutError.message);
+        if (!checkoutData?.url) throw new Error("No se recibió URL de pago");
+
+        const paymentWindow = window.open(checkoutData.url, '_blank');
+        if (!paymentWindow) throw new Error("Permite ventanas emergentes para procesar el pago");
+
+        toast.success("Redirigiendo a la página de pago...");
+      } catch (error: any) {
+        toast.error("Error: " + (error.message || "Error desconocido"));
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    return (
+      <Layout>
+        <div className="container py-12">
+          <div className="max-w-2xl mx-auto">
+            <Card>
+              <CardHeader className="text-center">
+                <Clock className="h-16 w-16 text-amber-500 mx-auto mb-4" />
+                <CardTitle className="text-2xl">
+                  Pago Pendiente
+                </CardTitle>
+                <CardDescription className="text-base">
+                  Tu equipo fue registrado pero el pago con tarjeta no se completó.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="bg-muted/50 p-4 rounded-lg text-center">
+                  <p className="text-muted-foreground">
+                    Equipo <strong className="text-foreground">{pendingPaymentInscripcion.equipo.nombre}</strong> en <strong className="text-foreground">{torneoActivo.nombre}</strong>
+                  </p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Estado: <Badge variant="outline" className="ml-1">Pendiente de pago</Badge>
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <Button 
+                    variant="outline" 
+                    className="flex-1"
+                    onClick={() => navigate("/")}
+                  >
+                    Volver al Inicio
+                  </Button>
+                  <Button 
+                    className="flex-1"
+                    onClick={handleRetryPayment}
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Procesando...
+                      </>
+                    ) : (
+                      "Continuar al Pago"
+                    )}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
   const inscripcionesCerradas = torneoActivo?.cierre_inscripciones && 
     new Date(torneoActivo.cierre_inscripciones) <= new Date();
 
