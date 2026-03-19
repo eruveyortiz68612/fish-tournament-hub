@@ -613,17 +613,31 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
 
         if (!inscData) throw new Error("No se encontró la inscripción");
 
-        const stripePriceId = getStripePriceId();
-        if (!stripePriceId) throw new Error("El torneo no tiene un precio de Stripe configurado");
+        const { monto: inscMonto, nombre: inscNombre } = getInscripcionPriceData();
+        if (!inscMonto) throw new Error("No se pudo determinar el precio de inscripción");
 
-        const lineItems: any[] = [{ price: stripePriceId, quantity: 1 }];
+        const lineItems: any[] = [{
+          price_data: {
+            currency: 'mxn',
+            product_data: { name: inscNombre },
+            unit_amount: inscMonto * 100,
+          },
+          quantity: 1,
+        }];
 
         // Add pollas
         if (inscData.inscripcion_pollas) {
           for (const ip of inscData.inscripcion_pollas) {
             const polla = (ip as any).pollas;
-            if (polla?.stripe_price_id) {
-              lineItems.push({ price: polla.stripe_price_id, quantity: 1 });
+            if (polla) {
+              lineItems.push({
+                price_data: {
+                  currency: 'mxn',
+                  product_data: { name: `Polla: ${polla.nombre}` },
+                  unit_amount: polla.monto * 100,
+                },
+                quantity: 1,
+              });
             }
           }
         }
