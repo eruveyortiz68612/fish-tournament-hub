@@ -1,48 +1,53 @@
 
-Objetivo: eliminar el problema de preview “congelado” para que siempre cargue la versión actual y no la app vieja azul que sigues viendo.
 
-Diagnóstico
-- Ya confirmé que el código actual sí tiene la nueva versión:
-  - `src/pages/Index.tsx` muestra “Masters del Golfo”.
-  - `src/components/Layout.tsx` también usa el branding nuevo.
-  - `index.html` ya tiene título y meta nuevos.
-- También confirmé en navegador remoto que la app correcta sí carga: la captura muestra “Masters del Golfo” con la foto del pez.
-- Con eso, el problema no es que los cambios se hayan revertido: tu preview local está atrapado en una versión cacheada.
+# Plan: Migrar a STP directo (sin Belvo)
 
-Plan de solución
-1. Desactivar PWA/cache en preview y desarrollo
-- Cambiar `vite.config.ts` para que `VitePWA(...)` solo se active en producción publicada.
-- Mantener PWA si la quieres para la app final, pero evitarla en preview/dev, que es donde está causando confusión.
+## Situación actual
+- Ya tienes **stp-create-transfer** y **stp-webhook** funcionando para enviar transferencias SPEI y recibir notificaciones.
+- Belvo solo existe como columnas en la base de datos (`belvo_link_id`, `belvo_transaction_id`, `belvo_payment_id`) y secrets. No hay código Belvo en el frontend.
+- Los secrets `BELVO_SECRET_ID` y `BELVO_SECRET_PASSWORD` están configurados pero no se usan activamente.
 
-2. Agregar limpieza automática de service workers viejos
-- En `src/main.tsx` agregar una rutina que, cuando estemos en preview/dev:
-  - desregistre service workers existentes
-  - limpie `caches` del navegador
-- Esto evita que una versión vieja siga controlando el preview aunque el hard refresh no funcione.
+## Lo que STP ofrece directamente
+STP tiene endpoints para:
+1. **Enviar transferencias** (ya implementado: `registraOrden`)
+2. **Recibir notificaciones** de estado (ya implementado: `stp-webhook`)
+3. **Consultar órdenes enviadas** (`consultaOrdenEnviada`)
+4. **Recibir depósitos entrantes** (webhook de abonos)
+5. **Consultar saldo** de la cuenta STP
 
-3. Corregir metadatos PWA para evitar inconsistencias
-- Alinear `manifest`, `short_name`, descripción e íconos con “Masters del Golfo”.
-- Esto no corrige por sí solo el bug, pero evita que el navegador conserve identidad vieja de la app.
+## Plan de implementación
 
-4. Agregar una marca visible de versión en preview
-- Mostrar una pequeña etiqueta tipo “Preview build actual” o timestamp/hash en modo preview.
-- Así podrás validar inmediatamente si estás viendo el build nuevo o uno cacheado.
+### 1. Nueva edge function: `stp-consulta-saldo`
+Consulta el saldo de la cuenta STP vía su API SOAP para mostrarlo en el dashboard de finanzas.
 
-5. Validación final
-- Verificar que preview y publicado muestren el mismo home actualizado.
-- Confirmar que al refrescar ya no reaparece la pantalla azul anterior.
+### 2. Nueva edge function: `stp-consulta-movimientos`
+Consulta las órdenes enviadas y recibidas en un rango de fechas desde STP, y sincroniza los resultados con la tabla `movimientos_bancarios`.
 
-Archivos a tocar
-- `vite.config.ts`
-- `src/main.tsx`
-- opcionalmente `index.html` si ajustamos más metadatos visibles
+### 3. Mejorar `stp-webhook` para recibir abonos
+Actualmente solo maneja notificaciones de transferencias salientes. Se amplía para registrar depósitos entrantes (pagos de inscripciones, patrocinadores, etc.) como movimientos bancarios automáticamente.
 
-Resultado esperado
-- El preview dejará de reutilizar la versión vieja.
-- Los cambios recientes se verán sin depender de Ctrl+F5 / hard reset.
-- Tendrás una forma clara de saber si estás viendo el build correcto.
+### 4. Limpiar referencias a Belvo
+- Migración SQL: las columnas `belvo_link_id`, `belvo_transaction_id`, `belvo_payment_id` se mantienen por compatibilidad (nullable), pero se dejan de usar.
+- Agregar columnas `stp_id` donde haga falta para mapear transacciones STP.
 
-Detalles técnicos
-- Hoy `VitePWA` está activo siempre, incluso fuera de producción.
-- En un entorno de preview eso puede dejar service workers y caches persistentes.
-- Como el navegador remoto sí muestra la versión nueva, el backend/build está bien; el problema es cache del lado cliente en tu preview.
+### 5. UI: Dashboard bancario con datos STP
+Actualizar el módulo de finanzas para mostrar saldo y movimientos consultados directamente desde STP, con botón de sincronización manual.
+
+### 6. Configurar secrets STP faltantes
+Se necesitan 4 secrets (algunos ya pueden estar):
+- `STP_EMPRESA` — nombre registrado en STP
+- `STP_CUENTA_ORDENANTE` — CLABE de tu cuenta STP
+- `STP_PRIVATE_KEY` — llave privada ECDSA en base64
+- `STP_WSDL_URL` — URL del servicio SOAP de STP
+
+## Archivos a crear/modificar
+- `supabase/functions/stp-consulta-saldo/index.ts` (nuevo)
+- `supabase/functions/stp-consulta-movimientos/index.ts` (nuevo)
+- `supabase/functions/stp-webhook/index.ts` (ampliar para abonos entrantes)
+- `src/components/finanzas/CuentasBancariasTab.tsx` (conectar a STP)
+- `src/components/finanzas/MovimientosBancariosDialog.tsx` (sincronizar desde STP)
+- Migración SQL para agregar `stp_id` a `movimientos_bancarios`
+
+## Resultado
+Conexión directa banco → app vía STP sin intermediarios. Podrás ver saldos, movimientos y hacer transferencias SPEI desde la app, todo con las APIs nativas de STP.
+
