@@ -163,7 +163,8 @@ const MiEquipo = () => {
             nombre,
             fechas,
             sede,
-            finalizado
+            finalizado,
+            modalidad
           )
         `)
         .eq("equipo_id", participante.equipo_id)
