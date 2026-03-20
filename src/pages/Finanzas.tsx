@@ -90,7 +90,7 @@ const Finanzas = () => {
   const fetchTorneos = async () => {
     const { data: torneosData } = await supabase
       .from("torneos")
-      .select("id, nombre, activo, finalizado")
+      .select("id, nombre, activo, finalizado, modalidad")
       .order("created_at", { ascending: false });
 
     const allTorneos = torneosData || [];
