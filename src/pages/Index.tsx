@@ -26,6 +26,22 @@ const Index = () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
+        // First get the active tournament
+        const { data: activeTorneos } = await supabase
+          .from("torneos")
+          .select("id")
+          .eq("activo", true)
+          .eq("finalizado", false)
+          .limit(1);
+
+        const activeTorneoId = activeTorneos?.[0]?.id;
+
+        if (!activeTorneoId) {
+          setHasTeam(false);
+          setCheckingTeam(false);
+          return;
+        }
+
         const { data: participantes } = await supabase.
         from("participantes").
         select(`
@@ -41,10 +57,10 @@ const Index = () => {
           `).
         eq("user_id", user.id);
 
-        // Check if user has any team with PAGADO inscription
+        // Check if user has a team with PAGADO inscription in the ACTIVE tournament only
         const paidParticipante = participantes?.find((p) => {
           const equipos = p.equipos as any;
-          return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
+          return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO" && i.torneo_id === activeTorneoId);
         });
 
         const hasTeamWithPaidInscription = !!paidParticipante;
