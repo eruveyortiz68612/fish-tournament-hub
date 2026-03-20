@@ -35,8 +35,21 @@ const Layout = ({ children }: LayoutProps) => {
   const [checkingInscription, setCheckingInscription] = useState<boolean>(true);
   const [checkingRoles, setCheckingRoles] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeTorneoModalidad, setActiveTorneoModalidad] = useState<string | null>(null);
 
   useEffect(() => {
+    // Fetch active tournament modalidad
+    supabase
+      .from("torneos")
+      .select("modalidad")
+      .eq("activo", true)
+      .eq("finalizado", false)
+      .limit(1)
+      .single()
+      .then(({ data }) => {
+        if (data) setActiveTorneoModalidad(data.modalidad);
+      });
+
     // Get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
@@ -152,7 +165,7 @@ const Layout = ({ children }: LayoutProps) => {
               <Trophy className="inline h-4 w-4 mr-1" />
               Leaderboard
             </Link>
-            {user && (
+            {user && activeTorneoModalidad !== 'JUNIOR' && (
               <Link to="/pollas" className="text-sm font-medium hover:text-primary transition-colors">
                 <PiggyBank className="inline h-4 w-4 mr-1" />
                 Pollas
@@ -231,7 +244,7 @@ const Layout = ({ children }: LayoutProps) => {
                   <MobileNavLink to="/leaderboard" icon={Trophy}>
                     Leaderboard
                   </MobileNavLink>
-                  {user && (
+                  {user && activeTorneoModalidad !== 'JUNIOR' && (
                     <MobileNavLink to="/pollas" icon={PiggyBank}>
                       Pollas
                     </MobileNavLink>
