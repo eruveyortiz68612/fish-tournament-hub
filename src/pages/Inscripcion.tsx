@@ -898,7 +898,7 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
               torneo={torneoActivo}
               precioVigente={precioVigente}
-              onBack={() => setCurrentStep("pollas")}
+              onBack={() => setCurrentStep((torneoActivo as any)?.modalidad === 'JUNIOR' ? "equipo" : "pollas")}
               onSubmit={handleResumenContinue}
               loading={loading}
             />
