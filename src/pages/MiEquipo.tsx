@@ -485,10 +485,57 @@ const MiEquipo = () => {
               </CardContent>
             </Card>
           )}
+
+          {/* Recibo de Inscripción - QR y descarga */}
+          {inscripcion && inscripcion.estado_pago === 'PAGADO' && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <QrCode className="h-5 w-5 text-primary" />
+                  Recibo de Inscripción
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col items-center gap-4">
+                <p className="text-sm text-muted-foreground text-center">
+                  Escanea el código QR o descarga tu recibo en PDF
+                </p>
+                <div className="bg-background border rounded-lg p-4">
+                  <QRCodeSVG
+                    value={`${SUPABASE_URL}/functions/v1/generar-recibo-pdf?id=${inscripcion.id}`}
+                    size={180}
+                    level="M"
+                  />
+                </div>
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(
+                        `${SUPABASE_URL}/functions/v1/generar-recibo-pdf?id=${inscripcion.id}`
+                      );
+                      if (!res.ok) throw new Error("Error al generar recibo");
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `recibo-${equipo?.nombre || "inscripcion"}.pdf`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    } catch {
+                      toast.error("No se pudo descargar el recibo");
+                    }
+                  }}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Descargar Recibo PDF
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* Modal para mejorar/agregar pollas */}
-        {inscripcion && (
+        {inscripcion && inscripcion.torneo.modalidad !== 'JUNIOR' && (
           <MejorarPollasModal
             open={showMejorarModal}
             onOpenChange={setShowMejorarModal}
