@@ -13,6 +13,8 @@ import { QRCodeSVG } from "qrcode.react";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
 
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+
 interface Equipo {
   id: string;
   nombre: string;
