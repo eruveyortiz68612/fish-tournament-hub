@@ -35,6 +35,7 @@ const Layout = ({ children }: LayoutProps) => {
   const [checkingInscription, setCheckingInscription] = useState<boolean>(true);
   const [checkingRoles, setCheckingRoles] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeTorneoModalidad, setActiveTorneoModalidad] = useState<string | null>(null);
 
   useEffect(() => {
     // Get initial session
