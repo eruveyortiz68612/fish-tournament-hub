@@ -722,6 +722,9 @@ const Admin = () => {
           </CardContent>
         </Card>
 
+        {/* Historial de Participantes */}
+        <ParticipantesHistorial />
+
         <Card className="mt-6">
           <CardHeader>
             <div className="flex items-center justify-between">
