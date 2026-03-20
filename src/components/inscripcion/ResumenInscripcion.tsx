@@ -39,10 +39,7 @@ export function ResumenInscripcion({
   const precioBase = torneo?.costo_inscripcion || 200000;
   const subtotal = costoInscripcion + totalPollas;
   const ahorro = precioVigente ? precioBase - precioVigente.monto : 0;
-  
-  // Comisión de Stripe: 3.6% + $3 MXN (300 centavos) — siempre mostrar como referencia
-  const comisionStripe = Math.round((subtotal * 0.036) + 300);
-  const total = subtotal + comisionStripe;
+  const total = subtotal;
 
   return (
     <Card>
@@ -136,25 +133,15 @@ export function ResumenInscripcion({
 
         <Separator />
 
-        {/* Subtotal y comisión */}
-        <div className="space-y-2">
-          <div className="flex justify-between text-sm">
-            <span>Subtotal</span>
-            <span className="font-medium">${(subtotal / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
-          </div>
-          <div className="flex justify-between text-sm text-muted-foreground">
-            <span>Comisión por procesamiento (3.6% + $3.00)</span>
-            <span>${(comisionStripe / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
-          </div>
-        </div>
-
-        <Separator />
-
         {/* Total */}
         <div className="flex justify-between items-center text-lg font-bold">
-          <span>Total a Pagar:</span>
+          <span>Total Base:</span>
           <span className="text-primary text-2xl">${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
         </div>
+
+        <p className="text-xs text-muted-foreground text-center">
+          La comisión por procesamiento se calculará según el método de pago seleccionado en el siguiente paso.
+        </p>
 
         {precioVigente && (
           <div className="bg-green-50 dark:bg-green-950/30 p-3 rounded-lg text-sm text-center">
