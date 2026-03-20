@@ -108,6 +108,8 @@ const Finanzas = () => {
     }
   };
 
+  const [ingresoEquipoMap, setIngresoEquipoMap] = useState<Record<string, string>>({});
+
   const fetchData = async () => {
     setLoading(true);
     try {
@@ -144,6 +146,26 @@ const Finanzas = () => {
       setConciliaciones(conciliacionesData.data || []);
       setPagos(pagosData.data || []);
       setCuentasPorCobrar(cuentasPorCobrarData.data || []);
+
+      // Build equipo/participante name lookup for inscription ingresos
+      const inscripcionIngresos = (ingresosData.data || []).filter((i: any) => i.tipo === "inscripcion" && i.referencia);
+      if (inscripcionIngresos.length > 0) {
+        const referencias = inscripcionIngresos.map((i: any) => i.referencia);
+        const { data: inscData } = await supabase
+          .from("inscripciones")
+          .select("referencia, equipos(nombre)")
+          .in("referencia", referencias);
+        
+        const map: Record<string, string> = {};
+        inscData?.forEach((insc: any) => {
+          if (insc.referencia && insc.equipos?.nombre) {
+            map[insc.referencia] = insc.equipos.nombre;
+          }
+        });
+        setIngresoEquipoMap(map);
+      } else {
+        setIngresoEquipoMap({});
+      }
     } catch (error) {
       toast.error("Error al cargar datos financieros");
     } finally {
