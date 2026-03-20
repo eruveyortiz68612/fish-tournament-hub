@@ -173,6 +173,14 @@ const Finanzas = () => {
     }
   };
 
+  const getSelectedTorneoModalidad = () => {
+    if (selectedTorneoId === "todos") return null;
+    return torneos.find(t => t.id === selectedTorneoId)?.modalidad || null;
+  };
+
+  const selectedModalidad = getSelectedTorneoModalidad();
+  const equipoLabel = selectedModalidad === 'JUNIOR' ? 'Participante' : 'Equipo';
+
   const getTorneoNombre = (torneoId: string) => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
   };
