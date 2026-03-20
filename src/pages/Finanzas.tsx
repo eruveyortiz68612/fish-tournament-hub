@@ -593,6 +593,7 @@ const Finanzas = () => {
                     <TableRow>
                       <TableHead>Fecha</TableHead>
                       <TableHead>Tipo</TableHead>
+                      <TableHead>{equipoLabel}</TableHead>
                       <TableHead>Origen</TableHead>
                       <TableHead>Referencia</TableHead>
                       <TableHead>Comprobante</TableHead>
@@ -605,6 +606,11 @@ const Finanzas = () => {
                       <TableRow key={ingreso.id}>
                         <TableCell>{new Date(ingreso.fecha).toLocaleDateString('es-ES')}</TableCell>
                         <TableCell><Badge variant="outline">{ingreso.tipo}</Badge></TableCell>
+                        <TableCell className="text-sm">
+                          {ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
+                            ? ingresoEquipoMap[ingreso.referencia]
+                            : <span className="text-muted-foreground">—</span>}
+                        </TableCell>
                         <TableCell>{ingreso.origen}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{ingreso.referencia || "N/A"}</TableCell>
                         <TableCell>
