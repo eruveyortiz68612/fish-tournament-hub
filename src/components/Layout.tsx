@@ -38,6 +38,18 @@ const Layout = ({ children }: LayoutProps) => {
   const [activeTorneoModalidad, setActiveTorneoModalidad] = useState<string | null>(null);
 
   useEffect(() => {
+    // Fetch active tournament modalidad
+    supabase
+      .from("torneos")
+      .select("modalidad")
+      .eq("activo", true)
+      .eq("finalizado", false)
+      .limit(1)
+      .single()
+      .then(({ data }) => {
+        if (data) setActiveTorneoModalidad(data.modalidad);
+      });
+
     // Get initial session
     supabase.auth.getSession().then(({ data: { session } }) => {
       setUser(session?.user ?? null);
