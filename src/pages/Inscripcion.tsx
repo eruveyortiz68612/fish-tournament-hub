@@ -827,7 +827,6 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
               const steps = isJunior
                 ? [
                     { id: "equipo", label: "Participante" },
-                    { id: "pollas", label: "Pollas" },
                     { id: "resumen", label: "Resumen" },
                     { id: "pago", label: "Pago" },
                   ]
@@ -863,7 +862,8 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
               onSubmit={(data) => {
                 setEquipoData(data);
                 if ((torneoActivo as any)?.modalidad === 'JUNIOR') {
-                  setCurrentStep("pollas");
+                  setPollasSeleccionadas([]);
+                  setCurrentStep("resumen");
                 } else {
                   setCurrentStep("participantes");
                 }
@@ -898,7 +898,7 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
               torneo={torneoActivo}
               precioVigente={precioVigente}
-              onBack={() => setCurrentStep("pollas")}
+              onBack={() => setCurrentStep((torneoActivo as any)?.modalidad === 'JUNIOR' ? "equipo" : "pollas")}
               onSubmit={handleResumenContinue}
               loading={loading}
             />
