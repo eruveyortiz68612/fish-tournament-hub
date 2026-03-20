@@ -205,17 +205,9 @@ const Jueceo = () => {
                 <SelectValue placeholder="Seleccionar torneo" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="todos">Todos los torneos</SelectItem>
-                {torneos.map((t) => (
+                {torneos.filter(t => t.activo && !t.finalizado).map((t) => (
                   <SelectItem key={t.id} value={t.id}>
-                    <span className="flex items-center gap-2">
-                      {t.nombre}
-                      {t.activo && !t.finalizado ? (
-                        <Badge variant="default" className="ml-1 text-xs">Activo</Badge>
-                      ) : (
-                        <Badge variant="secondary" className="ml-1 text-xs">Finalizado</Badge>
-                      )}
-                    </span>
+                    {t.nombre}
                   </SelectItem>
                 ))}
               </SelectContent>
