@@ -7,10 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2 } from "lucide-react";
+import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2, Download, QrCode } from "lucide-react";
 import { toast } from "sonner";
+import { QRCodeSVG } from "qrcode.react";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
+
+const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
 interface Equipo {
   id: string;
@@ -41,6 +44,7 @@ interface Inscripcion {
     fechas: string;
     sede: string;
     finalizado: boolean;
+    modalidad: string;
   };
 }
 
@@ -159,7 +163,8 @@ const MiEquipo = () => {
             nombre,
             fechas,
             sede,
-            finalizado
+            finalizado,
+            modalidad
           )
         `)
         .eq("equipo_id", participante.equipo_id)
@@ -369,8 +374,8 @@ const MiEquipo = () => {
             </CardContent>
           </Card>
 
-          {/* Pollas del equipo */}
-          {inscripcion && (
+          {/* Pollas del equipo - ocultar para torneos JUNIOR */}
+          {inscripcion && inscripcion.torneo.modalidad !== 'JUNIOR' && (
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
@@ -480,10 +485,57 @@ const MiEquipo = () => {
               </CardContent>
             </Card>
           )}
+
+          {/* Recibo de Inscripción - QR y descarga */}
+          {inscripcion && inscripcion.estado_pago === 'PAGADO' && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <QrCode className="h-5 w-5 text-primary" />
+                  Recibo de Inscripción
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="flex flex-col items-center gap-4">
+                <p className="text-sm text-muted-foreground text-center">
+                  Escanea el código QR o descarga tu recibo en PDF
+                </p>
+                <div className="bg-background border rounded-lg p-4">
+                  <QRCodeSVG
+                    value={`${SUPABASE_URL}/functions/v1/generar-recibo-pdf?id=${inscripcion.id}`}
+                    size={180}
+                    level="M"
+                  />
+                </div>
+                <Button
+                  variant="outline"
+                  onClick={async () => {
+                    try {
+                      const res = await fetch(
+                        `${SUPABASE_URL}/functions/v1/generar-recibo-pdf?id=${inscripcion.id}`
+                      );
+                      if (!res.ok) throw new Error("Error al generar recibo");
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `recibo-${equipo?.nombre || "inscripcion"}.pdf`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    } catch {
+                      toast.error("No se pudo descargar el recibo");
+                    }
+                  }}
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Descargar Recibo PDF
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* Modal para mejorar/agregar pollas */}
-        {inscripcion && (
+        {inscripcion && inscripcion.torneo.modalidad !== 'JUNIOR' && (
           <MejorarPollasModal
             open={showMejorarModal}
             onOpenChange={setShowMejorarModal}
