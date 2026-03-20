@@ -862,7 +862,8 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
               onSubmit={(data) => {
                 setEquipoData(data);
                 if ((torneoActivo as any)?.modalidad === 'JUNIOR') {
-                  setCurrentStep("pollas");
+                  setPollasSeleccionadas([]);
+                  setCurrentStep("resumen");
                 } else {
                   setCurrentStep("participantes");
                 }
