@@ -827,7 +827,6 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
               const steps = isJunior
                 ? [
                     { id: "equipo", label: "Participante" },
-                    { id: "pollas", label: "Pollas" },
                     { id: "resumen", label: "Resumen" },
                     { id: "pago", label: "Pago" },
                   ]
