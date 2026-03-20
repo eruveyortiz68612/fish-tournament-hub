@@ -165,7 +165,7 @@ const Layout = ({ children }: LayoutProps) => {
               <Trophy className="inline h-4 w-4 mr-1" />
               Leaderboard
             </Link>
-            {user && (
+            {user && activeTorneoModalidad !== 'JUNIOR' && (
               <Link to="/pollas" className="text-sm font-medium hover:text-primary transition-colors">
                 <PiggyBank className="inline h-4 w-4 mr-1" />
                 Pollas
