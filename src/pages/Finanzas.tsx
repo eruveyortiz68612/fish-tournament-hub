@@ -90,7 +90,7 @@ const Finanzas = () => {
   const fetchTorneos = async () => {
     const { data: torneosData } = await supabase
       .from("torneos")
-      .select("id, nombre, activo, finalizado")
+      .select("id, nombre, activo, finalizado, modalidad")
       .order("created_at", { ascending: false });
 
     const allTorneos = torneosData || [];
@@ -107,6 +107,8 @@ const Finanzas = () => {
       fetchData();
     }
   };
+
+  const [ingresoEquipoMap, setIngresoEquipoMap] = useState<Record<string, string>>({});
 
   const fetchData = async () => {
     setLoading(true);
@@ -144,12 +146,40 @@ const Finanzas = () => {
       setConciliaciones(conciliacionesData.data || []);
       setPagos(pagosData.data || []);
       setCuentasPorCobrar(cuentasPorCobrarData.data || []);
+
+      // Build equipo/participante name lookup for inscription ingresos
+      const inscripcionIngresos = (ingresosData.data || []).filter((i: any) => i.tipo === "inscripcion" && i.referencia);
+      if (inscripcionIngresos.length > 0) {
+        const referencias = inscripcionIngresos.map((i: any) => i.referencia);
+        const { data: inscData } = await supabase
+          .from("inscripciones")
+          .select("referencia, equipos(nombre)")
+          .in("referencia", referencias);
+        
+        const map: Record<string, string> = {};
+        inscData?.forEach((insc: any) => {
+          if (insc.referencia && insc.equipos?.nombre) {
+            map[insc.referencia] = insc.equipos.nombre;
+          }
+        });
+        setIngresoEquipoMap(map);
+      } else {
+        setIngresoEquipoMap({});
+      }
     } catch (error) {
       toast.error("Error al cargar datos financieros");
     } finally {
       setLoading(false);
     }
   };
+
+  const getSelectedTorneoModalidad = () => {
+    if (selectedTorneoId === "todos") return null;
+    return torneos.find(t => t.id === selectedTorneoId)?.modalidad || null;
+  };
+
+  const selectedModalidad = getSelectedTorneoModalidad();
+  const equipoLabel = selectedModalidad === 'JUNIOR' ? 'Participante' : 'Equipo';
 
   const getTorneoNombre = (torneoId: string) => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
@@ -563,6 +593,7 @@ const Finanzas = () => {
                     <TableRow>
                       <TableHead>Fecha</TableHead>
                       <TableHead>Tipo</TableHead>
+                      <TableHead>{equipoLabel}</TableHead>
                       <TableHead>Origen</TableHead>
                       <TableHead>Referencia</TableHead>
                       <TableHead>Comprobante</TableHead>
@@ -575,6 +606,11 @@ const Finanzas = () => {
                       <TableRow key={ingreso.id}>
                         <TableCell>{new Date(ingreso.fecha).toLocaleDateString('es-ES')}</TableCell>
                         <TableCell><Badge variant="outline">{ingreso.tipo}</Badge></TableCell>
+                        <TableCell className="text-sm">
+                          {ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
+                            ? ingresoEquipoMap[ingreso.referencia]
+                            : <span className="text-muted-foreground">—</span>}
+                        </TableCell>
                         <TableCell>{ingreso.origen}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{ingreso.referencia || "N/A"}</TableCell>
                         <TableCell>
