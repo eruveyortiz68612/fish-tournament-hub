@@ -374,8 +374,8 @@ const MiEquipo = () => {
             </CardContent>
           </Card>
 
-          {/* Pollas del equipo */}
-          {inscripcion && (
+          {/* Pollas del equipo - ocultar para torneos JUNIOR */}
+          {inscripcion && inscripcion.torneo.modalidad !== 'JUNIOR' && (
             <Card>
               <CardHeader>
                 <div className="flex items-center justify-between">
