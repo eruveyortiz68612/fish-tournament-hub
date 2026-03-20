@@ -21,6 +21,7 @@ import Ayuda from "./pages/Ayuda";
 import Pollas from "./pages/Pollas";
 import UpgradeSuccess from "./pages/UpgradeSuccess";
 import Reglamento from "./pages/Reglamento";
+import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
