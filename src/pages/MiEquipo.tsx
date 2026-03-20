@@ -44,6 +44,7 @@ interface Inscripcion {
     fechas: string;
     sede: string;
     finalizado: boolean;
+    modalidad: string;
   };
 }
 
