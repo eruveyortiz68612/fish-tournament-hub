@@ -51,6 +51,7 @@ const App = () => (
           <Route path="/pollas" element={<Pollas />} />
           <Route path="/upgrade-success" element={<UpgradeSuccess />} />
           <Route path="/reglamento" element={<Reglamento />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
