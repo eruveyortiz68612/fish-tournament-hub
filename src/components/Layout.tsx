@@ -244,7 +244,7 @@ const Layout = ({ children }: LayoutProps) => {
                   <MobileNavLink to="/leaderboard" icon={Trophy}>
                     Leaderboard
                   </MobileNavLink>
-                  {user && (
+                  {user && activeTorneoModalidad !== 'JUNIOR' && (
                     <MobileNavLink to="/pollas" icon={PiggyBank}>
                       Pollas
                     </MobileNavLink>
