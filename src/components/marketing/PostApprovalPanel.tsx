@@ -123,11 +123,10 @@ export const PostApprovalPanel = ({ postId, onApprovalComplete }: PostApprovalPa
         }
       }
 
-      // Fetch committee members (MARKETING + ADMIN roles)
+      // Fetch committee members from comite_aprobacion table
       const { data: membersData, error: membersError } = await supabase
-        .from("user_roles")
-        .select("user_id")
-        .in("role", ["MARKETING", "ADMIN"]);
+        .from("comite_aprobacion")
+        .select("user_id");
 
       if (membersError) throw membersError;
       

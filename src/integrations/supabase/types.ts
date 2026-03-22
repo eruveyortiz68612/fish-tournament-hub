@@ -206,6 +206,24 @@ export type Database = {
           },
         ]
       }
+      comite_aprobacion: {
+        Row: {
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       conciliaciones: {
         Row: {
           created_at: string

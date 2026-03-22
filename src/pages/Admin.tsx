@@ -20,6 +20,7 @@ import { TestingPanel } from "@/components/admin/TestingPanel";
 import { PreciosEscalonadosManager } from "@/components/admin/PreciosEscalonadosManager";
 import { CreateStaffUserDialog } from "@/components/admin/CreateStaffUserDialog";
 import { ParticipantesHistorial } from "@/components/admin/ParticipantesHistorial";
+import { ComiteAprobacionPanel } from "@/components/admin/ComiteAprobacionPanel";
 import { getModalidadLabel, getModalidadColor } from "@/lib/torneoConfig";
 
 type AppRole = 'ADMIN' | 'JUEZ' | 'FINANZAS' | 'MARKETING' | 'OPERACIONES' | 'PUBLICO';
@@ -605,6 +606,11 @@ const Admin = () => {
         {/* Resumen Ejecutivo con IA y Alertas */}
         <div className="mb-6">
           <ResumenEjecutivo />
+        </div>
+
+        {/* Comité de Aprobación de Posts */}
+        <div className="mb-6">
+          <ComiteAprobacionPanel />
         </div>
 
         <Card>
