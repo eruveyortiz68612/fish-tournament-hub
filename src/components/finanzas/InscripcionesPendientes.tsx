@@ -247,11 +247,11 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
       if (inscripcion) {
         const equipoNombre = inscripcion.equipo?.nombre || "Equipo";
         await supabase.from("ingresos").upsert({
-          torneo_id: inscripcion.torneo_id,
+          torneo_id: inscripcion.torneo?.id,
           monto: inscripcion.total,
           tipo: "inscripcion",
           origen: `Inscripción - ${equipoNombre}`,
-          referencia: inscripcion.referencia || inscripcionId,
+          referencia: inscripcionId,
         }, { onConflict: "referencia,tipo" });
       }
       
