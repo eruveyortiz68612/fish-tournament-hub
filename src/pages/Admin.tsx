@@ -608,6 +608,11 @@ const Admin = () => {
           <ResumenEjecutivo />
         </div>
 
+        {/* Comité de Aprobación de Posts */}
+        <div className="mb-6">
+          <ComiteAprobacionPanel />
+        </div>
+
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
