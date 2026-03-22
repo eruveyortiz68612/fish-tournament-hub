@@ -20,6 +20,7 @@ import { TestingPanel } from "@/components/admin/TestingPanel";
 import { PreciosEscalonadosManager } from "@/components/admin/PreciosEscalonadosManager";
 import { CreateStaffUserDialog } from "@/components/admin/CreateStaffUserDialog";
 import { ParticipantesHistorial } from "@/components/admin/ParticipantesHistorial";
+import { ComiteAprobacionPanel } from "@/components/admin/ComiteAprobacionPanel";
 import { getModalidadLabel, getModalidadColor } from "@/lib/torneoConfig";
 
 type AppRole = 'ADMIN' | 'JUEZ' | 'FINANZAS' | 'MARKETING' | 'OPERACIONES' | 'PUBLICO';
