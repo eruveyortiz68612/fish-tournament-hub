@@ -208,20 +208,30 @@ export const PostApprovalPanel = ({ postId, onApprovalComplete }: PostApprovalPa
   };
 
   const checkAndTriggerPublication = async () => {
-    // Refetch latest approvals
-    const { data: latestApprovals } = await supabase
-      .from("post_approvals")
-      .select("*")
-      .eq("post_id", postId);
+    // Refetch latest approvals and committee members fresh
+    const [{ data: latestApprovals }, { data: latestMembers }] = await Promise.all([
+      supabase.from("post_approvals").select("*").eq("post_id", postId),
+      supabase.from("comite_aprobacion").select("user_id"),
+    ]);
 
-    if (!latestApprovals || committeeMembers.length === 0) return;
+    if (!latestApprovals || !latestMembers || latestMembers.length === 0) return;
 
+    // Deduplicate members
+    const uniqueMembers = new Set(latestMembers.map(m => m.user_id));
+    const totalMembers = uniqueMembers.size;
     const approvalCount = latestApprovals.filter(a => a.approved).length;
-    const totalVotes = latestApprovals.length;
-    const approvalRate = totalVotes > 0 ? approvalCount / committeeMembers.length : 0;
+    const approvalRate = approvalCount / totalMembers;
 
     if (approvalRate >= APPROVAL_THRESHOLD) {
-      // Update post status to approved
+      // Check current post status to avoid duplicate updates
+      const { data: currentPost } = await supabase
+        .from("posts")
+        .select("estatus")
+        .eq("id", postId)
+        .maybeSingle();
+
+      if (currentPost?.estatus === "aprobado") return;
+
       const { error } = await supabase
         .from("posts")
         .update({ estatus: "aprobado" })
@@ -230,7 +240,6 @@ export const PostApprovalPanel = ({ postId, onApprovalComplete }: PostApprovalPa
       if (!error) {
         toast.success("¡Post aprobado! Se programará la publicación automática.");
         
-        // Trigger automatic publication via edge function
         try {
           await supabase.functions.invoke("publish-social-post", {
             body: { postId }
@@ -240,6 +249,7 @@ export const PostApprovalPanel = ({ postId, onApprovalComplete }: PostApprovalPa
         }
         
         onApprovalComplete?.();
+        await fetchData();
       }
     }
   };
