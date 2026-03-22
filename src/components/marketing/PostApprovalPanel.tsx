@@ -311,8 +311,8 @@ export const PostApprovalPanel = ({ postId, onApprovalComplete }: PostApprovalPa
           </div>
         </div>
 
-        {/* Vote buttons */}
-        {currentUserId && !isApproved && (
+        {/* Vote buttons - only for committee members */}
+        {currentUserId && !isApproved && committeeMembers.some(m => m.user_id === currentUserId) && (
           <div className="space-y-3 pt-2 border-t">
             <Textarea
               placeholder="Comentario opcional..."
