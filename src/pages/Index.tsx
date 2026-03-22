@@ -203,47 +203,6 @@ const Index = () => {
         </div>
       </section>
 
-      {/* Features Section */}
-      <section className="py-16 bg-background">
-        <div className="container">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">Funcionalidades</h2>
-            <p className="text-muted-foreground text-lg">Todo lo que necesitas para un torneo exitoso</p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-6">
-            <Card className="border-2 hover:border-primary transition-colors">
-              <CardHeader>
-                <Trophy className="h-12 w-12 text-secondary mb-4" />
-                <CardTitle>Sistema de Pollas</CardTitle>
-                <CardDescription>
-                  Múltiples categorías con jerarquías: Mini, Media y Mamastrosa
-                </CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card className="border-2 hover:border-primary transition-colors">
-              <CardHeader>
-                <Users className="h-12 w-12 text-secondary mb-4" />
-                <CardTitle>Jueceo en Tiempo Real</CardTitle>
-                <CardDescription>
-                  Validación profesional de capturas con estados y auditoría completa
-                </CardDescription>
-              </CardHeader>
-            </Card>
-
-            <Card className="border-2 hover:border-primary transition-colors">
-              <CardHeader>
-                <Award className="h-12 w-12 text-secondary mb-4" />
-                <CardTitle>Leaderboard Público</CardTitle>
-                <CardDescription>
-                  Clasificación en vivo con actualización automática y por especies
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </div>
-        </div>
-      </section>
 
       {/* Active Tournaments */}
       <section id="torneos-activos" className="py-16 bg-muted/30">
