@@ -17,7 +17,7 @@ export default defineConfig(({ mode }) => ({
     react(),
     mode === "development" && componentTagger(),
     // Only enable PWA in production builds to prevent stale cache in preview/dev
-    isProduction &&
+    enablePWA &&
       VitePWA({
         registerType: "autoUpdate",
         manifestFilename: "manifest.json",
