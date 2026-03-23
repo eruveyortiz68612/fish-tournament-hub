@@ -287,9 +287,15 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
           const reciboUrl = `${supabaseUrl}/functions/v1/generar-recibo-pdf?id=${inscripcionId}`;
           const mensaje = `🎣 ¡Inscripción Aprobada!\n\nHola, equipo *${inscripcion.equipo.nombre}*.\n\nSu inscripción al torneo *${inscripcion.torneo?.nombre}* ha sido aprobada exitosamente. 🎉\n\n📄 Descarga tu recibo y código QR aquí:\n${reciboUrl}\n\n¡Buena pesca! 🐟`;
           
+          // Normalize phone: add +52 for 10-digit Mexican numbers
+          let phoneNumber = inscripcion.equipo.contacto.replace(/\s|-/g, '');
+          if (/^\d{10}$/.test(phoneNumber)) {
+            phoneNumber = '+52' + phoneNumber;
+          }
+          
           await supabase.functions.invoke("enviar-whatsapp", {
             body: {
-              to: inscripcion.equipo.contacto,
+              to: phoneNumber,
               message: mensaje,
             },
           });

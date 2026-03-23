@@ -127,8 +127,8 @@ serve(async (req) => {
       );
     }
 
-    // 7. Format numbers for WhatsApp
-    const whatsappTo = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`;
+    // 7. Format numbers for WhatsApp (use normalized cleanedPhone)
+    const whatsappTo = `whatsapp:${cleanedPhone}`;
     const whatsappFrom = fromNumber.startsWith('whatsapp:') ? fromNumber : `whatsapp:${fromNumber}`;
 
     console.log(`Sending WhatsApp to ${whatsappTo} from ${whatsappFrom}`);
