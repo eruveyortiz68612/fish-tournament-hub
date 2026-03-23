@@ -280,6 +280,24 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
         }
       }
 
+      // Send WhatsApp notification with receipt link
+      if (inscripcion?.equipo?.contacto) {
+        try {
+          const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+          const reciboUrl = `${supabaseUrl}/functions/v1/generar-recibo-pdf?id=${inscripcionId}`;
+          const mensaje = `🎣 ¡Inscripción Aprobada!\n\nHola, equipo *${inscripcion.equipo.nombre}*.\n\nSu inscripción al torneo *${inscripcion.torneo?.nombre}* ha sido aprobada exitosamente. 🎉\n\n📄 Descarga tu recibo y código QR aquí:\n${reciboUrl}\n\n¡Buena pesca! 🐟`;
+          
+          await supabase.functions.invoke("enviar-whatsapp", {
+            body: {
+              to: inscripcion.equipo.contacto,
+              message: mensaje,
+            },
+          });
+        } catch (whatsappError) {
+          console.error("Error sending WhatsApp notification:", whatsappError);
+        }
+      }
+
       toast.success("Inscripción aprobada exitosamente");
       fetchInscripciones();
     } catch (error: any) {
