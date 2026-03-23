@@ -5,7 +5,8 @@ import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
 
 // https://vitejs.dev/config/
-const isProduction = process.env.NODE_ENV === "production";
+// Disable PWA entirely — it causes stale-cache issues in both preview and production
+const enablePWA = false;
 
 export default defineConfig(({ mode }) => ({
   server: {
