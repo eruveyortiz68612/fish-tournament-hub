@@ -84,9 +84,20 @@ serve(async (req) => {
       );
     }
 
-    // Validate phone number format (basic validation)
-    const phoneRegex = /^\+?[1-9]\d{1,14}$/;
-    const cleanedPhone = to.replace(/\s|-/g, '').replace(/^whatsapp:/, '');
+    // Validate and normalize phone number
+    let cleanedPhone = to.replace(/\s|-/g, '').replace(/^whatsapp:/, '');
+    
+    // Auto-add +52 for 10-digit Mexican numbers
+    if (/^\d{10}$/.test(cleanedPhone)) {
+      cleanedPhone = '+52' + cleanedPhone;
+      console.log(`Normalized phone number to: ${cleanedPhone}`);
+    }
+    // Add + if missing but has country code
+    if (/^\d{12,15}$/.test(cleanedPhone) && !cleanedPhone.startsWith('+')) {
+      cleanedPhone = '+' + cleanedPhone;
+    }
+    
+    const phoneRegex = /^\+[1-9]\d{1,14}$/;
     if (!phoneRegex.test(cleanedPhone)) {
       return new Response(
         JSON.stringify({ error: 'Formato de número de teléfono inválido' }),
@@ -116,8 +127,8 @@ serve(async (req) => {
       );
     }
 
-    // 7. Format numbers for WhatsApp
-    const whatsappTo = to.startsWith('whatsapp:') ? to : `whatsapp:${to}`;
+    // 7. Format numbers for WhatsApp (use normalized cleanedPhone)
+    const whatsappTo = `whatsapp:${cleanedPhone}`;
     const whatsappFrom = fromNumber.startsWith('whatsapp:') ? fromNumber : `whatsapp:${fromNumber}`;
 
     console.log(`Sending WhatsApp to ${whatsappTo} from ${whatsappFrom}`);
