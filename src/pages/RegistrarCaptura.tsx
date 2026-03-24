@@ -112,63 +112,84 @@ export default function RegistrarCaptura() {
   };
 
   const fetchUserEquipo = async (userId: string) => {
-    if (!isOnline) {
+    // Try cached data first as fallback
+    const tryCache = async (): Promise<boolean> => {
       const cachedEquipoId = await getCachedUserEquipo(userId);
       if (cachedEquipoId) {
         setEquipoId(cachedEquipoId);
+        return true;
+      }
+      return false;
+    };
+
+    if (!isOnline) {
+      const loaded = await tryCache();
+      if (!loaded) {
+        toast.error("Sin conexión. No se puede verificar tu equipo.");
+      }
+      return;
+    }
+
+    try {
+      const { data: torneoData, error: torneoError } = await supabase
+        .from("torneos")
+        .select("id")
+        .eq("activo", true)
+        .eq("finalizado", false)
+        .limit(1)
+        .single();
+
+      if (torneoError) throw torneoError;
+
+      if (!torneoData) {
+        toast.error("No hay un torneo activo en este momento.");
+        navigate("/inscripcion");
         return;
       }
-      toast.error("Sin conexión. No se puede verificar tu equipo.");
-      return;
-    }
 
-    const { data: torneoData } = await supabase
-      .from("torneos")
-      .select("id")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .limit(1)
-      .single();
-
-    if (!torneoData) {
-      toast.error("No hay un torneo activo en este momento.");
-      navigate("/inscripcion");
-      return;
-    }
-
-    const { data: participantes } = await supabase
-      .from("participantes")
-      .select(`
-        equipo_id,
-        equipos (
-          id,
-          inscripciones (
+      const { data: participantes, error: partError } = await supabase
+        .from("participantes")
+        .select(`
+          equipo_id,
+          equipos (
             id,
-            estado_pago,
-            torneo_id
+            inscripciones (
+              id,
+              estado_pago,
+              torneo_id
+            )
           )
-        )
-      `)
-      .eq("user_id", userId);
+        `)
+        .eq("user_id", userId);
 
-    if (participantes && participantes.length > 0) {
-      const participantesConPago = participantes.filter(p => {
-        const equipos = p.equipos as any;
-        return equipos?.inscripciones?.some((i: any) => 
-          i.estado_pago === "PAGADO" && i.torneo_id === torneoData.id
-        );
-      });
+      if (partError) throw partError;
 
-      if (participantesConPago.length > 0) {
-        const equipoId = participantesConPago[0].equipo_id;
-        setEquipoId(equipoId);
-        await cacheUserEquipo(userId, equipoId);
-        return;
+      if (participantes && participantes.length > 0) {
+        const participantesConPago = participantes.filter(p => {
+          const equipos = p.equipos as any;
+          return equipos?.inscripciones?.some((i: any) => 
+            i.estado_pago === "PAGADO" && i.torneo_id === torneoData.id
+          );
+        });
+
+        if (participantesConPago.length > 0) {
+          const equipoId = participantesConPago[0].equipo_id;
+          setEquipoId(equipoId);
+          await cacheUserEquipo(userId, equipoId);
+          return;
+        }
+      }
+
+      toast.error("No tienes un equipo inscrito en el torneo actual. Por favor completa tu inscripción.");
+      navigate("/inscripcion");
+    } catch (error) {
+      console.error("Error fetching user equipo:", error);
+      // Network error — try cache
+      const loaded = await tryCache();
+      if (!loaded) {
+        toast.error("Sin conexión. No se pudo verificar tu equipo.");
       }
     }
-
-    toast.error("No tienes un equipo inscrito en el torneo actual. Por favor completa tu inscripción.");
-    navigate("/inscripcion");
   };
 
   const loadCachedTorneo = async (): Promise<boolean> => {
