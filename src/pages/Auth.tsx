@@ -7,8 +7,9 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { Waves } from "lucide-react";
+import { Waves, WifiOff } from "lucide-react";
 import mastersLogo from "@/assets/masters-logo.png";
+import { useOffline } from "@/hooks/useOffline";
 
 const Auth = () => {
   const navigate = useNavigate();
@@ -16,14 +17,28 @@ const Auth = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [nombre, setNombre] = useState("");
+  const { isOnline, getCachedSession } = useOffline();
 
   useEffect(() => {
-    // Check if user is already logged in
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const checkSession = async () => {
+      // Try Supabase session first
+      const { data: { session } } = await supabase.auth.getSession();
       if (session) {
         navigate("/");
+        return;
       }
-    });
+
+      // If offline, check for cached session and redirect to home
+      if (!isOnline) {
+        const cached = await getCachedSession();
+        if (cached) {
+          navigate("/");
+          return;
+        }
+      }
+    };
+
+    checkSession();
 
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
@@ -33,7 +48,7 @@ const Auth = () => {
     });
 
     return () => subscription.unsubscribe();
-  }, [navigate]);
+  }, [navigate, isOnline]);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,6 +79,12 @@ const Auth = () => {
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!isOnline) {
+      toast.error("No hay conexión a internet. Necesitas estar en línea para iniciar sesión.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -76,7 +97,10 @@ const Auth = () => {
       
       toast.success("Sesión iniciada correctamente");
     } catch (error: any) {
-      toast.error(error.message || "Error al iniciar sesión");
+      const msg = error.message?.toLowerCase().includes("fetch")
+        ? "No hay conexión a internet. Intenta de nuevo cuando tengas señal."
+        : error.message || "Error al iniciar sesión";
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -89,6 +113,12 @@ const Auth = () => {
       </div>
       
       <Card className="w-full max-w-md relative z-10 shadow-2xl">
+        {!isOnline && (
+          <div className="bg-amber-100 text-amber-800 px-4 py-3 rounded-t-lg flex items-center gap-2 text-sm">
+            <WifiOff className="h-4 w-4 flex-shrink-0" />
+            <span>Sin conexión a internet. Necesitas estar en línea para iniciar sesión.</span>
+          </div>
+        )}
         <CardHeader className="space-y-3 text-center">
           <div className="flex justify-center">
             <img src={mastersLogo} alt="Masters del Golfo" className="h-20 w-auto" />

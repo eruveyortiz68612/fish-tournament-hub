@@ -57,18 +57,19 @@ const Layout = ({ children }: LayoutProps) => {
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (session?.user) {
         setUser(session.user);
-        // Cache session for offline use
         cacheSession(session);
         fetchProfile(session.user.id);
         fetchRoles(session.user.id);
         checkInscription(session.user.id);
       } else if (!isOnline) {
-        // Offline: try cached session
         loadCachedUserData();
       } else {
         setCheckingInscription(false);
         setCheckingRoles(false);
       }
+    }).catch(async () => {
+      // Network error (failed to fetch) - try cached session
+      await loadCachedUserData();
     });
 
     // Listen for auth changes
