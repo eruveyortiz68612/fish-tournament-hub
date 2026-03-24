@@ -171,7 +171,7 @@ export default function RegistrarCaptura() {
         const participantesConPago = participantes.filter(p => {
           const equipos = p.equipos as any;
           return equipos?.inscripciones?.some((i: any) => 
-            i.estado_pago === "PAGADO" && i.torneo_id === torneoData.id
+            i.estado_pago === "PAGADO" && i.torneo_id === activeTorneoId
           );
         });
 
