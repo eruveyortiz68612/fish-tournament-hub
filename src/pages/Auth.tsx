@@ -88,61 +88,81 @@ const Auth = () => {
     }
   };
 
-  const handleSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const tryOfflineLogin = async (): Promise<boolean> => {
+    const inputHash = await hashCredentials(email, password);
+    const storedHash = await offlineDB.getCredentialHash(email);
 
-    if (!isOnline) {
-      setLoading(true);
-      try {
-        const inputHash = await hashCredentials(email, password);
-        const storedHash = await offlineDB.getCredentialHash(email);
-
-        if (!storedHash) {
-          toast.error("Nunca has iniciado sesión en este dispositivo. Conéctate a internet la primera vez.");
-          return;
-        }
-
-        if (inputHash !== storedHash) {
-          toast.error("Email o contraseña incorrectos.");
-          return;
-        }
-
-        const cached = await getCachedSession();
-        if (!cached) {
-          toast.error("No hay sesión guardada. Conéctate a internet para iniciar sesión.");
-          return;
-        }
-
-        toast.success("Entrando en modo offline con credenciales verificadas.");
-        navigate("/");
-      } catch (err) {
-        toast.error("Error al verificar credenciales offline.");
-      } finally {
-        setLoading(false);
-      }
-      return;
+    if (!storedHash) {
+      toast.error("Nunca has iniciado sesión en este dispositivo. Conéctate a internet la primera vez.");
+      return false;
     }
 
+    if (inputHash !== storedHash) {
+      toast.error("Email o contraseña incorrectos.");
+      return false;
+    }
+
+    const cached = await getCachedSession();
+    if (!cached) {
+      toast.error("No hay sesión guardada. Conéctate a internet para iniciar sesión.");
+      return false;
+    }
+
+    toast.success("Entrando en modo offline con credenciales verificadas.");
+    navigate("/");
+    return true;
+  };
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+      if (!isOnline) {
+        await tryOfflineLogin();
+        return;
+      }
 
-      if (error) throw error;
+      // Online login with 8s timeout to avoid freezing on weak connections
+      const timeoutPromise = new Promise<{ data: null; error: Error }>((_, reject) =>
+        setTimeout(() => reject(new Error('TIMEOUT')), 8000)
+      );
 
-      // Save credential hash for offline login
+      const loginPromise = supabase.auth.signInWithPassword({ email, password });
+
+      let result;
+      try {
+        result = await Promise.race([loginPromise, timeoutPromise]);
+      } catch (raceError: any) {
+        // Timeout or network error — try offline fallback
+        console.log("Login online timeout/error, intentando offline...", raceError?.message);
+        const offlineOk = await tryOfflineLogin();
+        if (!offlineOk) {
+          toast.error("No se pudo conectar al servidor. Verifica tu conexión.");
+        }
+        return;
+      }
+
+      if (result.error) {
+        // Auth error (wrong password, etc.) — check if it's a network error
+        const msg = result.error.message?.toLowerCase() || '';
+        if (msg.includes("fetch") || msg.includes("network") || msg.includes("timeout")) {
+          console.log("Login error de red, intentando offline...");
+          const offlineOk = await tryOfflineLogin();
+          if (!offlineOk) {
+            toast.error("Sin conexión. No se pudo verificar offline.");
+          }
+          return;
+        }
+        throw result.error;
+      }
+
+      // Online success — save hash for future offline login
       const credHash = await hashCredentials(email, password);
       await offlineDB.saveCredentialHash(email, credHash);
-      
       toast.success("Sesión iniciada correctamente");
     } catch (error: any) {
-      const msg = error.message?.toLowerCase().includes("fetch")
-        ? "No hay conexión a internet. Intenta de nuevo cuando tengas señal."
-        : error.message || "Error al iniciar sesión";
-      toast.error(msg);
+      toast.error(error.message || "Error al iniciar sesión");
     } finally {
       setLoading(false);
     }
