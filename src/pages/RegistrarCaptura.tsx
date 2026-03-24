@@ -70,7 +70,7 @@ export default function RegistrarCaptura() {
     if (torneoActivo) {
       loadOfflineCapturas();
     }
-  }, [torneoActivo]);
+  }, [torneoActivo, pendingSync]);
 
   const loadOfflineCapturas = async () => {
     if (torneoActivo) {
