@@ -132,15 +132,17 @@ const Auth = () => {
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    console.log("[Auth] handleSignIn start, isOnline:", isOnline);
 
     try {
       if (!isOnline) {
+        console.log("[Auth] offline path");
         await tryOfflineLogin();
         return;
       }
 
-      // Online login with 8s timeout to avoid freezing on weak connections
-      const timeoutPromise = new Promise<{ data: null; error: Error }>((_, reject) =>
+      // Online login with 8s timeout to avoid freezing on mobile
+      const timeoutPromise = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('TIMEOUT')), 8000)
       );
 
@@ -150,8 +152,7 @@ const Auth = () => {
       try {
         result = await Promise.race([loginPromise, timeoutPromise]);
       } catch (raceError: any) {
-        // Timeout or network error — try offline fallback
-        console.log("Login online timeout/error, intentando offline...", raceError?.message);
+        console.log("[Auth] login timeout/error, trying offline...", raceError?.message);
         const offlineOk = await tryOfflineLogin();
         if (!offlineOk) {
           toast.error("No se pudo conectar al servidor. Verifica tu conexión.");
@@ -160,10 +161,9 @@ const Auth = () => {
       }
 
       if (result.error) {
-        // Auth error (wrong password, etc.) — check if it's a network error
         const msg = result.error.message?.toLowerCase() || '';
         if (msg.includes("fetch") || msg.includes("network") || msg.includes("timeout")) {
-          console.log("Login error de red, intentando offline...");
+          console.log("[Auth] network error, trying offline...");
           const offlineOk = await tryOfflineLogin();
           if (!offlineOk) {
             toast.error("Sin conexión. No se pudo verificar offline.");
@@ -176,11 +176,18 @@ const Auth = () => {
       // Online success — save hash for future offline login
       const credHash = await hashCredentials(email, password);
       await offlineDB.saveCredentialHash(email, credHash);
-      toast.success("Sesión iniciada correctamente");
+      if (isMounted.current) {
+        toast.success("Sesión iniciada correctamente");
+      }
     } catch (error: any) {
-      toast.error(error.message || "Error al iniciar sesión");
+      if (isMounted.current) {
+        toast.error(error.message || "Error al iniciar sesión");
+      }
     } finally {
-      setLoading(false);
+      if (isMounted.current) {
+        setLoading(false);
+      }
+      console.log("[Auth] handleSignIn end");
     }
   };
 
