@@ -191,6 +191,9 @@ const Layout = ({ children }: LayoutProps) => {
 
     setHasInscription(!!hasPaidInscription);
     setCheckingInscription(false);
+
+    // Cache for offline
+    try { await offlineDB.cacheUserData(`has_inscription_${userId}`, !!hasPaidInscription); } catch {}
   };
 
   const handleSignOut = async () => {
