@@ -266,7 +266,7 @@ export default function RegistrarCaptura() {
             tipo: formData.tipo,
             estado: "REPORTADO",
           },
-          mediaFiles[0]?.file
+          mediaFiles.map(f => f.file)
         );
 
         toast.success("Captura guardada offline", {
