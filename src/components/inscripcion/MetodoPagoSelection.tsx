@@ -71,26 +71,10 @@ export function MetodoPagoSelection({
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="text-center p-4 bg-muted/50 rounded-lg">
-          {metodoPago === "stripe" ? (
-            <div className="space-y-1">
-              <p className="text-sm text-muted-foreground">Subtotal</p>
-              <p className="text-xl font-semibold">${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</p>
-              <p className="text-sm text-muted-foreground">
-                Comisión por procesamiento (3.6% + $3.00): <span className="font-medium">${(comisionStripe / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
-              </p>
-              <p className="text-3xl font-bold text-primary">
-                ${(totalConComision / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
-              </p>
-              <p className="text-xs text-muted-foreground">Total con comisión</p>
-            </div>
-          ) : (
-            <>
-              <p className="text-sm text-muted-foreground">Total a pagar</p>
-              <p className="text-3xl font-bold text-primary">
-                ${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
-              </p>
-            </>
-          )}
+            <p className="text-sm text-muted-foreground">Total a pagar</p>
+            <p className="text-3xl font-bold text-primary">
+              ${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
+            </p>
         </div>
 
         <RadioGroup
