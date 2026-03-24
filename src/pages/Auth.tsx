@@ -79,6 +79,12 @@ const Auth = () => {
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!isOnline) {
+      toast.error("No hay conexión a internet. Necesitas estar en línea para iniciar sesión.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -91,7 +97,10 @@ const Auth = () => {
       
       toast.success("Sesión iniciada correctamente");
     } catch (error: any) {
-      toast.error(error.message || "Error al iniciar sesión");
+      const msg = error.message?.toLowerCase().includes("fetch")
+        ? "No hay conexión a internet. Intenta de nuevo cuando tengas señal."
+        : error.message || "Error al iniciar sesión";
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
