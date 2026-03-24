@@ -158,7 +158,7 @@ const Auth = () => {
         {!isOnline && (
           <div className="bg-amber-100 text-amber-800 px-4 py-3 rounded-t-lg flex items-center gap-2 text-sm">
             <WifiOff className="h-4 w-4 flex-shrink-0" />
-            <span>Sin conexión a internet. Necesitas estar en línea para iniciar sesión.</span>
+            <span>Modo offline. Puedes entrar con credenciales guardadas.</span>
           </div>
         )}
         <CardHeader className="space-y-3 text-center">

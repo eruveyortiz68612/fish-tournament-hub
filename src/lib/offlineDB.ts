@@ -365,6 +365,29 @@ class OfflineDBService {
     });
   }
 
+  // ============ Credential Hash Cache ============
+  async saveCredentialHash(email: string, hash: string): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('user_cache', 'readwrite');
+      const store = transaction.objectStore('user_cache');
+      store.put({ key: `cred_${email.toLowerCase()}`, data: hash, cached_at: new Date().toISOString() });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+
+  async getCredentialHash(email: string): Promise<string | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('user_cache', 'readonly');
+      const store = transaction.objectStore('user_cache');
+      const request = store.get(`cred_${email.toLowerCase()}`);
+      request.onsuccess = () => resolve(request.result?.data || null);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
   // ============ Sync Queue ============
   async getSyncQueue(): Promise<SyncQueueItem[]> {
     const db = await this.getDB();
