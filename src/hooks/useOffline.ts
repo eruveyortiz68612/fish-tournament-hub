@@ -185,6 +185,30 @@ export function useOffline() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Usuario no autenticado');
 
+    // Idempotency check: see if this offline captura was already synced
+    // Use a narrow time window + same equipo + torneo + especie to detect duplicates
+    const createdAt = new Date(captura.created_at);
+    const windowStart = new Date(createdAt.getTime() - 5000).toISOString();
+    const windowEnd = new Date(createdAt.getTime() + 5000).toISOString();
+    
+    const { data: existing } = await supabase
+      .from('capturas')
+      .select('id')
+      .eq('equipo_id', captura.equipo_id)
+      .eq('torneo_id', captura.torneo_id)
+      .eq('especie', captura.especie)
+      .eq('tipo', captura.tipo)
+      .gte('created_at', windowStart)
+      .lte('created_at', windowEnd)
+      .limit(1);
+
+    if (existing && existing.length > 0) {
+      console.log(`Captura ${captura.id} already synced as ${existing[0].id}, skipping insert`);
+      await offlineDB.markCapturaSynced(captura.id);
+      await offlineDB.removeSyncQueueItem(item.id);
+      return;
+    }
+
     // Insert captura first
     const { data: insertedCaptura, error: insertError } = await supabase
       .from('capturas')
