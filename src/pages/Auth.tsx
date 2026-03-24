@@ -21,14 +21,17 @@ const Auth = () => {
 
   useEffect(() => {
     const checkSession = async () => {
-      // Try Supabase session first
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        navigate("/");
-        return;
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) {
+          navigate("/");
+          return;
+        }
+      } catch {
+        // Network error (offline) - fall through to cached session check
       }
 
-      // If offline, check for cached session and redirect to home
+      // If offline or no active session, check cache
       if (!isOnline) {
         const cached = await getCachedSession();
         if (cached) {
