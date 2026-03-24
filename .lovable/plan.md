@@ -1,54 +1,45 @@
 
 
-## Plan: Pantalla de carga offline + fix "no hay torneos" + pregunta sobre PWA
+## Plan: Fix bootstrap colgado — la app se queda en "Cargando información..." indefinidamente
 
-### Problema 1: La app tarda mucho en cargar offline sin indicación visual
+### Causa raíz
 
-Cuando la app está offline, `Layout.tsx` ejecuta `bootstrapLayout` que puede tardar varios segundos cargando datos del caché. Durante ese tiempo el usuario ve la interfaz incompleta y puede navegar a páginas que aún no tienen datos.
+En `Layout.tsx` línea 119, `supabase.auth.getSession()` no tiene timeout. En conexiones inestables (WiFi débil, red móvil lenta), esta llamada se queda colgada indefinidamente. Como `bootstrapComplete` solo se pone en `true` después de que termine (línea 136), la pantalla de carga bloquea toda la app para siempre.
 
-**Solución**: Agregar un estado `bootstrapComplete` en Layout que muestre una pantalla de carga a pantalla completa con el logo y un mensaje "Cargando información..." hasta que termine. Bloquear toda navegación hasta que termine.
+Además, `fetchProfile`, `fetchRoles` y `checkInscription` dentro de `hydrateAuthenticatedUser` (líneas 162-199) tampoco tienen timeout — si alguna se cuelga, el bootstrap nunca termina.
 
-**Archivo**: `src/components/Layout.tsx`
-- Agregar estado `const [bootstrapComplete, setBootstrapComplete] = useState(false)`
-- Al final de `bootstrapLayout`, hacer `setBootstrapComplete(true)`
-- Si `!bootstrapComplete`, renderizar pantalla de carga con logo, spinner y texto "Cargando información, por favor espera..."
-- No renderizar `children` ni navegación hasta que `bootstrapComplete` sea `true`
+### Solución
 
----
+**Archivo: `src/components/Layout.tsx`**
 
-### Problema 2: "No hay torneos activos" al registrar captura offline
+1. **Timeout global al bootstrap completo** — Si todo el proceso tarda más de 8 segundos, forzar `setBootstrapComplete(true)` con los datos que se tengan (del caché o parciales). El usuario podrá usar la app aunque falte algo.
 
-En `RegistrarCaptura.tsx` línea 495: `if (!torneoActivo && isOnline)` — pero el problema es que `isOnline` empieza en `true` y la carga del torneo falla silenciosamente por red débil. Entonces `torneoActivo` queda `null` e `isOnline` sigue en `true`, mostrando el mensaje de error.
+2. **Timeout individual en `getSession()`** — Envolver en `Promise.race` con timeout de 5s. Si falla, ir directo al caché.
 
-Además, `fetchUserEquipo` (línea 134) hace una segunda consulta a `torneos` independiente de `fetchTorneoActivo`, y si esa falla, navega al usuario a `/inscripcion` (línea 148).
+3. **Timeout en `hydrateAuthenticatedUser`** — Las 3 llamadas paralelas (`fetchProfile`, `fetchRoles`, `checkInscription`) ya usan `Promise.allSettled`, pero cada una puede colgarse. Agregar timeout de 4s a cada una con fallback a caché.
 
-**Solución**: 
-- Agregar un estado `loadingTorneo` que sea `true` mientras se carga el torneo
-- Cambiar la condición de "no hay torneos" para también considerar `loadingTorneo`
-- En `fetchUserEquipo`, cuando falla la consulta de torneo, usar el `torneoActivo` ya cargado por `fetchTorneoActivo` en vez de hacer otra consulta independiente
-- Quitar la navegación automática a `/inscripcion` cuando hay error de red
+4. **Mostrar botón "Continuar sin conexión"** después de 5 segundos en la pantalla de carga, para que el usuario pueda forzar la entrada con datos cacheados si el bootstrap se tarda demasiado.
 
-**Archivo**: `src/pages/RegistrarCaptura.tsx`
-- Agregar `const [loadingTorneo, setLoadingTorneo] = useState(true)`
-- En `fetchTorneoActivo`: `setLoadingTorneo(true)` al inicio, `setLoadingTorneo(false)` al final
-- Cambiar línea 495: `if (!torneoActivo && !loadingTorneo)` — quitar la condición `isOnline` para que aplique en ambos casos
-- En `fetchUserEquipo`: envolver en try-catch con fallback a caché, no navegar a `/inscripcion` si hay error de red
+### Cambios específicos
 
----
+```text
+bootstrapLayout():
+  - Envolver todo en Promise.race con timeout de 8s
+  - Si timeout: loadCachedUserData() + setBootstrapComplete(true)
 
-### Problema 3: ¿La app funciona en iOS y Android?
+getSession() (línea 119):
+  - Promise.race con timeout 5s
+  - Si timeout: return false (irá al caché)
 
-Sí. La app ya está configurada como PWA (Progressive Web App) con `vite-plugin-pwa`. Esto significa:
-- **iOS**: El usuario puede instalarla desde Safari → Compartir → "Agregar a pantalla de inicio"
-- **Android**: El navegador muestra automáticamente un banner para instalarla, o desde el menú → "Instalar app"
+hydrateAuthenticatedUser (línea 75):
+  - Cada fetch con Promise.race timeout 4s
+  - Si timeout individual: ese dato se queda sin cargar (ya tiene defaults)
 
-La app ya funciona en ambos sistemas operativos. No necesita publicarse en App Store ni Google Play. Cuando te preguntó si querías "bajar la app", era exactamente ese proceso de instalación como PWA.
-
-También tienen configuración de Capacitor para una app nativa si en el futuro quieren publicar en las tiendas, pero la PWA es suficiente para el uso actual.
-
----
+Pantalla de carga (línea 225-234):
+  - Agregar estado showSkipButton con setTimeout de 5s
+  - Mostrar botón "Continuar" que llama loadCachedUserData() + setBootstrapComplete(true)
+```
 
 ### Archivos a modificar
-1. `src/components/Layout.tsx` — Pantalla de carga bloqueante
-2. `src/pages/RegistrarCaptura.tsx` — Fix carga de torneo + estado loading
+- `src/components/Layout.tsx`
 
