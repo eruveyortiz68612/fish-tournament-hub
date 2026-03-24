@@ -7,8 +7,10 @@ const corsHeaders = {
 };
 
 interface WhatsAppRequest {
-  to: string; // Phone number with country code, e.g., "+521234567890"
-  message: string;
+  to: string;
+  message?: string; // Free-text (sandbox/session only)
+  contentSid?: string; // Twilio Content Template SID (production)
+  contentVariables?: Record<string, string>; // Template variables
 }
 
 serve(async (req) => {
