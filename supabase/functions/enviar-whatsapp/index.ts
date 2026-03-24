@@ -77,11 +77,11 @@ serve(async (req) => {
     console.log(`User ${userId} has role: ${roles.map(r => r.role).join(', ')}`);
 
     // 5. Parse and validate request body
-    const { to, message }: WhatsAppRequest = await req.json();
+    const { to, message, contentSid, contentVariables }: WhatsAppRequest = await req.json();
 
-    if (!to || !message) {
+    if (!to || (!message && !contentSid)) {
       return new Response(
-        JSON.stringify({ error: 'Se requiere número de teléfono (to) y mensaje (message)' }),
+        JSON.stringify({ error: 'Se requiere número de teléfono (to) y mensaje (message) o plantilla (contentSid)' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
