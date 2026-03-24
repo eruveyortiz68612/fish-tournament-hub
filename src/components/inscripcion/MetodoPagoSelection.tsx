@@ -77,25 +77,12 @@ export function MetodoPagoSelection({
             </p>
         </div>
 
+        {/* Stripe temporarily disabled */}
         <RadioGroup
           value={metodoPago}
           onValueChange={(value) => setMetodoPago(value as "stripe" | "transferencia")}
           className="space-y-4"
         >
-          <div className={`flex items-start space-x-4 p-4 rounded-lg border-2 transition-colors cursor-pointer ${
-            metodoPago === "stripe" ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground/30"
-          }`}>
-            <RadioGroupItem value="stripe" id="stripe" className="mt-1" />
-            <Label htmlFor="stripe" className="flex-1 cursor-pointer">
-              <div className="flex items-center gap-2 mb-1">
-                <CreditCard className="h-5 w-5" />
-                <span className="font-semibold">Tarjeta de Crédito/Débito</span>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Pago seguro con Stripe. Tu inscripción se confirma inmediatamente.
-              </p>
-            </Label>
-          </div>
 
           <div className={`flex items-start space-x-4 p-4 rounded-lg border-2 transition-colors cursor-pointer ${
             metodoPago === "transferencia" ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground/30"
