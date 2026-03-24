@@ -67,27 +67,29 @@ export default function RegistrarCaptura() {
   };
 
   const checkAuth = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (session) {
-      setUser(session.user);
-      await checkRestrictedRoles(session.user.id);
-      await fetchUserEquipo(session.user.id);
-      return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session) {
+        setUser(session.user);
+        await checkRestrictedRoles(session.user.id);
+        await fetchUserEquipo(session.user.id);
+        return;
+      }
+    } catch (e) {
+      console.error('Error getting session:', e);
     }
     
-    // Offline fallback: use cached session
-    if (!isOnline) {
-      try {
-        const cachedSession = await getCachedSession();
-        if (cachedSession) {
-          setUser({ id: cachedSession.userId, email: cachedSession.email });
-          setCheckingRole(false);
-          await fetchUserEquipo(cachedSession.userId);
-          return;
-        }
-      } catch (e) {
-        console.error('Error loading cached session:', e);
+    // Fallback: use cached session (offline or session fetch failed)
+    try {
+      const cachedSession = await getCachedSession();
+      if (cachedSession) {
+        setUser({ id: cachedSession.userId, email: cachedSession.email });
+        setCheckingRole(false);
+        await fetchUserEquipo(cachedSession.userId);
+        return;
       }
+    } catch (e) {
+      console.error('Error loading cached session:', e);
     }
     
     toast.error("Debes iniciar sesión para registrar capturas");
@@ -110,90 +112,132 @@ export default function RegistrarCaptura() {
   };
 
   const fetchUserEquipo = async (userId: string) => {
-    if (!isOnline) {
+    // Try cached data first as fallback
+    const tryCache = async (): Promise<boolean> => {
       const cachedEquipoId = await getCachedUserEquipo(userId);
       if (cachedEquipoId) {
         setEquipoId(cachedEquipoId);
+        return true;
+      }
+      return false;
+    };
+
+    if (!isOnline) {
+      const loaded = await tryCache();
+      if (!loaded) {
+        toast.error("Sin conexión. No se puede verificar tu equipo.");
+      }
+      return;
+    }
+
+    try {
+      const { data: torneoData, error: torneoError } = await supabase
+        .from("torneos")
+        .select("id")
+        .eq("activo", true)
+        .eq("finalizado", false)
+        .limit(1)
+        .single();
+
+      if (torneoError) throw torneoError;
+
+      if (!torneoData) {
+        toast.error("No hay un torneo activo en este momento.");
+        navigate("/inscripcion");
         return;
       }
-      toast.error("Sin conexión. No se puede verificar tu equipo.");
-      return;
-    }
 
-    const { data: torneoData } = await supabase
-      .from("torneos")
-      .select("id")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .limit(1)
-      .single();
-
-    if (!torneoData) {
-      toast.error("No hay un torneo activo en este momento.");
-      navigate("/inscripcion");
-      return;
-    }
-
-    const { data: participantes } = await supabase
-      .from("participantes")
-      .select(`
-        equipo_id,
-        equipos (
-          id,
-          inscripciones (
+      const { data: participantes, error: partError } = await supabase
+        .from("participantes")
+        .select(`
+          equipo_id,
+          equipos (
             id,
-            estado_pago,
-            torneo_id
+            inscripciones (
+              id,
+              estado_pago,
+              torneo_id
+            )
           )
-        )
-      `)
-      .eq("user_id", userId);
+        `)
+        .eq("user_id", userId);
 
-    if (participantes && participantes.length > 0) {
-      const participantesConPago = participantes.filter(p => {
-        const equipos = p.equipos as any;
-        return equipos?.inscripciones?.some((i: any) => 
-          i.estado_pago === "PAGADO" && i.torneo_id === torneoData.id
-        );
-      });
+      if (partError) throw partError;
 
-      if (participantesConPago.length > 0) {
-        const equipoId = participantesConPago[0].equipo_id;
-        setEquipoId(equipoId);
-        await cacheUserEquipo(userId, equipoId);
-        return;
+      if (participantes && participantes.length > 0) {
+        const participantesConPago = participantes.filter(p => {
+          const equipos = p.equipos as any;
+          return equipos?.inscripciones?.some((i: any) => 
+            i.estado_pago === "PAGADO" && i.torneo_id === torneoData.id
+          );
+        });
+
+        if (participantesConPago.length > 0) {
+          const equipoId = participantesConPago[0].equipo_id;
+          setEquipoId(equipoId);
+          await cacheUserEquipo(userId, equipoId);
+          return;
+        }
+      }
+
+      toast.error("No tienes un equipo inscrito en el torneo actual. Por favor completa tu inscripción.");
+      navigate("/inscripcion");
+    } catch (error) {
+      console.error("Error fetching user equipo:", error);
+      // Network error — try cache
+      const loaded = await tryCache();
+      if (!loaded) {
+        toast.error("Sin conexión. No se pudo verificar tu equipo.");
       }
     }
-
-    toast.error("No tienes un equipo inscrito en el torneo actual. Por favor completa tu inscripción.");
-    navigate("/inscripcion");
   };
 
-  const fetchTorneoActivo = async () => {
-    if (!isOnline) {
+  const loadCachedTorneo = async (): Promise<boolean> => {
+    try {
       const cachedTorneos = await getCachedTorneos();
       const activeTorneo = cachedTorneos.find(t => t.activo && !t.finalizado && !t.cerrado_capturas);
       if (activeTorneo) {
         setTorneoActivo(activeTorneo);
-        return;
+        return true;
       }
+    } catch (e) {
+      console.error('Error loading cached torneo:', e);
+    }
+    return false;
+  };
+
+  const fetchTorneoActivo = async () => {
+    // Always try cache first if offline
+    if (!isOnline) {
+      await loadCachedTorneo();
       return;
     }
 
-    const { data } = await supabase
-      .from("torneos")
-      .select("*")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .eq("cerrado_capturas", false)
-      .order("created_at", { ascending: false })
-      .limit(1);
-    
-    if (data && data.length > 0) {
-      setTorneoActivo(data[0]);
-      await cacheTorneoData(data[0]);
-    } else {
-      toast.error("No hay torneos aceptando capturas en este momento");
+    try {
+      const { data, error } = await supabase
+        .from("torneos")
+        .select("*")
+        .eq("activo", true)
+        .eq("finalizado", false)
+        .eq("cerrado_capturas", false)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      
+      if (error) throw error;
+
+      if (data && data.length > 0) {
+        setTorneoActivo(data[0]);
+        await cacheTorneoData(data[0]);
+      } else {
+        toast.error("No hay torneos aceptando capturas en este momento");
+      }
+    } catch (error) {
+      console.error("Error fetching torneo activo:", error);
+      // Network error — fall back to cached data
+      const loaded = await loadCachedTorneo();
+      if (!loaded) {
+        toast.error("Sin conexión. No se pudo cargar el torneo activo.");
+      }
     }
   };
 
