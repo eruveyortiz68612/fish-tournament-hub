@@ -51,9 +51,6 @@ const Layout = ({ children }: LayoutProps) => {
       .single()
       .then(({ data }) => {
         if (data) setActiveTorneoModalidad(data.modalidad);
-      })
-      .catch(() => {
-        // Offline - ignore
       });
 
     // Get initial session
