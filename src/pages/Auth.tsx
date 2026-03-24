@@ -164,9 +164,12 @@ const Auth = () => {
         return;
       }
 
-      // Online login with 8s timeout to avoid freezing on mobile
+      // Cancel any competing requests from checkSession before attempting login
+      cancelPendingRequests();
+
+      // Online login with 15s timeout (mobile networks need more time)
       const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('TIMEOUT')), 8000)
+        setTimeout(() => reject(new Error('TIMEOUT')), 15000)
       );
 
       const loginPromise = supabase.auth.signInWithPassword({ email, password });
@@ -178,7 +181,7 @@ const Auth = () => {
         console.log("[Auth] login timeout/error, trying offline...", raceError?.message);
         const offlineOk = await tryOfflineLogin();
         if (!offlineOk) {
-          toast.error("No se pudo conectar al servidor. Verifica tu conexión.");
+          toast.error("No se pudo conectar al servidor. Intenta de nuevo en unos segundos.");
         }
         return;
       }
