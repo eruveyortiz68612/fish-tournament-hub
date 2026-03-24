@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -27,39 +27,55 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const [nombre, setNombre] = useState("");
   const { isOnline, getCachedSession, cacheSession } = useOffline();
+  const isMounted = useRef(true);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => { isMounted.current = false; };
+  }, []);
 
   useEffect(() => {
     const checkSession = async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session) {
+        console.log("[Auth] checkSession start");
+        const sessionResult = await Promise.race([
+          supabase.auth.getSession(),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('getSession timeout')), 5000)
+          )
+        ]);
+        const session = sessionResult.data?.session;
+        if (session && isMounted.current) {
+          console.log("[Auth] active session found, navigating");
           await cacheSession(session);
           navigate("/");
           return;
         }
-      } catch {
-        // Network error (offline) - fall through to cached session check
+      } catch (err) {
+        console.log("[Auth] checkSession error/timeout:", (err as Error)?.message);
       }
 
       const cached = await getCachedSession();
-      if (cached) {
+      if (cached && isMounted.current) {
+        console.log("[Auth] cached session found, navigating");
         navigate("/");
         return;
       }
+      console.log("[Auth] no session found");
     };
 
     checkSession();
 
-    // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session && event === "SIGNED_IN") {
+      if (session && event === "SIGNED_IN" && isMounted.current) {
+        console.log("[Auth] onAuthStateChange SIGNED_IN");
         await cacheSession(session);
         navigate("/");
       }
     });
 
     return () => subscription.unsubscribe();
-  }, [navigate, isOnline]);
+  }, [navigate]);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -116,15 +132,17 @@ const Auth = () => {
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    console.log("[Auth] handleSignIn start, isOnline:", isOnline);
 
     try {
       if (!isOnline) {
+        console.log("[Auth] offline path");
         await tryOfflineLogin();
         return;
       }
 
-      // Online login with 8s timeout to avoid freezing on weak connections
-      const timeoutPromise = new Promise<{ data: null; error: Error }>((_, reject) =>
+      // Online login with 8s timeout to avoid freezing on mobile
+      const timeoutPromise = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('TIMEOUT')), 8000)
       );
 
@@ -134,8 +152,7 @@ const Auth = () => {
       try {
         result = await Promise.race([loginPromise, timeoutPromise]);
       } catch (raceError: any) {
-        // Timeout or network error — try offline fallback
-        console.log("Login online timeout/error, intentando offline...", raceError?.message);
+        console.log("[Auth] login timeout/error, trying offline...", raceError?.message);
         const offlineOk = await tryOfflineLogin();
         if (!offlineOk) {
           toast.error("No se pudo conectar al servidor. Verifica tu conexión.");
@@ -144,10 +161,9 @@ const Auth = () => {
       }
 
       if (result.error) {
-        // Auth error (wrong password, etc.) — check if it's a network error
         const msg = result.error.message?.toLowerCase() || '';
         if (msg.includes("fetch") || msg.includes("network") || msg.includes("timeout")) {
-          console.log("Login error de red, intentando offline...");
+          console.log("[Auth] network error, trying offline...");
           const offlineOk = await tryOfflineLogin();
           if (!offlineOk) {
             toast.error("Sin conexión. No se pudo verificar offline.");
@@ -160,11 +176,18 @@ const Auth = () => {
       // Online success — save hash for future offline login
       const credHash = await hashCredentials(email, password);
       await offlineDB.saveCredentialHash(email, credHash);
-      toast.success("Sesión iniciada correctamente");
+      if (isMounted.current) {
+        toast.success("Sesión iniciada correctamente");
+      }
     } catch (error: any) {
-      toast.error(error.message || "Error al iniciar sesión");
+      if (isMounted.current) {
+        toast.error(error.message || "Error al iniciar sesión");
+      }
     } finally {
-      setLoading(false);
+      if (isMounted.current) {
+        setLoading(false);
+      }
+      console.log("[Auth] handleSignIn end");
     }
   };
 
