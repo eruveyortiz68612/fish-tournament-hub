@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, Re
 import { supabase } from "@/integrations/supabase/client";
 import { offlineDB } from "@/lib/offlineDB";
 import { useOffline } from "@/hooks/useOffline";
+import mastersLogo from "@/assets/masters-logo.png";
 
 interface BootstrapState {
   phase: "initializing" | "checking_session" | "loading_data" | "ready";
