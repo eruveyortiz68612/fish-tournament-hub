@@ -95,6 +95,11 @@ const MiEquipo = () => {
       // Get current user
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
+        // Try offline session
+        if (!isOnline) {
+          await loadCachedEquipo();
+          return;
+        }
         navigate("/auth");
         return;
       }
