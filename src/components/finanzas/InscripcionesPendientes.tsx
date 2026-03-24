@@ -232,6 +232,13 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
   };
 
   const handleAprobar = async (inscripcionId: string) => {
+    const inscripcion = inscripciones.find((i) => i.id === inscripcionId);
+
+    if (!inscripcion?.ficha_url) {
+      toast.error("No se puede aprobar una inscripción sin comprobante");
+      return;
+    }
+
     setProcessing(inscripcionId);
     try {
       const { error } = await supabase
@@ -240,8 +247,6 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
         .eq("id", inscripcionId);
 
       if (error) throw error;
-
-      const inscripcion = inscripciones.find((i) => i.id === inscripcionId);
 
       // Automatically create income record
       if (inscripcion) {
@@ -287,7 +292,6 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
           const reciboUrl = `${supabaseUrl}/functions/v1/generar-recibo-pdf?id=${inscripcionId}`;
           const mensaje = `🎣 ¡Inscripción Aprobada!\n\nHola, equipo *${inscripcion.equipo.nombre}*.\n\nSu inscripción al torneo *${inscripcion.torneo?.nombre}* ha sido aprobada exitosamente. 🎉\n\n📄 Descarga tu recibo y código QR aquí:\n${reciboUrl}\n\n¡Buena pesca! 🐟`;
           
-          // Normalize phone: add +52 for 10-digit Mexican numbers
           let phoneNumber = inscripcion.equipo.contacto.replace(/\s|-/g, '');
           if (/^\d{10}$/.test(phoneNumber)) {
             phoneNumber = '+52' + phoneNumber;
