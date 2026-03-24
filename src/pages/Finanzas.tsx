@@ -109,6 +109,7 @@ const Finanzas = () => {
   };
 
   const [ingresoEquipoMap, setIngresoEquipoMap] = useState<Record<string, string>>({});
+  const [ingresoComprobanteMap, setIngresoComprobanteMap] = useState<Record<string, boolean>>({});
 
   const fetchData = async () => {
     setLoading(true);
@@ -147,24 +148,63 @@ const Finanzas = () => {
       setPagos(pagosData.data || []);
       setCuentasPorCobrar(cuentasPorCobrarData.data || []);
 
-      // Build equipo/participante name lookup for inscription ingresos
+      const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
       const inscripcionIngresos = (ingresosData.data || []).filter((i: any) => i.tipo === "inscripcion" && i.referencia);
-      if (inscripcionIngresos.length > 0) {
-        const inscripcionIds = inscripcionIngresos.map((i: any) => i.referencia);
-        const { data: inscData } = await supabase
+      const inscripcionIds = inscripcionIngresos
+        .map((i: any) => i.referencia)
+        .filter((ref: string) => isUuid(ref));
+
+      if (inscripcionIds.length > 0) {
+        const { data: inscData, error: inscError } = await supabase
           .from("inscripciones")
-          .select("id, equipo:equipos(nombre)")
+          .select("id, equipo_id, ficha_url, equipo:equipos(nombre), torneo:torneos(modalidad)")
           .in("id", inscripcionIds);
-        
+
+        if (inscError) throw inscError;
+
+        const equipoIds = [...new Set((inscData || []).map((insc: any) => insc.equipo_id).filter(Boolean))];
+        let participantesPorEquipo: Record<string, Array<{ nombre: string; rol_en_equipo: string }>> = {};
+
+        if (equipoIds.length > 0) {
+          const { data: participantesData, error: participantesError } = await supabase
+            .from("participantes")
+            .select("equipo_id, nombre, rol_en_equipo, created_at")
+            .in("equipo_id", equipoIds)
+            .order("created_at", { ascending: true });
+
+          if (participantesError) throw participantesError;
+
+          participantesPorEquipo = (participantesData || []).reduce((acc: Record<string, Array<{ nombre: string; rol_en_equipo: string }>>, participante: any) => {
+            if (!acc[participante.equipo_id]) acc[participante.equipo_id] = [];
+            acc[participante.equipo_id].push({
+              nombre: participante.nombre,
+              rol_en_equipo: participante.rol_en_equipo,
+            });
+            return acc;
+          }, {});
+        }
+
         const map: Record<string, string> = {};
+        const comprobanteMap: Record<string, boolean> = {};
+
         inscData?.forEach((insc: any) => {
-          if (insc.id && insc.equipo?.nombre) {
-            map[insc.id] = insc.equipo.nombre;
+          const participantePrincipal = participantesPorEquipo[insc.equipo_id]?.find(
+            (participante) => participante.rol_en_equipo === "Participante"
+          )?.nombre;
+
+          if (insc.id) {
+            map[insc.id] = insc.torneo?.modalidad === "JUNIOR"
+              ? participantePrincipal || insc.equipo?.nombre || "—"
+              : insc.equipo?.nombre || "—";
+            comprobanteMap[insc.id] = Boolean(insc.ficha_url);
           }
         });
+
         setIngresoEquipoMap(map);
+        setIngresoComprobanteMap(comprobanteMap);
       } else {
         setIngresoEquipoMap({});
+        setIngresoComprobanteMap({});
       }
     } catch (error) {
       toast.error("Error al cargar datos financieros");
