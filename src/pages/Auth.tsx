@@ -10,6 +10,15 @@ import { toast } from "sonner";
 import { Waves, WifiOff } from "lucide-react";
 import mastersLogo from "@/assets/masters-logo.png";
 import { useOffline } from "@/hooks/useOffline";
+import { offlineDB } from "@/lib/offlineDB";
+
+async function hashCredentials(email: string, password: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(`${email.toLowerCase()}:${password}`);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
 
 const Auth = () => {
   const navigate = useNavigate();
