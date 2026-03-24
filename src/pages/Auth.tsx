@@ -21,13 +21,10 @@ const Auth = () => {
 
   useEffect(() => {
     const checkSession = async () => {
-      let hasActiveSession = false;
-
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
           await cacheSession(session);
-          hasActiveSession = true;
           navigate("/");
           return;
         }
@@ -35,13 +32,10 @@ const Auth = () => {
         // Network error (offline) - fall through to cached session check
       }
 
-      // Fall back to cached session to support offline re-entry
-      if (!hasActiveSession) {
-        const cached = await getCachedSession();
-        if (cached) {
-          navigate("/");
-          return;
-        }
+      const cached = await getCachedSession();
+      if (cached) {
+        navigate("/");
+        return;
       }
     };
 
@@ -88,15 +82,15 @@ const Auth = () => {
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    const cached = await getCachedSession();
+
+    if (!isOnline && cached) {
+      toast.success("Entrando con la sesión guardada localmente.");
+      navigate("/");
+      return;
+    }
+
     if (!isOnline) {
-      const cached = await getCachedSession();
-
-      if (cached) {
-        toast.success("Entrando con la sesión guardada localmente.");
-        navigate("/");
-        return;
-      }
-
       toast.error("No hay conexión a internet y no existe una sesión guardada en este dispositivo.");
       return;
     }
