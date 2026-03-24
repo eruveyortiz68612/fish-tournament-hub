@@ -35,6 +35,7 @@ export default function RegistrarCaptura() {
     cacheUserEquipo,
     getCachedUserEquipo,
     getOfflineCapturas,
+    getCachedSession,
   } = useOffline();
   
   const [formData, setFormData] = useState({
