@@ -113,6 +113,12 @@ const Auth = () => {
       </div>
       
       <Card className="w-full max-w-md relative z-10 shadow-2xl">
+        {!isOnline && (
+          <div className="bg-amber-100 text-amber-800 px-4 py-3 rounded-t-lg flex items-center gap-2 text-sm">
+            <WifiOff className="h-4 w-4 flex-shrink-0" />
+            <span>Sin conexión a internet. Necesitas estar en línea para iniciar sesión.</span>
+          </div>
+        )}
         <CardHeader className="space-y-3 text-center">
           <div className="flex justify-center">
             <img src={mastersLogo} alt="Masters del Golfo" className="h-20 w-auto" />
