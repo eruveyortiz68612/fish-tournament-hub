@@ -213,8 +213,8 @@ const MiEquipo = () => {
       await cacheEquipoData(user.id, {
         equipo: equipoData,
         participantes: participantesData || [],
-        inscripcion: inscripcionData ? { ...inscripcionData, torneo: inscripcionData.torneos } : null,
-        inscripcionPollas: (pollasData as any) || [],
+        inscripcion: inscripcion,
+        inscripcionPollas: inscripcionPollas,
       });
 
     } catch (error) {
