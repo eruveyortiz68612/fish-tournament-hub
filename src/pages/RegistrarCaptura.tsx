@@ -208,9 +208,11 @@ export default function RegistrarCaptura() {
   };
 
   const fetchTorneoActivo = async () => {
+    setLoadingTorneo(true);
     // Always try cache first if offline
     if (!isOnline) {
       await loadCachedTorneo();
+      setLoadingTorneo(false);
       return;
     }
 
@@ -229,16 +231,12 @@ export default function RegistrarCaptura() {
       if (data && data.length > 0) {
         setTorneoActivo(data[0]);
         await cacheTorneoData(data[0]);
-      } else {
-        toast.error("No hay torneos aceptando capturas en este momento");
       }
     } catch (error) {
       console.error("Error fetching torneo activo:", error);
-      // Network error — fall back to cached data
-      const loaded = await loadCachedTorneo();
-      if (!loaded) {
-        toast.error("Sin conexión. No se pudo cargar el torneo activo.");
-      }
+      await loadCachedTorneo();
+    } finally {
+      setLoadingTorneo(false);
     }
   };
 

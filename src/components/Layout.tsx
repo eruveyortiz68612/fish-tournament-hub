@@ -133,6 +133,7 @@ const Layout = ({ children }: LayoutProps) => {
       if (!authOk) {
         await loadCachedUserData();
       }
+      setBootstrapComplete(true);
     };
 
     void bootstrapLayout();
