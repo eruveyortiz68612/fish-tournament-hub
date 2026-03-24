@@ -209,9 +209,46 @@ const MiEquipo = () => {
         setInscripcionPollas((pollasData as any) || []);
       }
 
+      // Cache equipo data for offline use
+      await cacheEquipoData(user.id, {
+        equipo: equipoData,
+        participantes: participantesData || [],
+        inscripcion: inscripcionData ? { ...inscripcionData, torneo: inscripcionData.torneos } : null,
+        inscripcionPollas: (pollasData as any) || [],
+      });
+
     } catch (error) {
       console.error("Error fetching equipo:", error);
-      toast.error("Error al cargar la información del equipo");
+      // Try offline fallback
+      if (!isOnline) {
+        await loadCachedEquipo();
+      } else {
+        toast.error("Error al cargar la información del equipo");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadCachedEquipo = async () => {
+    try {
+      const cachedSession = await getCachedSession();
+      const userId = cachedSession?.userId;
+      if (!userId) {
+        setLoading(false);
+        return;
+      }
+      
+      const cached = await getCachedEquipoData(userId);
+      if (cached) {
+        setEquipo(cached.equipo);
+        setParticipantes(cached.participantes || []);
+        setInscripcion(cached.inscripcion);
+        setInscripcionPollas(cached.inscripcionPollas || []);
+        setUsingCachedData(true);
+      }
+    } catch (e) {
+      console.error('Error loading cached equipo:', e);
     } finally {
       setLoading(false);
     }
