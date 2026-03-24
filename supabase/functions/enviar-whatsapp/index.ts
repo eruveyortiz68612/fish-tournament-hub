@@ -191,7 +191,8 @@ serve(async (req) => {
         entidad_id: result.sid,
         detalles_json: {
           to: whatsappTo,
-          message_preview: sanitizedMessage.substring(0, 50) + (sanitizedMessage.length > 50 ? '...' : ''),
+          content_sid: contentSid || null,
+          message_preview: sanitizedMessage ? sanitizedMessage.substring(0, 50) + (sanitizedMessage.length > 50 ? '...' : '') : '(template)',
           status: result.status
         }
       });
