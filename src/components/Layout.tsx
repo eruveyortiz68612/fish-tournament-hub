@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from "react";
 import mastersLogo from "@/assets/masters-logo.png";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { offlineDB } from "@/lib/offlineDB";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -42,7 +43,8 @@ const Layout = ({ children }: LayoutProps) => {
 
   const loadActiveTorneoModalidad = async () => {
     try {
-      const { data } = await supabase
+      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000));
+      const queryPromise = supabase
         .from("torneos")
         .select("modalidad")
         .eq("activo", true)
@@ -50,9 +52,22 @@ const Layout = ({ children }: LayoutProps) => {
         .limit(1)
         .single();
 
-      setActiveTorneoModalidad(data?.modalidad ?? null);
+      const { data } = await Promise.race([queryPromise, timeoutPromise]) as any;
+      if (data?.modalidad) {
+        setActiveTorneoModalidad(data.modalidad);
+        // Cache for offline
+        try { await offlineDB.cacheUserData('active_torneo_modalidad', data.modalidad); } catch {}
+      } else {
+        setActiveTorneoModalidad(null);
+      }
     } catch {
-      setActiveTorneoModalidad(null);
+      // Offline or timeout — try cache
+      try {
+        const cached = await offlineDB.getCachedUserData('active_torneo_modalidad');
+        setActiveTorneoModalidad(cached ?? null);
+      } catch {
+        setActiveTorneoModalidad(null);
+      }
     }
   };
 
@@ -73,7 +88,6 @@ const Layout = ({ children }: LayoutProps) => {
     try {
       const cachedSession = await getCachedSession();
       if (cachedSession) {
-        // Create a minimal user object from cache
         setUser({ id: cachedSession.userId, email: cachedSession.email });
         
         const cachedProfile = await getCachedProfile(cachedSession.userId);
@@ -81,6 +95,12 @@ const Layout = ({ children }: LayoutProps) => {
         
         const cachedRoles = await getCachedRoles(cachedSession.userId);
         setRoles(cachedRoles);
+
+        // Restore cached inscription status
+        try {
+          const cachedInscription = await offlineDB.getCachedUserData(`has_inscription_${cachedSession.userId}`);
+          if (cachedInscription !== null) setHasInscription(!!cachedInscription);
+        } catch {}
       }
     } catch (e) {
       console.error('Error loading cached user data:', e);
@@ -92,20 +112,26 @@ const Layout = ({ children }: LayoutProps) => {
 
   useEffect(() => {
     const bootstrapLayout = async () => {
-      await loadActiveTorneoModalidad();
+      // Run in parallel so offline cache loads fast
+      const authPromise = (async () => {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.user) {
+            await hydrateAuthenticatedUser(session);
+            return true;
+          }
+        } catch {}
+        return false;
+      })();
 
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
+      const [authOk] = await Promise.all([
+        authPromise,
+        loadActiveTorneoModalidad(),
+      ]);
 
-        if (session?.user) {
-          await hydrateAuthenticatedUser(session);
-          return;
-        }
-      } catch {
-        // Ignore network errors and try local cache below
+      if (!authOk) {
+        await loadCachedUserData();
       }
-
-      await loadCachedUserData();
     };
 
     void bootstrapLayout();
@@ -165,6 +191,9 @@ const Layout = ({ children }: LayoutProps) => {
 
     setHasInscription(!!hasPaidInscription);
     setCheckingInscription(false);
+
+    // Cache for offline
+    try { await offlineDB.cacheUserData(`has_inscription_${userId}`, !!hasPaidInscription); } catch {}
   };
 
   const handleSignOut = async () => {
