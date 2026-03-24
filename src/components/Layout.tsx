@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from "react";
 import mastersLogo from "@/assets/masters-logo.png";
 import { useNavigate, Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { offlineDB } from "@/lib/offlineDB";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
