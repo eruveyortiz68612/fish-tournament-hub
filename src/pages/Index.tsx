@@ -15,14 +15,60 @@ import { useAppBootstrap } from "@/context/AppBootstrapContext";
 const Index = () => {
   const { user, hasInscription, torneoActivo, isOnline, usedCache, offline } = useAppBootstrap();
   
-  const [torneos, setTorneos] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [usingCachedData, setUsingCachedData] = useState(false);
+  // Use torneoActivo from bootstrap as initial data — no loading state needed if it exists
+  const [torneos, setTorneos] = useState<any[]>(torneoActivo ? [torneoActivo] : []);
+  const [loading, setLoading] = useState(!torneoActivo);
+  const [usingCachedData, setUsingCachedData] = useState(usedCache);
   const alertShownRef = useRef(false);
 
+  // Secondary refresh only — with timeout, non-blocking
   useEffect(() => {
-    fetchTorneos();
-  }, []);
+    if (!isOnline) return; // Don't attempt fetch if offline
+    
+    const refreshTorneos = async () => {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        
+        const { data, error } = await supabase
+          .from("torneos")
+          .select("*")
+          .eq("activo", true)
+          .eq("finalizado", false)
+          .order("created_at", { ascending: false })
+          .abortSignal(controller.signal);
+
+        clearTimeout(timeoutId);
+        if (error) throw error;
+
+        if (data && data.length > 0) {
+          setTorneos(data);
+          setUsingCachedData(false);
+          for (const torneo of data) {
+            void offline.cacheTorneoData(torneo);
+          }
+        }
+      } catch (error: any) {
+        // Abort or network error — silently keep bootstrap data
+        console.warn("[Index] secondary fetch failed, using bootstrap data:", error?.message);
+        if (!torneoActivo) {
+          // No bootstrap data either, try cache
+          try {
+            const cached = await offline.getCachedTorneos();
+            const activeCached = cached.filter(t => t.activo && !t.finalizado);
+            if (activeCached.length > 0) {
+              setTorneos(activeCached);
+              setUsingCachedData(true);
+            }
+          } catch {}
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    refreshTorneos();
+  }, [isOnline]);
 
   // Show inscription success notification once
   useEffect(() => {
@@ -40,42 +86,6 @@ const Index = () => {
       } catch {}
     }
   }, [hasInscription, user]);
-
-  const fetchTorneos = async () => {
-    try {
-      const { data, error } = await supabase
-        .from("torneos")
-        .select("*")
-        .eq("activo", true)
-        .eq("finalizado", false)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-
-      setTorneos(data || []);
-      setUsingCachedData(false);
-      
-      if (data) {
-        for (const torneo of data) {
-          await offline.cacheTorneoData(torneo);
-        }
-      }
-    } catch (error) {
-      console.error("Error fetching torneos:", error);
-      try {
-        const cached = await offline.getCachedTorneos();
-        const activeCached = cached.filter(t => t.activo && !t.finalizado);
-        if (activeCached.length > 0) {
-          setTorneos(activeCached);
-          setUsingCachedData(true);
-        }
-      } catch (e) {
-        console.error("Error loading cached torneos:", e);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const scrollToTorneos = () => {
     document.getElementById("torneos-activos")?.scrollIntoView({
