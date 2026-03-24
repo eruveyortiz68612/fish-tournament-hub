@@ -1,8 +1,6 @@
-import { ReactNode, useEffect, useState } from "react";
+import { ReactNode, useState } from "react";
 import mastersLogo from "@/assets/masters-logo.png";
 import { useNavigate, Link } from "react-router-dom";
-import { supabase } from "@/integrations/supabase/client";
-import { offlineDB } from "@/lib/offlineDB";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,11 +16,11 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X, PiggyBank, Loader2 } from "lucide-react";
+import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, PiggyBank } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
-import { useOffline } from "@/hooks/useOffline";
+import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 interface LayoutProps {
   children: ReactNode;
@@ -30,240 +28,37 @@ interface LayoutProps {
 
 const Layout = ({ children }: LayoutProps) => {
   const navigate = useNavigate();
-  const [user, setUser] = useState<any>(null);
-  const [profile, setProfile] = useState<any>(null);
-  const [roles, setRoles] = useState<string[]>([]);
-  const [hasInscription, setHasInscription] = useState<boolean>(false);
-  const [checkingInscription, setCheckingInscription] = useState<boolean>(true);
-  const [checkingRoles, setCheckingRoles] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activeTorneoModalidad, setActiveTorneoModalidad] = useState<string | null>(null);
-  const [bootstrapComplete, setBootstrapComplete] = useState(false);
-  const [showSkipButton, setShowSkipButton] = useState(false);
-  
-  const { isOnline, cacheSession, getCachedSession, getCachedProfile, getCachedRoles, clearCachedSession } = useOffline();
 
-  const loadActiveTorneoModalidad = async () => {
-    try {
-      const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000));
-      const queryPromise = supabase
-        .from("torneos")
-        .select("modalidad")
-        .eq("activo", true)
-        .eq("finalizado", false)
-        .limit(1)
-        .single();
-
-      const { data } = await Promise.race([queryPromise, timeoutPromise]) as any;
-      if (data?.modalidad) {
-        setActiveTorneoModalidad(data.modalidad);
-        // Cache for offline
-        try { await offlineDB.cacheUserData('active_torneo_modalidad', data.modalidad); } catch {}
-      } else {
-        setActiveTorneoModalidad(null);
-      }
-    } catch {
-      // Offline or timeout — try cache
-      try {
-        const cached = await offlineDB.getCachedUserData('active_torneo_modalidad');
-        setActiveTorneoModalidad(cached ?? null);
-      } catch {
-        setActiveTorneoModalidad(null);
-      }
-    }
-  };
-
-  const withTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
-    Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
-
-  const hydrateAuthenticatedUser = async (session: any) => {
-    if (!session?.user) return;
-
-    setUser(session.user);
-    await cacheSession(session);
-
-    await Promise.allSettled([
-      withTimeout(fetchProfile(session.user.id), 4000, undefined),
-      withTimeout(fetchRoles(session.user.id), 4000, undefined),
-      withTimeout(checkInscription(session.user.id), 4000, undefined),
-    ]);
-  };
-
-  const loadCachedUserData = async () => {
-    try {
-      const cachedSession = await getCachedSession();
-      if (cachedSession) {
-        setUser({ id: cachedSession.userId, email: cachedSession.email });
-        
-        const cachedProfile = await getCachedProfile(cachedSession.userId);
-        if (cachedProfile) setProfile(cachedProfile);
-        
-        const cachedRoles = await getCachedRoles(cachedSession.userId);
-        setRoles(cachedRoles);
-
-        // Restore cached inscription status
-        try {
-          const cachedInscription = await offlineDB.getCachedUserData(`has_inscription_${cachedSession.userId}`);
-          if (cachedInscription !== null) setHasInscription(!!cachedInscription);
-        } catch {}
-      }
-    } catch (e) {
-      console.error('Error loading cached user data:', e);
-    } finally {
-      setCheckingInscription(false);
-      setCheckingRoles(false);
-    }
-  };
-
-  useEffect(() => {
-    const skipTimer = setTimeout(() => setShowSkipButton(true), 5000);
-
-    const bootstrapLayout = async () => {
-      try {
-        await withTimeout((async () => {
-          const authPromise = (async () => {
-            try {
-              const result = await withTimeout(
-                supabase.auth.getSession(),
-                5000,
-                { data: { session: null } } as any
-              );
-              const session = result?.data?.session;
-              if (session?.user) {
-                await hydrateAuthenticatedUser(session);
-                return true;
-              }
-            } catch {}
-            return false;
-          })();
-
-          const [authOk] = await Promise.all([
-            authPromise,
-            loadActiveTorneoModalidad(),
-          ]);
-
-          if (!authOk) {
-            await loadCachedUserData();
-          }
-        })(), 8000, undefined);
-      } catch {
-        await loadCachedUserData();
-      } finally {
-        setBootstrapComplete(true);
-        clearTimeout(skipTimer);
-      }
-    };
-
-    void bootstrapLayout();
-
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        if (session?.user) {
-          void hydrateAuthenticatedUser(session);
-        } else if (event === 'SIGNED_OUT') {
-          setUser(null);
-          setProfile(null);
-          setRoles([]);
-          setHasInscription(false);
-          setCheckingInscription(false);
-          setCheckingRoles(false);
-          void clearCachedSession();
-        }
-      }
-    );
-
-    return () => {
-      subscription.unsubscribe();
-      clearTimeout(skipTimer);
-    };
-  }, []);
-
-  const fetchProfile = async (userId: string) => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("user_id", userId)
-      .single();
-    setProfile(data);
-  };
-
-  const fetchRoles = async (userId: string) => {
-    setCheckingRoles(true);
-    const { data } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId);
-    if (data) {
-      setRoles(data.map(r => r.role));
-    }
-    setCheckingRoles(false);
-  };
-
-  const checkInscription = async (userId: string) => {
-    setCheckingInscription(true);
-    const { data } = await supabase
-      .from("participantes")
-      .select("equipo_id, equipos(id, inscripciones(id, estado_pago))")
-      .eq("user_id", userId);
-
-    const hasPaidInscription = data?.some(p => {
-      const equipos = p.equipos as any;
-      return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
-    });
-
-    setHasInscription(!!hasPaidInscription);
-    setCheckingInscription(false);
-
-    // Cache for offline
-    try { await offlineDB.cacheUserData(`has_inscription_${userId}`, !!hasPaidInscription); } catch {}
-  };
+  const {
+    user,
+    profile,
+    roles,
+    hasInscription,
+    torneoModalidad,
+    isStaff,
+    hasRole,
+    signOut,
+  } = useAppBootstrap();
 
   const handleSignOut = async () => {
-    await clearCachedSession();
-    await supabase.auth.signOut();
+    await signOut();
     toast.success("Sesión cerrada");
     navigate("/auth");
   };
 
-  const hasRole = (role: string) => roles.includes(role);
-  
-  const isStaffUser = hasRole("ADMIN") || hasRole("JUEZ") || hasRole("FINANZAS") || hasRole("MARKETING");
-
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
-  const MobileNavLink = ({ to, icon: Icon, children }: { to: string; icon: any; children: React.ReactNode }) => (
+  const MobileNavLink = ({ to, icon: Icon, children: linkChildren }: { to: string; icon: any; children: React.ReactNode }) => (
     <Link
       to={to}
       className="flex items-center space-x-3 px-4 py-3 text-base font-medium hover:bg-muted rounded-lg transition-colors"
       onClick={closeMobileMenu}
     >
       <Icon className="h-5 w-5 text-primary" />
-      <span>{children}</span>
+      <span>{linkChildren}</span>
     </Link>
   );
-
-  if (!bootstrapComplete) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-background">
-        <img src={mastersLogo} alt="Masters del Golfo" className="h-20 w-auto mb-6 animate-pulse" />
-        <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
-        <p className="text-lg font-medium text-foreground">Cargando información...</p>
-        <p className="text-sm text-muted-foreground mt-1">Por favor espera un momento</p>
-        {showSkipButton && (
-          <Button
-            variant="outline"
-            className="mt-6"
-            onClick={async () => {
-              await loadCachedUserData();
-              setBootstrapComplete(true);
-            }}
-          >
-            Continuar sin conexión
-          </Button>
-        )}
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -283,7 +78,7 @@ const Layout = ({ children }: LayoutProps) => {
               <Trophy className="inline h-4 w-4 mr-1" />
               Leaderboard
             </Link>
-            {user && activeTorneoModalidad !== 'JUNIOR' && (
+            {user && torneoModalidad !== 'JUNIOR' && (
               <Link to="/pollas" className="text-sm font-medium hover:text-primary transition-colors">
                 <PiggyBank className="inline h-4 w-4 mr-1" />
                 Pollas
@@ -293,25 +88,25 @@ const Layout = ({ children }: LayoutProps) => {
               <HelpCircle className="inline h-4 w-4 mr-1" />
               Ayuda
             </Link>
-            {!checkingRoles && !checkingInscription && !hasInscription && !isStaffUser && (
+            {!hasInscription && !isStaff && (
               <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
                 <FileText className="inline h-4 w-4 mr-1" />
                 Inscripción
               </Link>
             )}
-            {!checkingRoles && (hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
+            {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
               <Link to="/equipos" className="text-sm font-medium hover:text-primary transition-colors">
                 <Users className="inline h-4 w-4 mr-1" />
                 Equipos
               </Link>
             )}
-            {user && !checkingRoles && !isStaffUser && (
+            {user && !isStaff && (
               <Link to="/registrar-captura" className="text-sm font-medium hover:text-primary transition-colors">
                 <Trophy className="inline h-4 w-4 mr-1" />
                 Registrar Captura
               </Link>
             )}
-            {!checkingRoles && user && (
+            {user && (
               <>
                 {(hasRole("JUEZ") || hasRole("OPERACIONES") || hasRole("ADMIN")) && (
                   <Link to="/jueceo" className="text-sm font-medium hover:text-primary transition-colors">
@@ -361,7 +156,7 @@ const Layout = ({ children }: LayoutProps) => {
                   <MobileNavLink to="/leaderboard" icon={Trophy}>
                     Leaderboard
                   </MobileNavLink>
-                  {user && activeTorneoModalidad !== 'JUNIOR' && (
+                  {user && torneoModalidad !== 'JUNIOR' && (
                     <MobileNavLink to="/pollas" icon={PiggyBank}>
                       Pollas
                     </MobileNavLink>
@@ -369,22 +164,22 @@ const Layout = ({ children }: LayoutProps) => {
                   <MobileNavLink to="/ayuda" icon={HelpCircle}>
                     Ayuda
                   </MobileNavLink>
-                  {!checkingRoles && !checkingInscription && !hasInscription && !isStaffUser && (
+                  {!hasInscription && !isStaff && (
                     <MobileNavLink to="/inscripcion" icon={FileText}>
                       Inscripción
                     </MobileNavLink>
                   )}
-                  {!checkingRoles && (hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
+                  {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
                     <MobileNavLink to="/equipos" icon={Users}>
                       Equipos
                     </MobileNavLink>
                   )}
-                  {user && !checkingRoles && !isStaffUser && (
+                  {user && !isStaff && (
                     <MobileNavLink to="/registrar-captura" icon={Trophy}>
                       Registrar Captura
                     </MobileNavLink>
                   )}
-                  {!checkingRoles && user && (
+                  {user && (
                     <>
                       {(hasRole("JUEZ") || hasRole("OPERACIONES") || hasRole("ADMIN")) && (
                         <MobileNavLink to="/jueceo" icon={Trophy}>
@@ -452,7 +247,7 @@ const Layout = ({ children }: LayoutProps) => {
                     <p className="text-sm font-medium">{profile?.nombre}</p>
                     <p className="text-xs text-muted-foreground">{user.email}</p>
                   </div>
-                  {roles.length > 0 && !checkingRoles && (
+                  {roles.length > 0 && (
                     <>
                       <DropdownMenuSeparator />
                       <div className="px-2 py-1">
