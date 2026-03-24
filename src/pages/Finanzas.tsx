@@ -658,6 +658,8 @@ const Finanzas = () => {
                             <a href={ingreso.comprobante_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline text-sm">
                               Ver
                             </a>
+                          ) : ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoComprobanteMap[ingreso.referencia] ? (
+                            <Badge variant="secondary">Sí tiene comprobante</Badge>
                           ) : (
                             <span className="text-muted-foreground text-sm">N/A</span>
                           )}
