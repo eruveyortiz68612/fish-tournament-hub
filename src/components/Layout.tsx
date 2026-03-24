@@ -21,6 +21,7 @@ import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, 
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
+import { useOffline } from "@/hooks/useOffline";
 
 interface LayoutProps {
   children: ReactNode;
@@ -36,6 +37,8 @@ const Layout = ({ children }: LayoutProps) => {
   const [checkingRoles, setCheckingRoles] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeTorneoModalidad, setActiveTorneoModalidad] = useState<string | null>(null);
+  
+  const { isOnline, cacheSession, getCachedSession, getCachedProfile, getCachedRoles, clearCachedSession } = useOffline();
 
   useEffect(() => {
     // Fetch active tournament modalidad
@@ -48,15 +51,23 @@ const Layout = ({ children }: LayoutProps) => {
       .single()
       .then(({ data }) => {
         if (data) setActiveTorneoModalidad(data.modalidad);
+      })
+      .catch(() => {
+        // Offline - ignore
       });
 
     // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (session?.user) {
+        setUser(session.user);
+        // Cache session for offline use
+        cacheSession(session);
         fetchProfile(session.user.id);
         fetchRoles(session.user.id);
         checkInscription(session.user.id);
+      } else if (!isOnline) {
+        // Offline: try cached session
+        loadCachedUserData();
       } else {
         setCheckingInscription(false);
         setCheckingRoles(false);
@@ -68,21 +79,44 @@ const Layout = ({ children }: LayoutProps) => {
       (event, session) => {
         setUser(session?.user ?? null);
         if (session?.user) {
+          cacheSession(session);
           fetchProfile(session.user.id);
           fetchRoles(session.user.id);
           checkInscription(session.user.id);
-        } else {
+        } else if (event === 'SIGNED_OUT') {
           setProfile(null);
           setRoles([]);
           setHasInscription(false);
           setCheckingInscription(false);
           setCheckingRoles(false);
+          clearCachedSession();
         }
       }
     );
 
     return () => subscription.unsubscribe();
   }, []);
+
+  const loadCachedUserData = async () => {
+    try {
+      const cachedSession = await getCachedSession();
+      if (cachedSession) {
+        // Create a minimal user object from cache
+        setUser({ id: cachedSession.userId, email: cachedSession.email });
+        
+        const cachedProfile = await getCachedProfile(cachedSession.userId);
+        if (cachedProfile) setProfile(cachedProfile);
+        
+        const cachedRoles = await getCachedRoles(cachedSession.userId);
+        setRoles(cachedRoles);
+      }
+    } catch (e) {
+      console.error('Error loading cached user data:', e);
+    } finally {
+      setCheckingInscription(false);
+      setCheckingRoles(false);
+    }
+  };
 
   const fetchProfile = async (userId: string) => {
     const { data } = await supabase
@@ -112,7 +146,6 @@ const Layout = ({ children }: LayoutProps) => {
       .select("equipo_id, equipos(id, inscripciones(id, estado_pago))")
       .eq("user_id", userId);
 
-    // Check if user has any team with PAGADO inscription
     const hasPaidInscription = data?.some(p => {
       const equipos = p.equipos as any;
       return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
@@ -123,6 +156,7 @@ const Layout = ({ children }: LayoutProps) => {
   };
 
   const handleSignOut = async () => {
+    await clearCachedSession();
     await supabase.auth.signOut();
     toast.success("Sesión cerrada");
     navigate("/auth");
@@ -130,12 +164,10 @@ const Layout = ({ children }: LayoutProps) => {
 
   const hasRole = (role: string) => roles.includes(role);
   
-  // Staff roles cannot register teams or captures
   const isStaffUser = hasRole("ADMIN") || hasRole("JUEZ") || hasRole("FINANZAS") || hasRole("MARKETING");
 
   const closeMobileMenu = () => setMobileMenuOpen(false);
 
-  // Mobile navigation link component
   const MobileNavLink = ({ to, icon: Icon, children }: { to: string; icon: any; children: React.ReactNode }) => (
     <Link
       to={to}
@@ -224,7 +256,6 @@ const Layout = ({ children }: LayoutProps) => {
           </nav>
 
           <div className="flex items-center space-x-2">
-            {/* Notifications Bell */}
             {user && <NotificacionesBell />}
             
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
@@ -292,7 +323,6 @@ const Layout = ({ children }: LayoutProps) => {
                     </>
                   )}
 
-                  {/* User section in mobile menu */}
                   <div className="border-t pt-4 mt-4">
                     {user ? (
                       <>
@@ -403,4 +433,3 @@ const Layout = ({ children }: LayoutProps) => {
 };
 
 export default Layout;
-

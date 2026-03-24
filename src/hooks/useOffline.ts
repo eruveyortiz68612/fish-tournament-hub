@@ -13,7 +13,6 @@ export interface OfflineState {
 // Check actual connectivity by pinging the server
 async function checkRealConnectivity(): Promise<boolean> {
   try {
-    // Use a simple HEAD request to Supabase to check real connectivity
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3000);
     
@@ -29,8 +28,6 @@ async function checkRealConnectivity(): Promise<boolean> {
     );
     
     clearTimeout(timeoutId);
-    // If we got any HTTP response at all, we are online.
-    // (Some environments report navigator.onLine=false even with working network.)
     return response.status > 0;
   } catch {
     return false;
@@ -39,7 +36,7 @@ async function checkRealConnectivity(): Promise<boolean> {
 
 export function useOffline() {
   const [state, setState] = useState<OfflineState>({
-    isOnline: true, // Assume online initially, will verify
+    isOnline: true,
     pendingSync: 0,
     isSyncing: false,
     lastSyncTime: null,
@@ -48,7 +45,6 @@ export function useOffline() {
   const syncInProgress = useRef(false);
   const initialized = useRef(false);
 
-  // Initialize offline DB and verify connectivity
   useEffect(() => {
     if (!initialized.current) {
       initialized.current = true;
@@ -56,17 +52,14 @@ export function useOffline() {
         updatePendingCount();
       }).catch(console.error);
       
-      // Verify real connectivity on mount
       checkRealConnectivity().then((isOnline) => {
         setState(prev => ({ ...prev, isOnline }));
       });
     }
   }, []);
 
-  // Monitor online/offline status
   useEffect(() => {
     const handleOnline = async () => {
-      // Verify real connectivity before announcing online
       const reallyOnline = await checkRealConnectivity();
       if (reallyOnline) {
         setState(prev => ({ ...prev, isOnline: true }));
@@ -87,7 +80,6 @@ export function useOffline() {
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
 
-    // Periodic connectivity check every 30 seconds when supposedly offline
     const intervalId = setInterval(async () => {
       if (!state.isOnline) {
         const reallyOnline = await checkRealConnectivity();
@@ -104,7 +96,6 @@ export function useOffline() {
     };
   }, [state.isOnline]);
 
-  // Auto-sync when coming online
   useEffect(() => {
     if (state.isOnline && state.pendingSync > 0 && !state.isSyncing) {
       syncPendingData();
@@ -153,13 +144,11 @@ export function useOffline() {
           console.error(`Error syncing item ${item.id}:`, error);
           failCount++;
           
-          // Update attempt count
           item.attempts += 1;
           item.last_attempt = new Date().toISOString();
           item.error = error instanceof Error ? error.message : 'Unknown error';
           
           if (item.attempts >= 3) {
-            // After 3 attempts, mark as failed but keep in queue
             toast.error('Error de sincronización', {
               description: `Fallo al sincronizar captura después de ${item.attempts} intentos`,
             });
@@ -193,30 +182,11 @@ export function useOffline() {
   const syncCaptura = async (item: SyncQueueItem): Promise<void> => {
     const captura = item.data as OfflineCaptura;
     
-    // Upload media if exists
-    let mediaUrl: string | null = null;
-    if (captura.media_blob && captura.media_filename) {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Usuario no autenticado');
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) throw new Error('Usuario no autenticado');
 
-      const fileExt = captura.media_filename.split('.').pop();
-      const fileName = `${user.id}/${Date.now()}.${fileExt}`;
-      
-      const { error: uploadError } = await supabase.storage
-        .from('capturas')
-        .upload(fileName, captura.media_blob);
-
-      if (uploadError) throw uploadError;
-
-      const { data: { publicUrl } } = supabase.storage
-        .from('capturas')
-        .getPublicUrl(fileName);
-
-      mediaUrl = publicUrl;
-    }
-
-    // Insert captura
-    const { error } = await supabase
+    // Insert captura first
+    const { data: insertedCaptura, error: insertError } = await supabase
       .from('capturas')
       .insert({
         equipo_id: captura.equipo_id,
@@ -225,12 +195,60 @@ export function useOffline() {
         tag: captura.tag,
         tipo: captura.tipo,
         estado: 'REPORTADO',
-        media_url: mediaUrl,
+        media_url: null,
         peso_lb: null,
         longitud_in: null,
-      });
+      })
+      .select()
+      .single();
 
-    if (error) throw error;
+    if (insertError) throw insertError;
+
+    // Upload all media files (multi-media support)
+    const blobs = captura.media_blobs || (captura.media_blob ? [captura.media_blob] : []);
+    const filenames = captura.media_filenames || (captura.media_filename ? [captura.media_filename] : []);
+
+    let primaryMediaUrl: string | null = null;
+
+    for (let i = 0; i < blobs.length; i++) {
+      const blob = blobs[i];
+      const filename = filenames[i] || `file_${i}`;
+      const fileExt = filename.split('.').pop();
+      const fileName = `${user.id}/${Date.now()}_${i}.${fileExt}`;
+      
+      const { error: uploadError } = await supabase.storage
+        .from('capturas')
+        .upload(fileName, blob);
+
+      if (uploadError) {
+        console.error(`Error uploading file ${i}:`, uploadError);
+        continue;
+      }
+
+      // Insert into captura_media table
+      const mediaType = blob.type?.startsWith('video') ? 'video' : 'image';
+      await supabase
+        .from('captura_media')
+        .insert({
+          captura_id: insertedCaptura.id,
+          media_url: fileName,
+          media_type: mediaType,
+          original_filename: filename,
+          file_size_bytes: blob.size,
+        });
+
+      if (i === 0) {
+        primaryMediaUrl = fileName;
+      }
+    }
+
+    // Update primary media_url
+    if (primaryMediaUrl) {
+      await supabase
+        .from('capturas')
+        .update({ media_url: primaryMediaUrl })
+        .eq('id', insertedCaptura.id);
+    }
 
     // Mark as synced and remove from queue
     await offlineDB.markCapturaSynced(captura.id);
@@ -239,23 +257,28 @@ export function useOffline() {
 
   const saveOfflineCaptura = useCallback(async (
     capturaData: Omit<OfflineCaptura, 'id' | 'synced' | 'created_at'>,
-    mediaFile?: File
+    mediaFiles?: File[]
   ): Promise<string> => {
     const id = `offline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
     
-    let mediaBlob: Blob | undefined;
-    let mediaFilename: string | undefined;
+    const mediaBlobs: Blob[] = [];
+    const mediaFilenames: string[] = [];
     
-    if (mediaFile) {
-      mediaBlob = mediaFile;
-      mediaFilename = mediaFile.name;
+    if (mediaFiles && mediaFiles.length > 0) {
+      for (const file of mediaFiles) {
+        mediaBlobs.push(file);
+        mediaFilenames.push(file.name);
+      }
     }
 
     const captura: OfflineCaptura = {
       ...capturaData,
       id,
-      media_blob: mediaBlob,
-      media_filename: mediaFilename,
+      media_blobs: mediaBlobs.length > 0 ? mediaBlobs : undefined,
+      media_filenames: mediaFilenames.length > 0 ? mediaFilenames : undefined,
+      // Keep backwards compat
+      media_blob: mediaBlobs[0],
+      media_filename: mediaFilenames[0],
       created_at: new Date().toISOString(),
       synced: false,
     };
@@ -263,13 +286,62 @@ export function useOffline() {
     await offlineDB.saveOfflineCaptura(captura);
     await updatePendingCount();
 
-    // Try to sync immediately if online
     if (state.isOnline) {
       setTimeout(() => syncPendingData(), 1000);
     }
 
     return id;
   }, [state.isOnline, updatePendingCount, syncPendingData]);
+
+  // ============ Session Caching ============
+  const cacheSession = useCallback(async (session: any) => {
+    if (!session?.user) return;
+    try {
+      await offlineDB.cacheSession({
+        userId: session.user.id,
+        email: session.user.email || '',
+        accessToken: session.access_token,
+        refreshToken: session.refresh_token,
+        expiresAt: session.expires_at || 0,
+      });
+      // Also cache profile and roles
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('user_id', session.user.id)
+        .single();
+      if (profile) {
+        await offlineDB.cacheUserData(`profile_${session.user.id}`, profile);
+      }
+      
+      const { data: roles } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('user_id', session.user.id);
+      if (roles) {
+        await offlineDB.cacheUserData(`roles_${session.user.id}`, roles.map(r => r.role));
+      }
+    } catch (e) {
+      console.error('Error caching session:', e);
+    }
+  }, []);
+
+  const getCachedSession = useCallback(async () => {
+    return offlineDB.getCachedSession();
+  }, []);
+
+  const getCachedProfile = useCallback(async (userId: string) => {
+    return offlineDB.getCachedUserData(`profile_${userId}`);
+  }, []);
+
+  const getCachedRoles = useCallback(async (userId: string): Promise<string[]> => {
+    const roles = await offlineDB.getCachedUserData(`roles_${userId}`);
+    return roles || [];
+  }, []);
+
+  const clearCachedSession = useCallback(async () => {
+    await offlineDB.clearSession();
+  }, []);
 
   const cacheTorneoData = useCallback(async (torneo: any) => {
     await offlineDB.cacheTorneo({
@@ -282,6 +354,7 @@ export function useOffline() {
       activo: torneo.activo,
       finalizado: torneo.finalizado,
       cerrado_capturas: torneo.cerrado_capturas,
+      modalidad: torneo.modalidad,
       cached_at: new Date().toISOString(),
     });
   }, []);
@@ -321,6 +394,15 @@ export function useOffline() {
     return data?.equipoId || null;
   }, []);
 
+  // Cache full equipo data for MiEquipo offline
+  const cacheEquipoData = useCallback(async (userId: string, data: any) => {
+    await offlineDB.cacheUserData(`equipo_full_${userId}`, data);
+  }, []);
+
+  const getCachedEquipoData = useCallback(async (userId: string) => {
+    return offlineDB.getCachedUserData(`equipo_full_${userId}`);
+  }, []);
+
   const clearTournamentData = useCallback(async (torneoId: string) => {
     await offlineDB.clearTournamentData(torneoId);
     await updatePendingCount();
@@ -353,9 +435,17 @@ export function useOffline() {
     getOfflineCapturas,
     cacheUserEquipo,
     getCachedUserEquipo,
+    cacheEquipoData,
+    getCachedEquipoData,
     clearTournamentData,
     clearAllOfflineData,
     forcSync,
     syncPendingData,
+    // Session
+    cacheSession,
+    getCachedSession,
+    getCachedProfile,
+    getCachedRoles,
+    clearCachedSession,
   };
 }

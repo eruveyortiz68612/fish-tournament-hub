@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'fish-tournament-offline';
-const DB_VERSION = 1;
+const DB_VERSION = 2; // Bumped for new stores
 
 export interface OfflineCaptura {
   id: string;
@@ -16,6 +16,8 @@ export interface OfflineCaptura {
   estado: string;
   media_blob?: Blob;
   media_filename?: string;
+  media_blobs?: Blob[];
+  media_filenames?: string[];
   created_at: string;
   synced: boolean;
   sync_error?: string;
@@ -31,6 +33,7 @@ export interface CachedTorneo {
   activo: boolean;
   finalizado: boolean;
   cerrado_capturas: boolean;
+  modalidad?: string;
   cached_at: string;
 }
 
@@ -54,6 +57,18 @@ export interface SyncQueueItem {
   attempts: number;
   last_attempt?: string;
   error?: string;
+}
+
+export interface CachedSession {
+  key: string;
+  data: {
+    userId: string;
+    email: string;
+    accessToken: string;
+    refreshToken: string;
+    expiresAt: number;
+  };
+  cached_at: string;
 }
 
 class OfflineDBService {
@@ -108,6 +123,11 @@ class OfflineDBService {
         // Store for user/equipo cache
         if (!db.objectStoreNames.contains('user_cache')) {
           db.createObjectStore('user_cache', { keyPath: 'key' });
+        }
+
+        // NEW: Store for session persistence
+        if (!db.objectStoreNames.contains('session_cache')) {
+          db.createObjectStore('session_cache', { keyPath: 'key' });
         }
 
         console.log('IndexedDB schema created/upgraded');
@@ -174,10 +194,9 @@ class OfflineDBService {
       const transaction = db.transaction('capturas_offline', 'readonly');
       const store = transaction.objectStore('capturas_offline');
       const index = store.index('synced');
-      const request = index.getAll(IDBKeyRange.only(0)); // 0 = false in IndexedDB
+      const request = index.getAll(IDBKeyRange.only(0));
 
       request.onsuccess = () => {
-        // Filter results to only include unsynced items
         const results = (request.result || []).filter((item: OfflineCaptura) => !item.synced);
         resolve(results);
       };
@@ -199,7 +218,6 @@ class OfflineDBService {
           captura.synced = true;
           capturasStore.put(captura);
         }
-        // Remove from sync queue
         syncStore.delete(`sync_${id}`);
       };
 
@@ -310,6 +328,43 @@ class OfflineDBService {
     });
   }
 
+  // ============ Session Cache ============
+  async cacheSession(sessionData: CachedSession['data']): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('session_cache', 'readwrite');
+      const store = transaction.objectStore('session_cache');
+      store.put({ key: 'current_session', data: sessionData, cached_at: new Date().toISOString() });
+
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+
+  async getCachedSession(): Promise<CachedSession['data'] | null> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('session_cache', 'readonly');
+      const store = transaction.objectStore('session_cache');
+      const request = store.get('current_session');
+
+      request.onsuccess = () => resolve(request.result?.data || null);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async clearSession(): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('session_cache', 'readwrite');
+      const store = transaction.objectStore('session_cache');
+      store.clear();
+
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+
   // ============ Sync Queue ============
   async getSyncQueue(): Promise<SyncQueueItem[]> {
     const db = await this.getDB();
@@ -353,7 +408,6 @@ class OfflineDBService {
     const db = await this.getDB();
     return new Promise(async (resolve, reject) => {
       try {
-        // Get all capturas for this tournament
         const capturas = await this.getOfflineCapturas(torneoId);
         
         const transaction = db.transaction(
@@ -366,16 +420,12 @@ class OfflineDBService {
         const torneosStore = transaction.objectStore('torneos_cache');
         const syncStore = transaction.objectStore('sync_queue');
 
-        // Delete capturas for this tournament
         capturas.forEach(c => {
           capturasStore.delete(c.id);
           syncStore.delete(`sync_${c.id}`);
         });
 
-        // Delete leaderboard cache
         leaderboardStore.delete(torneoId);
-
-        // Delete torneo cache
         torneosStore.delete(torneoId);
 
         transaction.oncomplete = () => {
@@ -393,7 +443,7 @@ class OfflineDBService {
     const db = await this.getDB();
     return new Promise((resolve, reject) => {
       const transaction = db.transaction(
-        ['capturas_offline', 'torneos_cache', 'leaderboard_cache', 'sync_queue', 'user_cache'],
+        ['capturas_offline', 'torneos_cache', 'leaderboard_cache', 'sync_queue', 'user_cache', 'session_cache'],
         'readwrite'
       );
 
@@ -402,6 +452,7 @@ class OfflineDBService {
       transaction.objectStore('leaderboard_cache').clear();
       transaction.objectStore('sync_queue').clear();
       transaction.objectStore('user_cache').clear();
+      transaction.objectStore('session_cache').clear();
 
       transaction.oncomplete = () => {
         console.log('All offline data cleared');
