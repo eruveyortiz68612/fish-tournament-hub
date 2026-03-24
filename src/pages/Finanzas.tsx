@@ -150,16 +150,16 @@ const Finanzas = () => {
       // Build equipo/participante name lookup for inscription ingresos
       const inscripcionIngresos = (ingresosData.data || []).filter((i: any) => i.tipo === "inscripcion" && i.referencia);
       if (inscripcionIngresos.length > 0) {
-        const referencias = inscripcionIngresos.map((i: any) => i.referencia);
+        const inscripcionIds = inscripcionIngresos.map((i: any) => i.referencia);
         const { data: inscData } = await supabase
           .from("inscripciones")
-          .select("referencia, equipos(nombre)")
-          .in("referencia", referencias);
+          .select("id, equipo:equipos(nombre)")
+          .in("id", inscripcionIds);
         
         const map: Record<string, string> = {};
         inscData?.forEach((insc: any) => {
-          if (insc.referencia && insc.equipos?.nombre) {
-            map[insc.referencia] = insc.equipos.nombre;
+          if (insc.id && insc.equipo?.nombre) {
+            map[insc.id] = insc.equipo.nombre;
           }
         });
         setIngresoEquipoMap(map);
