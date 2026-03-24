@@ -1,42 +1,45 @@
 
 
-## Diagnóstico: Login se congela en teléfono pero no en computadora
+## Diagnóstico: "No se puede conectar al servidor" en móvil
 
-### Problema real identificado
+### Causa raíz
 
-Hay dos problemas en `Auth.tsx` que causan el congelamiento en móvil:
+Los auth logs muestran que los logins SÍ llegan al servidor exitosamente (status 200). El problema es una **condición de carrera entre dos requests en vuelo simultáneamente**:
 
-1. **`useEffect` tiene `isOnline` en el array de dependencias (línea 62)**. Cuando `checkRealConnectivity()` resuelve y cambia `isOnline` de `true` a su valor real, el `useEffect` se vuelve a ejecutar. Esto llama `checkSession()` otra vez y crea un nuevo listener de `onAuthStateChange` mientras el anterior se está limpiando. En móvil con JS más lento, esto causa una condición de carrera: el usuario presiona login, pero el efecto re-ejecutándose interfiere con el flujo.
+1. Al montar Auth.tsx, `checkSession` llama `supabase.auth.getSession()` que internamente intenta **refrescar el token** si está expirado — esta request HTTP queda colgada en el fondo aunque el timeout de 5s la "descarte" en JS (el request HTTP sigue vivo)
+2. Cuando el usuario presiona "Iniciar Sesión", `signInWithPassword` hace OTRA request al mismo servidor
+3. En móvil, los navegadores limitan las conexiones concurrentes por dominio (~6). Si `getSession` no se canceló realmente y hay otras requests (connectivity check, etc.), `signInWithPassword` se encola y el timeout de 8 segundos se dispara antes de que responda
+4. El usuario ve: "No se pudo conectar al servidor"
 
-2. **`supabase.auth.getSession()` en `checkSession` no tiene timeout (línea 34)**. En móvil, si Supabase intenta refrescar un token expirado internamente, esta llamada puede colgarse. Mientras tanto el usuario presiona "Iniciar Sesión", el `handleSignIn` intenta funcionar, pero la sesión check en segundo plano puede causar un `navigate("/")` inesperado que deja el estado inconsistente (loading true pero ya navegó).
-
-3. **El `finally { setLoading(false) }` puede no ejecutarse si `navigate()` se dispara desde el `onAuthStateChange` listener antes de que `handleSignIn` termine**, desmontando el componente y dejando el botón en "Cargando..." visualmente.
+En computadora funciona porque la conexión es más rápida y las requests concurrentes se manejan sin problema.
 
 ### Solución
 
 Cambios en `src/pages/Auth.tsx`:
 
-1. **Quitar `isOnline` del array de dependencias del `useEffect`** para que `checkSession` solo se ejecute una vez al montar el componente, no cada vez que cambia el estado de conectividad.
+1. **Usar `AbortController` para cancelar realmente el `getSession` cuando haga timeout** — así libera la conexión HTTP para que `signInWithPassword` pueda ejecutarse sin competir
+2. **Aumentar el timeout de login de 8s a 15s** — los auth logs muestran que el server responde en <200ms, así que 15s es suficiente margen para móvil sin ser excesivo
+3. **Agregar un `AbortController` global** que cancele cualquier request pendiente cuando el usuario presione login — evita que requests de `checkSession` interfieran
+4. **Mejorar el mensaje de error** para dar al usuario opción de reintentar sin recargar
 
-2. **Agregar timeout de 5 segundos a `supabase.auth.getSession()`** en `checkSession` para evitar que se cuelgue en móvil.
+### Cambios en `src/hooks/useOffline.ts`:
 
-3. **Agregar un flag `isMounted` ref** para evitar llamar `setLoading(false)` o `navigate()` después de que el componente se desmonte.
+5. **Agregar timeout al connectivity check** y reducirlo de 3s a 2s para que no compita con el login por conexiones
 
-4. **Agregar `console.log` en puntos clave del flujo de login** para poder depurar si el problema persiste en producción.
-
-### Archivo a modificar
-- `src/pages/Auth.tsx`
-
-### Detalle de cambios
+### Detalle técnico
 
 ```text
-useEffect cambios:
-  - deps: [navigate, isOnline] → [navigate]
-  - getSession() envuelto en Promise.race con 5s timeout
-  - Agregar isMounted ref para proteger setState/navigate
+Antes (carrera de requests):
+  [mount] getSession() ──────────────────> (colgado, no se cancela)
+  [mount] checkRealConnectivity() ──────> (3s timeout)
+  [click] signInWithPassword() ─> se encola ─> timeout 8s ─> ERROR
 
-handleSignIn cambios:
-  - Verificar isMounted antes de setLoading(false) en finally
-  - Agregar console.logs para debug
+Después (limpieza de requests):
+  [mount] getSession() ──> timeout 5s ──> AbortController.abort() (cancela HTTP)
+  [click] signInWithPassword() ──> conexión libre ──> responde OK
 ```
+
+### Archivos a modificar
+- `src/pages/Auth.tsx` — AbortController en checkSession, timeout 15s en login, retry UX
+- `src/hooks/useOffline.ts` — reducir timeout de connectivity check
 
