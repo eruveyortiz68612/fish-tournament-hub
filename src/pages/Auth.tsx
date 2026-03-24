@@ -27,39 +27,55 @@ const Auth = () => {
   const [password, setPassword] = useState("");
   const [nombre, setNombre] = useState("");
   const { isOnline, getCachedSession, cacheSession } = useOffline();
+  const isMounted = useRef(true);
+
+  useEffect(() => {
+    isMounted.current = true;
+    return () => { isMounted.current = false; };
+  }, []);
 
   useEffect(() => {
     const checkSession = async () => {
       try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session) {
+        console.log("[Auth] checkSession start");
+        const sessionResult = await Promise.race([
+          supabase.auth.getSession(),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('getSession timeout')), 5000)
+          )
+        ]);
+        const session = sessionResult.data?.session;
+        if (session && isMounted.current) {
+          console.log("[Auth] active session found, navigating");
           await cacheSession(session);
           navigate("/");
           return;
         }
-      } catch {
-        // Network error (offline) - fall through to cached session check
+      } catch (err) {
+        console.log("[Auth] checkSession error/timeout:", (err as Error)?.message);
       }
 
       const cached = await getCachedSession();
-      if (cached) {
+      if (cached && isMounted.current) {
+        console.log("[Auth] cached session found, navigating");
         navigate("/");
         return;
       }
+      console.log("[Auth] no session found");
     };
 
     checkSession();
 
-    // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session && event === "SIGNED_IN") {
+      if (session && event === "SIGNED_IN" && isMounted.current) {
+        console.log("[Auth] onAuthStateChange SIGNED_IN");
         await cacheSession(session);
         navigate("/");
       }
     });
 
     return () => subscription.unsubscribe();
-  }, [navigate, isOnline]);
+  }, [navigate]);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
