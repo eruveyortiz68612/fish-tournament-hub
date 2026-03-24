@@ -3,6 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { AppBootstrapProvider } from "@/context/AppBootstrapContext";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import Leaderboard from "./pages/Leaderboard";
@@ -32,29 +33,31 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          <Route path="/auth" element={<Auth />} />
-          <Route path="/leaderboard" element={<Leaderboard />} />
-          <Route path="/inscripcion" element={<Inscripcion />} />
-          <Route path="/inscripcion/success" element={<InscripcionSuccess />} />
-          <Route path="/inscripcion-pendiente" element={<InscripcionPendiente />} />
-          <Route path="/verificar-inscripcion/:inscripcionId" element={<VerificarInscripcion />} />
-          <Route path="/mi-equipo" element={<MiEquipo />} />
-          <Route path="/registrar-captura" element={<RegistrarCaptura />} />
-          <Route path="/equipos" element={<Equipos />} />
-          <Route path="/finanzas" element={<Finanzas />} />
-          <Route path="/jueceo" element={<Jueceo />} />
-          <Route path="/admin" element={<Admin />} />
-          <Route path="/marketing" element={<Marketing />} />
-          <Route path="/ayuda" element={<Ayuda />} />
-          <Route path="/pollas" element={<Pollas />} />
-          <Route path="/upgrade-success" element={<UpgradeSuccess />} />
-          <Route path="/reglamento" element={<Reglamento />} />
-          <Route path="/reset-password" element={<ResetPassword />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <AppBootstrapProvider>
+          <Routes>
+            <Route path="/" element={<Index />} />
+            <Route path="/auth" element={<Auth />} />
+            <Route path="/leaderboard" element={<Leaderboard />} />
+            <Route path="/inscripcion" element={<Inscripcion />} />
+            <Route path="/inscripcion/success" element={<InscripcionSuccess />} />
+            <Route path="/inscripcion-pendiente" element={<InscripcionPendiente />} />
+            <Route path="/verificar-inscripcion/:inscripcionId" element={<VerificarInscripcion />} />
+            <Route path="/mi-equipo" element={<MiEquipo />} />
+            <Route path="/registrar-captura" element={<RegistrarCaptura />} />
+            <Route path="/equipos" element={<Equipos />} />
+            <Route path="/finanzas" element={<Finanzas />} />
+            <Route path="/jueceo" element={<Jueceo />} />
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/marketing" element={<Marketing />} />
+            <Route path="/ayuda" element={<Ayuda />} />
+            <Route path="/pollas" element={<Pollas />} />
+            <Route path="/upgrade-success" element={<UpgradeSuccess />} />
+            <Route path="/reglamento" element={<Reglamento />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
+            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </AppBootstrapProvider>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

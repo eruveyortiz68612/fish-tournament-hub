@@ -10,113 +10,36 @@ import { Badge } from "@/components/ui/badge";
 import { Trophy, Users, Calendar, MapPin, Award, Waves, FileText, WifiOff } from "lucide-react";
 import { DashboardStats } from "@/components/DashboardStats";
 import { toast } from "sonner";
-import { useOffline } from "@/hooks/useOffline";
+import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 const Index = () => {
+  const { user, hasInscription, torneoActivo, isOnline, usedCache, offline } = useAppBootstrap();
+  
   const [torneos, setTorneos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [hasTeam, setHasTeam] = useState(false);
-  const [checkingTeam, setCheckingTeam] = useState(true);
   const [usingCachedData, setUsingCachedData] = useState(false);
   const alertShownRef = useRef(false);
-  
-  const { isOnline, cacheTorneoData, getCachedTorneos } = useOffline();
 
   useEffect(() => {
     fetchTorneos();
-    checkUserTeam();
   }, []);
 
-  const checkUserTeam = async () => {
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        const { data: activeTorneos } = await supabase
-          .from("torneos")
-          .select("id")
-          .eq("activo", true)
-          .eq("finalizado", false)
-          .limit(1);
-
-        const activeTorneoId = activeTorneos?.[0]?.id;
-
-        if (!activeTorneoId) {
-          setHasTeam(false);
-          setCheckingTeam(false);
-          return;
+  // Show inscription success notification once
+  useEffect(() => {
+    if (hasInscription && user && !alertShownRef.current) {
+      alertShownRef.current = true;
+      const notifiedKey = "inscription_success_notified";
+      try {
+        if (localStorage.getItem(notifiedKey) !== "true") {
+          localStorage.setItem(notifiedKey, "true");
+          toast.success("¡Tu equipo está inscrito!", {
+            description: "Tu pago fue aprobado. ¡Buena suerte!",
+            duration: 6000,
+          });
         }
-
-        const { data: participantes } = await supabase
-          .from("participantes")
-          .select(`
-            equipo_id,
-            equipos (
-              id,
-              inscripciones (
-                id,
-                estado_pago,
-                torneo_id
-              )
-            )
-          `)
-          .eq("user_id", user.id);
-
-        const paidParticipante = participantes?.find((p) => {
-          const equipos = p.equipos as any;
-          return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO" && i.torneo_id === activeTorneoId);
-        });
-
-        const hasTeamWithPaidInscription = !!paidParticipante;
-        setHasTeam(hasTeamWithPaidInscription);
-
-        if (hasTeamWithPaidInscription && !alertShownRef.current) {
-          const equipos = paidParticipante.equipos as any;
-          const paidInscription = equipos?.inscripciones?.find((i: any) => i.estado_pago === "PAGADO");
-          const inscripcionId = paidInscription?.id;
-
-          if (inscripcionId) {
-            const notifiedKey = "inscription_success_notified";
-            let alreadyNotified = false;
-
-            try {
-              alreadyNotified = localStorage.getItem(notifiedKey) === "true";
-            } catch {
-              alreadyNotified = false;
-            }
-
-            alertShownRef.current = true;
-
-            if (!alreadyNotified) {
-              try {
-                localStorage.setItem(notifiedKey, "true");
-              } catch {
-                // noop
-              }
-              const { data: inscripcion } = await supabase
-                .from("inscripciones")
-                .select("torneo:torneos(nombre)")
-                .eq("id", inscripcionId)
-                .maybeSingle();
-
-              const torneoNombre = (inscripcion?.torneo as any)?.nombre || "el torneo";
-
-              toast.success(
-                `¡Felicidades! Tu equipo está inscrito en ${torneoNombre}`,
-                {
-                  description: "Tu pago fue aprobado. ¡Buena suerte!",
-                  duration: 6000
-                }
-              );
-            }
-          }
-        }
-      }
-    } catch (error) {
-      console.error("Error checking user team:", error);
-    } finally {
-      setCheckingTeam(false);
+      } catch {}
     }
-  };
+  }, [hasInscription, user]);
 
   const fetchTorneos = async () => {
     try {
@@ -132,17 +55,15 @@ const Index = () => {
       setTorneos(data || []);
       setUsingCachedData(false);
       
-      // Cache torneos for offline use
       if (data) {
         for (const torneo of data) {
-          await cacheTorneoData(torneo);
+          await offline.cacheTorneoData(torneo);
         }
       }
     } catch (error) {
       console.error("Error fetching torneos:", error);
-      // Fallback to cached data
       try {
-        const cached = await getCachedTorneos();
+        const cached = await offline.getCachedTorneos();
         const activeCached = cached.filter(t => t.activo && !t.finalizado);
         if (activeCached.length > 0) {
           setTorneos(activeCached);
@@ -166,7 +87,7 @@ const Index = () => {
   return (
     <Layout>
       {/* Offline data banner */}
-      {usingCachedData && (
+      {(usingCachedData || usedCache) && (
         <div className="bg-amber-500/10 border-b border-amber-500/30 px-4 py-2">
           <div className="container flex items-center gap-2 text-sm text-amber-700">
             <WifiOff className="h-4 w-4 flex-shrink-0" />
@@ -192,23 +113,17 @@ const Index = () => {
               Sistema completo de gestión para competencias profesionales
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
-              {!checkingTeam && (
-              hasTeam ?
-              <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
-                    <Link to="/mi-equipo">
-                      Ver Mi Equipo
-                    </Link>
-                  </Button> :
-
-              <Button size="lg" onClick={scrollToTorneos} variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
-                    Inscribir Equipo
-                  </Button>)
-
-              }
+              {hasInscription ? (
+                <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
+                  <Link to="/mi-equipo">Ver Mi Equipo</Link>
+                </Button>
+              ) : (
+                <Button size="lg" onClick={scrollToTorneos} variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
+                  Inscribir Equipo
+                </Button>
+              )}
               <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/30 text-white">
-                <Link to="/leaderboard">
-                  Ver Leaderboard
-                </Link>
+                <Link to="/leaderboard">Ver Leaderboard</Link>
               </Button>
               <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/30 text-white">
                 <Link to="/reglamento">
@@ -234,7 +149,6 @@ const Index = () => {
         </div>
       </section>
 
-
       {/* Active Tournaments */}
       <section id="torneos-activos" className="py-16 bg-muted/30">
         <div className="container">
@@ -242,67 +156,65 @@ const Index = () => {
             <h2 className="text-3xl md:text-4xl font-bold mb-4">Torneos Activos</h2>
           </div>
 
-          {loading ?
-          <div className="text-center py-12">
+          {loading ? (
+            <div className="text-center py-12">
               <p className="text-muted-foreground">Cargando torneos...</p>
-            </div> :
-          torneos.length > 0 ?
-          <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-          {torneos.map((torneo) => {
-            const now = new Date();
-            const isExpired = torneo.fecha_fin && new Date(torneo.fecha_fin + 'T23:59:59') < now;
-            const isClosed = torneo.cierre_inscripciones && new Date(torneo.cierre_inscripciones) <= now;
-            const canRegister = !isExpired && !isClosed;
-            
-            return (
-            <Card key={torneo.id} className="overflow-hidden">
-                  <CardHeader className="bg-gradient-to-br from-primary/10 to-secondary/10">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <CardTitle className="text-2xl mb-2">{torneo.nombre}</CardTitle>
-                        <Badge variant={canRegister ? "secondary" : "outline"}>
-                          {isExpired ? "Finalizado" : isClosed ? "Inscripciones cerradas" : "Activo"}
-                        </Badge>
+            </div>
+          ) : torneos.length > 0 ? (
+            <div className="grid md:grid-cols-2 gap-6 max-w-4xl mx-auto">
+              {torneos.map((torneo) => {
+                const now = new Date();
+                const isExpired = torneo.fecha_fin && new Date(torneo.fecha_fin + 'T23:59:59') < now;
+                const isClosed = torneo.cierre_inscripciones && new Date(torneo.cierre_inscripciones) <= now;
+                const canRegister = !isExpired && !isClosed;
+                
+                return (
+                  <Card key={torneo.id} className="overflow-hidden">
+                    <CardHeader className="bg-gradient-to-br from-primary/10 to-secondary/10">
+                      <div className="flex justify-between items-start">
+                        <div>
+                          <CardTitle className="text-2xl mb-2">{torneo.nombre}</CardTitle>
+                          <Badge variant={canRegister ? "secondary" : "outline"}>
+                            {isExpired ? "Finalizado" : isClosed ? "Inscripciones cerradas" : "Activo"}
+                          </Badge>
+                        </div>
                       </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="pt-6">
-                    <div className="space-y-3">
-                      <div className="flex items-center text-sm">
-                        <Calendar className="h-4 w-4 mr-2 text-muted-foreground" />
-                        {torneo.fechas}
+                    </CardHeader>
+                    <CardContent className="pt-6">
+                      <div className="space-y-3">
+                        <div className="flex items-center text-sm">
+                          <Calendar className="h-4 w-4 mr-2 text-muted-foreground" />
+                          {torneo.fechas}
+                        </div>
+                        <div className="flex items-center text-sm">
+                          <MapPin className="h-4 w-4 mr-2 text-muted-foreground" />
+                          {torneo.sede}
+                        </div>
+                        {torneo.descripcion && (
+                          <p className="text-sm text-muted-foreground pt-2">{torneo.descripcion}</p>
+                        )}
                       </div>
-                      <div className="flex items-center text-sm">
-                        <MapPin className="h-4 w-4 mr-2 text-muted-foreground" />
-                        {torneo.sede}
-                      </div>
-                      {torneo.descripcion &&
-                  <p className="text-sm text-muted-foreground pt-2">
-                          {torneo.descripcion}
-                        </p>
-                  }
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 mt-6">
-                      {canRegister ? (
-                        <Button asChild className="flex-1">
-                          <Link to="/inscripcion">Inscribirse</Link>
+                      <div className="grid grid-cols-2 gap-3 mt-6">
+                        {canRegister ? (
+                          <Button asChild className="flex-1">
+                            <Link to="/inscripcion">Inscribirse</Link>
+                          </Button>
+                        ) : (
+                          <Button disabled className="flex-1" variant="outline">
+                            Inscripciones cerradas
+                          </Button>
+                        )}
+                        <Button asChild variant="outline" className="flex-1">
+                          <Link to="/leaderboard">Ver Resultados</Link>
                         </Button>
-                      ) : (
-                        <Button disabled className="flex-1" variant="outline">
-                          Inscripciones cerradas
-                        </Button>
-                      )}
-                      <Button asChild variant="outline" className="flex-1">
-                        <Link to="/leaderboard">Ver Resultados</Link>
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-            );
-            })}
-            </div> :
-
-          <Card className="max-w-2xl mx-auto">
+                      </div>
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+          ) : (
+            <Card className="max-w-2xl mx-auto">
               <CardContent className="py-12 text-center">
                 <Trophy className="h-16 w-16 mx-auto text-muted-foreground mb-4" />
                 <h3 className="text-xl font-semibold mb-2">No hay torneos activos</h3>
@@ -311,12 +223,11 @@ const Index = () => {
                 </p>
               </CardContent>
             </Card>
-          }
+          )}
         </div>
       </section>
-
-    </Layout>);
-
+    </Layout>
+  );
 };
 
 export default Index;
