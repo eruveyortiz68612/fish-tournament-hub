@@ -10,34 +10,34 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { Loader2, Fish, WifiOff, CloudOff, ShieldAlert } from "lucide-react";
-import { useOffline } from "@/hooks/useOffline";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { Badge } from "@/components/ui/badge";
 import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
 import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
+import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
-  const [user, setUser] = useState<any>(null);
   const [equipoId, setEquipoId] = useState<string | null>(null);
-  const [torneoActivo, setTorneoActivo] = useState<any>(null);
   const [offlineCapturas, setOfflineCapturas] = useState<any[]>([]);
-  const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
-  const [checkingRole, setCheckingRole] = useState(true);
-  const [loadingTorneo, setLoadingTorneo] = useState(true);
-  
-  const { 
-    isOnline, 
+  const [loadingEquipo, setLoadingEquipo] = useState(true);
+
+  const {
+    user,
+    isOnline,
+    isStaff,
+    torneoActivo,
+    offline,
+  } = useAppBootstrap();
+
+  const {
     pendingSync,
-    saveOfflineCaptura, 
-    cacheTorneoData, 
-    getCachedTorneos,
+    saveOfflineCaptura,
     cacheUserEquipo,
     getCachedUserEquipo,
     getOfflineCapturas,
-    getCachedSession,
-  } = useOffline();
+  } = offline;
   
   const [formData, setFormData] = useState({
     especie: "",
@@ -49,10 +49,22 @@ export default function RegistrarCaptura() {
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [uploading, setUploading] = useState(false);
 
+  // Redirect if no user
   useEffect(() => {
-    checkAuth();
-    fetchTorneoActivo();
-  }, [isOnline]);
+    if (!user) {
+      toast.error("Debes iniciar sesión para registrar capturas");
+      navigate("/auth");
+    }
+  }, [user]);
+
+  // Fetch equipo once user + torneo are ready
+  useEffect(() => {
+    if (user && torneoActivo) {
+      fetchUserEquipo(user.id);
+    } else if (user && !torneoActivo) {
+      setLoadingEquipo(false);
+    }
+  }, [user, torneoActivo]);
 
   useEffect(() => {
     if (torneoActivo) {
@@ -67,53 +79,9 @@ export default function RegistrarCaptura() {
     }
   };
 
-  const checkAuth = async () => {
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      if (session) {
-        setUser(session.user);
-        await checkRestrictedRoles(session.user.id);
-        await fetchUserEquipo(session.user.id);
-        return;
-      }
-    } catch (e) {
-      console.error('Error getting session:', e);
-    }
-    
-    // Fallback: use cached session (offline or session fetch failed)
-    try {
-      const cachedSession = await getCachedSession();
-      if (cachedSession) {
-        setUser({ id: cachedSession.userId, email: cachedSession.email });
-        setCheckingRole(false);
-        await fetchUserEquipo(cachedSession.userId);
-        return;
-      }
-    } catch (e) {
-      console.error('Error loading cached session:', e);
-    }
-    
-    toast.error("Debes iniciar sesión para registrar capturas");
-    navigate("/auth");
-  };
-
-  const checkRestrictedRoles = async (userId: string) => {
-    const restrictedRoles: Array<"ADMIN" | "JUEZ" | "FINANZAS" | "MARKETING"> = ["ADMIN", "JUEZ", "FINANZAS", "MARKETING"];
-    
-    const { data } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .in("role", restrictedRoles);
-
-    if (data && data.length > 0) {
-      setHasRestrictedRole(true);
-    }
-    setCheckingRole(false);
-  };
-
   const fetchUserEquipo = async (userId: string) => {
-    // Try cached data first as fallback
+    setLoadingEquipo(true);
+
     const tryCache = async (): Promise<boolean> => {
       const cachedEquipoId = await getCachedUserEquipo(userId);
       if (cachedEquipoId) {
@@ -128,26 +96,15 @@ export default function RegistrarCaptura() {
       if (!loaded) {
         toast.error("Sin conexión. No se puede verificar tu equipo.");
       }
+      setLoadingEquipo(false);
       return;
     }
 
     try {
-      // Use torneoActivo if already loaded instead of a separate query
-      const torneoId = torneoActivo?.id;
-      let activeTorneoId = torneoId;
-
+      const activeTorneoId = torneoActivo?.id;
       if (!activeTorneoId) {
-        const { data: torneoData, error: torneoError } = await supabase
-          .from("torneos")
-          .select("id")
-          .eq("activo", true)
-          .eq("finalizado", false)
-          .limit(1)
-          .single();
-
-        if (torneoError) throw torneoError;
-        if (!torneoData) return; // No torneo — loadingTorneo will handle UI
-        activeTorneoId = torneoData.id;
+        setLoadingEquipo(false);
+        return;
       }
 
       const { data: participantes, error: partError } = await supabase
@@ -176,123 +133,28 @@ export default function RegistrarCaptura() {
         });
 
         if (participantesConPago.length > 0) {
-          const equipoId = participantesConPago[0].equipo_id;
-          setEquipoId(equipoId);
-          await cacheUserEquipo(userId, equipoId);
+          const eqId = participantesConPago[0].equipo_id;
+          setEquipoId(eqId);
+          await cacheUserEquipo(userId, eqId);
+          setLoadingEquipo(false);
           return;
         }
       }
 
-      toast.error("No tienes un equipo inscrito en el torneo actual. Por favor completa tu inscripción.");
-      navigate("/inscripcion");
+      // No paid inscription found — try cache before redirecting
+      const cached = await tryCache();
+      if (!cached) {
+        toast.error("No tienes un equipo inscrito en el torneo actual.");
+        navigate("/inscripcion");
+      }
     } catch (error) {
       console.error("Error fetching user equipo:", error);
-      // Network error — try cache
       const loaded = await tryCache();
       if (!loaded) {
         toast.error("Sin conexión. No se pudo verificar tu equipo.");
       }
-    }
-  };
-
-  const loadCachedTorneo = async (): Promise<boolean> => {
-    try {
-      const cachedTorneos = await getCachedTorneos();
-      const activeTorneo = cachedTorneos.find(t => t.activo && !t.finalizado && !t.cerrado_capturas);
-      if (activeTorneo) {
-        setTorneoActivo(activeTorneo);
-        return true;
-      }
-    } catch (e) {
-      console.error('Error loading cached torneo:', e);
-    }
-    return false;
-  };
-
-  const fetchTorneoActivo = async () => {
-    setLoadingTorneo(true);
-    // Always try cache first if offline
-    if (!isOnline) {
-      await loadCachedTorneo();
-      setLoadingTorneo(false);
-      return;
-    }
-
-    try {
-      const { data, error } = await supabase
-        .from("torneos")
-        .select("*")
-        .eq("activo", true)
-        .eq("finalizado", false)
-        .eq("cerrado_capturas", false)
-        .order("created_at", { ascending: false })
-        .limit(1);
-      
-      if (error) throw error;
-
-      if (data && data.length > 0) {
-        setTorneoActivo(data[0]);
-        await cacheTorneoData(data[0]);
-      }
-    } catch (error) {
-      console.error("Error fetching torneo activo:", error);
-      await loadCachedTorneo();
     } finally {
-      setLoadingTorneo(false);
-    }
-  };
-
-  const uploadMedia = async (capturaId: string): Promise<boolean> => {
-    if (mediaFiles.length === 0 || !user) return true;
-
-    setUploading(true);
-    try {
-      for (const mediaFile of mediaFiles) {
-        const fileExt = mediaFile.file.name.split('.').pop();
-        const fileName = `${user.id}/${Date.now()}_${Math.random().toString(36).substr(2, 9)}.${fileExt}`;
-        
-        const { error: uploadError } = await supabase.storage
-          .from('capturas')
-          .upload(fileName, mediaFile.file);
-
-        if (uploadError) throw uploadError;
-
-        // Insert into captura_media table
-        const { error: insertError } = await supabase
-          .from('captura_media')
-          .insert({
-            captura_id: capturaId,
-            media_url: fileName,
-            media_type: mediaFile.type,
-            original_filename: mediaFile.file.name,
-            file_size_bytes: mediaFile.file.size,
-            original_date: mediaFile.originalDate?.toISOString() || null,
-          });
-
-        if (insertError) throw insertError;
-      }
-
-      // Also set the first media as the primary media_url in capturas table for backwards compatibility
-      if (mediaFiles.length > 0) {
-        const firstFile = mediaFiles[0];
-        const fileExt = firstFile.file.name.split('.').pop();
-        const primaryUrl = `${user.id}/${Date.now()}_primary.${fileExt}`;
-        
-        // Note: The files are already uploaded above, we just update the primary reference
-        // Using the first uploaded file's path
-        await supabase
-          .from('capturas')
-          .update({ media_url: `${user.id}/` }) // Will be set properly on insert
-          .eq('id', capturaId);
-      }
-
-      return true;
-    } catch (error: any) {
-      console.error("Error al subir archivos:", error);
-      toast.error("Error al subir los archivos");
-      return false;
-    } finally {
-      setUploading(false);
+      setLoadingEquipo(false);
     }
   };
 
@@ -317,7 +179,6 @@ export default function RegistrarCaptura() {
     setLoading(true);
     
     try {
-      // If offline, save locally (only first file for now)
       if (!isOnline) {
         await saveOfflineCaptura(
           {
@@ -340,7 +201,6 @@ export default function RegistrarCaptura() {
         return;
       }
 
-      // Online flow - first create the captura
       const { data: captura, error: capturaError } = await supabase
         .from("capturas")
         .insert({
@@ -352,14 +212,13 @@ export default function RegistrarCaptura() {
           tipo: formData.tipo,
           longitud_in: null,
           estado: "REPORTADO",
-          media_url: null, // Will be updated after media upload
+          media_url: null,
         })
         .select()
         .single();
 
       if (capturaError) throw capturaError;
 
-      // Now upload all media files
       let allMediaUploaded = true;
       for (let i = 0; i < mediaFiles.length; i++) {
         const mediaFile = mediaFiles[i];
@@ -376,7 +235,6 @@ export default function RegistrarCaptura() {
           continue;
         }
 
-        // Insert into captura_media table
         const { error: insertError } = await supabase
           .from('captura_media')
           .insert({
@@ -392,7 +250,6 @@ export default function RegistrarCaptura() {
           console.error("Error inserting media record:", insertError);
         }
 
-        // Set first file as primary media_url
         if (i === 0) {
           await supabase
             .from('capturas')
@@ -442,27 +299,12 @@ export default function RegistrarCaptura() {
       tipo: "PESAJE",
       longitud_in: "",
     });
-    // Clean up preview URLs
     mediaFiles.forEach(f => URL.revokeObjectURL(f.preview));
     setMediaFiles([]);
   };
 
-  // Loading while checking role
-  if (checkingRole) {
-    return (
-      <Layout>
-        <div className="container py-12 flex items-center justify-center min-h-[60vh]">
-          <div className="text-center space-y-4">
-            <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
-            <p className="text-muted-foreground">Verificando permisos...</p>
-          </div>
-        </div>
-      </Layout>
-    );
-  }
-
-  // Usuario con rol restringido (admin, juez, finanzas, marketing)
-  if (hasRestrictedRole) {
+  // Staff restriction
+  if (isStaff) {
     return (
       <Layout>
         <div className="container py-12">
@@ -470,19 +312,13 @@ export default function RegistrarCaptura() {
             <Card>
               <CardHeader className="text-center">
                 <ShieldAlert className="h-16 w-16 text-red-500 mx-auto mb-4" />
-                <CardTitle className="text-2xl">
-                  No puedes registrar capturas
-                </CardTitle>
+                <CardTitle className="text-2xl">No puedes registrar capturas</CardTitle>
                 <CardDescription className="text-base">
                   Los usuarios con roles de staff (Admin, Juez, Finanzas o Marketing) no pueden inscribir equipos ni registrar capturas.
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                <Button 
-                  variant="outline" 
-                  className="w-full"
-                  onClick={() => navigate("/")}
-                >
+                <Button variant="outline" className="w-full" onClick={() => navigate("/")}>
                   Volver al Inicio
                 </Button>
               </CardContent>
@@ -493,7 +329,7 @@ export default function RegistrarCaptura() {
     );
   }
 
-  if (!torneoActivo && !loadingTorneo) {
+  if (!torneoActivo) {
     return (
       <Layout>
         <div className="container mx-auto px-4 py-8">
@@ -502,8 +338,8 @@ export default function RegistrarCaptura() {
               <CardTitle>No hay torneos disponibles</CardTitle>
               <CardDescription>
                 {isOnline 
-                  ? "Actualmente no hay torneos aceptando nuevas capturas. El registro puede estar cerrado para revisión de jueces o el torneo puede estar finalizado."
-                  : "No se pudo cargar la información del torneo. Intenta de nuevo cuando tengas conexión a internet."
+                  ? "Actualmente no hay torneos aceptando nuevas capturas."
+                  : "No se pudo cargar la información del torneo. Intenta de nuevo cuando tengas conexión."
                 }
               </CardDescription>
             </CardHeader>
@@ -513,13 +349,13 @@ export default function RegistrarCaptura() {
     );
   }
 
-  if (loadingTorneo) {
+  if (loadingEquipo) {
     return (
       <Layout>
         <div className="container py-12 flex items-center justify-center min-h-[60vh]">
           <div className="text-center space-y-4">
             <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
-            <p className="text-muted-foreground">Cargando torneo...</p>
+            <p className="text-muted-foreground">Verificando equipo...</p>
           </div>
         </div>
       </Layout>
@@ -530,12 +366,10 @@ export default function RegistrarCaptura() {
     <Layout>
       <div className="container mx-auto px-4 py-8">
         <div className="max-w-2xl mx-auto space-y-4">
-          {/* Offline Status Card */}
           {(!isOnline || pendingSync > 0) && (
             <OfflineIndicator variant="full" />
           )}
 
-          {/* Pending Offline Capturas */}
           {offlineCapturas.length > 0 && (
             <Card className="border-warning">
               <CardHeader className="pb-2">
@@ -605,10 +439,9 @@ export default function RegistrarCaptura() {
                             </SelectContent>
                           </Select>
                         </div>
-
                         <div className="p-3 bg-muted rounded-lg">
                           <p className="text-sm text-muted-foreground">
-                            Torneo Junior: todas las capturas son de liberación (Catch & Release). Los puntos se asignan automáticamente según la especie.
+                            Torneo Junior: todas las capturas son de liberación (Catch & Release).
                           </p>
                         </div>
                       </>
@@ -672,7 +505,6 @@ export default function RegistrarCaptura() {
                   );
                 })()}
 
-                {/* Multi Media Uploader */}
                 <MultiMediaUploader
                   files={mediaFiles}
                   onFilesChange={setMediaFiles}
