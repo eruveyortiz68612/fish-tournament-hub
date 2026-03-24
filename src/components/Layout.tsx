@@ -39,6 +39,7 @@ const Layout = ({ children }: LayoutProps) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeTorneoModalidad, setActiveTorneoModalidad] = useState<string | null>(null);
   const [bootstrapComplete, setBootstrapComplete] = useState(false);
+  const [showSkipButton, setShowSkipButton] = useState(false);
   
   const { isOnline, cacheSession, getCachedSession, getCachedProfile, getCachedRoles, clearCachedSession } = useOffline();
 
@@ -72,6 +73,9 @@ const Layout = ({ children }: LayoutProps) => {
     }
   };
 
+  const withTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+    Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
+
   const hydrateAuthenticatedUser = async (session: any) => {
     if (!session?.user) return;
 
@@ -79,9 +83,9 @@ const Layout = ({ children }: LayoutProps) => {
     await cacheSession(session);
 
     await Promise.allSettled([
-      fetchProfile(session.user.id),
-      fetchRoles(session.user.id),
-      checkInscription(session.user.id),
+      withTimeout(fetchProfile(session.user.id), 4000, undefined),
+      withTimeout(fetchRoles(session.user.id), 4000, undefined),
+      withTimeout(checkInscription(session.user.id), 4000, undefined),
     ]);
   };
 
@@ -112,33 +116,46 @@ const Layout = ({ children }: LayoutProps) => {
   };
 
   useEffect(() => {
+    const skipTimer = setTimeout(() => setShowSkipButton(true), 5000);
+
     const bootstrapLayout = async () => {
-      // Run in parallel so offline cache loads fast
-      const authPromise = (async () => {
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          if (session?.user) {
-            await hydrateAuthenticatedUser(session);
-            return true;
+      try {
+        await withTimeout((async () => {
+          const authPromise = (async () => {
+            try {
+              const result = await withTimeout(
+                supabase.auth.getSession(),
+                5000,
+                { data: { session: null } } as any
+              );
+              const session = result?.data?.session;
+              if (session?.user) {
+                await hydrateAuthenticatedUser(session);
+                return true;
+              }
+            } catch {}
+            return false;
+          })();
+
+          const [authOk] = await Promise.all([
+            authPromise,
+            loadActiveTorneoModalidad(),
+          ]);
+
+          if (!authOk) {
+            await loadCachedUserData();
           }
-        } catch {}
-        return false;
-      })();
-
-      const [authOk] = await Promise.all([
-        authPromise,
-        loadActiveTorneoModalidad(),
-      ]);
-
-      if (!authOk) {
+        })(), 8000, undefined);
+      } catch {
         await loadCachedUserData();
+      } finally {
+        setBootstrapComplete(true);
+        clearTimeout(skipTimer);
       }
-      setBootstrapComplete(true);
     };
 
     void bootstrapLayout();
 
-    // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         if (session?.user) {
@@ -155,7 +172,10 @@ const Layout = ({ children }: LayoutProps) => {
       }
     );
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(skipTimer);
+    };
   }, []);
 
   const fetchProfile = async (userId: string) => {
@@ -229,6 +249,18 @@ const Layout = ({ children }: LayoutProps) => {
         <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
         <p className="text-lg font-medium text-foreground">Cargando información...</p>
         <p className="text-sm text-muted-foreground mt-1">Por favor espera un momento</p>
+        {showSkipButton && (
+          <Button
+            variant="outline"
+            className="mt-6"
+            onClick={async () => {
+              await loadCachedUserData();
+              setBootstrapComplete(true);
+            }}
+          >
+            Continuar sin conexión
+          </Button>
+        )}
       </div>
     );
   }
