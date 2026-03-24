@@ -378,7 +378,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     return (
       <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-background">
         <img
-          src="/masters-logo.png"
+          src={mastersLogo}
           alt="Masters del Golfo"
           className="h-20 w-auto mb-6 animate-pulse"
           onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
