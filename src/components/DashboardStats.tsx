@@ -82,24 +82,24 @@ export const DashboardStats = () => {
     try {
       const [inscResult, totalResult, pendResult, valResult] = await Promise.allSettled([
         withTimeout(
-          supabase.from("inscripciones").select("equipo_id").eq("torneo_id", torneoId).eq("estado_pago", "PAGADO").then(r => r),
+          Promise.resolve(supabase.from("inscripciones").select("equipo_id").eq("torneo_id", torneoId).eq("estado_pago", "PAGADO")),
           4000,
-          { data: null, error: null }
+          { data: null, error: null } as any
         ),
         withTimeout(
-          supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).then(r => r),
+          Promise.resolve(supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId)),
           4000,
-          { count: null, error: null }
+          { count: null, error: null } as any
         ),
         withTimeout(
-          supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["REPORTADO", "EN_BASCULA"]).then(r => r),
+          Promise.resolve(supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["REPORTADO", "EN_BASCULA"])),
           4000,
-          { count: null, error: null }
+          { count: null, error: null } as any
         ),
         withTimeout(
-          supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["VALIDADO", "PUBLICADO"]).then(r => r),
+          Promise.resolve(supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["VALIDADO", "PUBLICADO"])),
           4000,
-          { count: null, error: null }
+          { count: null, error: null } as any
         ),
       ]);
 
