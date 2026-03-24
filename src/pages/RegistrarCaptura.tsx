@@ -491,7 +491,7 @@ export default function RegistrarCaptura() {
     );
   }
 
-  if (!torneoActivo && isOnline) {
+  if (!torneoActivo && !loadingTorneo) {
     return (
       <Layout>
         <div className="container mx-auto px-4 py-8">
@@ -499,10 +499,26 @@ export default function RegistrarCaptura() {
             <CardHeader>
               <CardTitle>No hay torneos disponibles</CardTitle>
               <CardDescription>
-                Actualmente no hay torneos aceptando nuevas capturas. El registro puede estar cerrado para revisión de jueces o el torneo puede estar finalizado.
+                {isOnline 
+                  ? "Actualmente no hay torneos aceptando nuevas capturas. El registro puede estar cerrado para revisión de jueces o el torneo puede estar finalizado."
+                  : "No se pudo cargar la información del torneo. Intenta de nuevo cuando tengas conexión a internet."
+                }
               </CardDescription>
             </CardHeader>
           </Card>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (loadingTorneo) {
+    return (
+      <Layout>
+        <div className="container py-12 flex items-center justify-center min-h-[60vh]">
+          <div className="text-center space-y-4">
+            <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
+            <p className="text-muted-foreground">Cargando torneo...</p>
+          </div>
         </div>
       </Layout>
     );

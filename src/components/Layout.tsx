@@ -222,6 +222,17 @@ const Layout = ({ children }: LayoutProps) => {
     </Link>
   );
 
+  if (!bootstrapComplete) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background">
+        <img src={mastersLogo} alt="Masters del Golfo" className="h-20 w-auto mb-6 animate-pulse" />
+        <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
+        <p className="text-lg font-medium text-foreground">Cargando información...</p>
+        <p className="text-sm text-muted-foreground mt-1">Por favor espera un momento</p>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       {/* Header */}
