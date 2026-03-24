@@ -1,37 +1,35 @@
 
 
-## Plan: Login offline con email y contraseña
+## Diagnóstico
 
-### Problema
-Hoy, aunque exista una sesión cacheada, el usuario ve "Necesitas estar en línea para iniciar sesión" y el login offline solo funciona si hay sesión cacheada sin importar qué credenciales ponga. El usuario quiere poder escribir su email y contraseña sin internet y entrar.
+El login se congela en "Cargando..." en el teléfono porque:
 
-### Solución
-Guardar un hash de las credenciales (email + contraseña) en IndexedDB cada vez que el usuario inicia sesión online exitosamente. Cuando esté offline, verificar las credenciales ingresadas contra el hash almacenado usando Web Crypto API (SHA-256). Si coinciden y hay sesión cacheada, permitir la entrada.
+1. `isOnline` arranca en `true` por defecto
+2. En móvil con señal débil/intermitente, la verificación de conectividad (`checkRealConnectivity`) tarda hasta 3s, pero el formulario ya está disponible
+3. Al presionar "Iniciar Sesión", como `isOnline` es `true`, entra al flujo online y llama `supabase.auth.signInWithPassword` — que **no tiene timeout** y se queda colgado indefinidamente esperando respuesta del servidor
+4. El botón muestra "Cargando..." para siempre
 
-### Archivos a modificar
+En computadora funciona porque la conexión es estable y responde rápido.
 
-1. **`src/lib/offlineDB.ts`**
-   - Agregar funciones `saveCredentialHash(email, hash)` y `getCredentialHash(email)` que almacenen/lean del store `user_cache` con key `cred_{email}`.
+## Solución
 
-2. **`src/pages/Auth.tsx`**
-   - Crear función `hashCredentials(email, password)` usando `crypto.subtle.digest('SHA-256', ...)`.
-   - En `handleSignIn` exitoso (online): guardar el hash de las credenciales en IndexedDB.
-   - En `handleSignIn` offline: verificar el hash ingresado contra el almacenado. Si coincide y hay sesión cacheada para ese email, navegar a `/`.
-   - Cambiar el banner offline de "Necesitas estar en línea" a "Modo offline. Puedes entrar con credenciales guardadas."
+Agregar un timeout al intento de login online. Si no responde en 8 segundos, intentar automáticamente el flujo offline con credenciales locales.
 
-### Flujo
+### Cambios en `src/pages/Auth.tsx`
+
+1. **Envolver `signInWithPassword` con `Promise.race` y un timeout de 8 segundos**
+2. **Si el timeout se dispara o hay error de red**: ejecutar la misma lógica offline (comparar hash + sesión cacheada) como fallback automático
+3. **Extraer la lógica de login offline a una función reutilizable** (`tryOfflineLogin`) para no duplicar código
+
 ```text
-Login online exitoso:
-  hash(email + password) → guardar en IndexedDB
-
-Login offline:
-  hash(email + password) → comparar con IndexedDB
-  Si coincide + hay sesión cacheada → navegar a /
-  Si no coincide → "Credenciales incorrectas"
-  Si no hay hash guardado → "Nunca has iniciado sesión en este dispositivo"
+handleSignIn:
+  tryOnlineLogin (con timeout 8s)
+    ├─ éxito → guardar hash, navegar
+    └─ timeout o error de red → tryOfflineLogin()
+        ├─ hash coincide + sesión cacheada → navegar
+        └─ falla → mostrar error apropiado
 ```
 
-### Seguridad
-- Se usa SHA-256 con salt (email) para el hash. No se almacena la contraseña en texto plano.
-- El hash solo sirve para verificación local; la sesión real viene del cache de Supabase.
+### Archivos a modificar
+- `src/pages/Auth.tsx` — único archivo
 
