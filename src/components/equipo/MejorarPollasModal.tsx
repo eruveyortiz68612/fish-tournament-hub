@@ -185,8 +185,9 @@ export function MejorarPollasModal({
 
   const pollasSeleccionadas = pollasDisponibles.filter(p => selectedPollas.includes(p.id));
   const totalAPagar = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
-  const comisionStripeMonto = Math.round((totalAPagar * 0.036) + 300);
-  const totalConComision = totalAPagar + comisionStripeMonto;
+  // Stripe temporarily disabled
+  const comisionStripeMonto = 0;
+  const totalConComision = totalAPagar;
 
   const handleContinueToPayment = () => {
     if (selectedPollas.length === 0) {
@@ -560,30 +561,11 @@ export function MejorarPollasModal({
                 <div className="bg-muted/50 rounded-lg p-4 mb-4">
                   <p className="text-sm text-muted-foreground">Pollas seleccionadas: {selectedPollas.length}</p>
                   <p className="text-lg font-medium">
-                    Subtotal: ${(totalAPagar / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Al pagar con tarjeta se agrega comisión de procesamiento (3.6% + $3.00): ${(comisionStripeMonto / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
+                    Total: ${(totalAPagar / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
                   </p>
                 </div>
 
-                <Card 
-                  className="cursor-pointer hover:border-primary transition-colors"
-                  onClick={() => handleSelectPaymentMethod("stripe")}
-                >
-                  <CardContent className="p-4 flex items-center gap-4">
-                    <div className="p-3 bg-primary/10 rounded-full">
-                      <CreditCard className="h-6 w-6 text-primary" />
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-medium">Pagar con Tarjeta</p>
-                      <p className="text-sm text-muted-foreground">Visa, Mastercard, American Express</p>
-                    </div>
-                    {processing && paymentMethod === "stripe" && (
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                    )}
-                  </CardContent>
-                </Card>
+                {/* Stripe temporarily disabled */}
 
                 <Card 
                   className="cursor-pointer hover:border-primary transition-colors"

@@ -20,7 +20,7 @@ export function MetodoPagoSelection({
   loading,
   total,
 }: MetodoPagoSelectionProps) {
-  const [metodoPago, setMetodoPago] = useState<"stripe" | "transferencia">("stripe");
+  const [metodoPago, setMetodoPago] = useState<"stripe" | "transferencia">("transferencia");
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
@@ -60,9 +60,9 @@ export function MetodoPagoSelection({
     onSubmit(metodoPago, comprobanteFile || undefined);
   };
 
-  // Comisión de Stripe: 3.6% + $3 MXN (300 centavos)
-  const comisionStripe = Math.round((total * 0.036) + 300);
-  const totalConComision = metodoPago === "stripe" ? total + comisionStripe : total;
+  // Stripe disabled temporarily
+  const comisionStripe = 0;
+  const totalConComision = total;
 
   return (
     <Card>
@@ -71,47 +71,18 @@ export function MetodoPagoSelection({
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="text-center p-4 bg-muted/50 rounded-lg">
-          {metodoPago === "stripe" ? (
-            <div className="space-y-1">
-              <p className="text-sm text-muted-foreground">Subtotal</p>
-              <p className="text-xl font-semibold">${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</p>
-              <p className="text-sm text-muted-foreground">
-                Comisión por procesamiento (3.6% + $3.00): <span className="font-medium">${(comisionStripe / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
-              </p>
-              <p className="text-3xl font-bold text-primary">
-                ${(totalConComision / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
-              </p>
-              <p className="text-xs text-muted-foreground">Total con comisión</p>
-            </div>
-          ) : (
-            <>
-              <p className="text-sm text-muted-foreground">Total a pagar</p>
-              <p className="text-3xl font-bold text-primary">
-                ${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
-              </p>
-            </>
-          )}
+            <p className="text-sm text-muted-foreground">Total a pagar</p>
+            <p className="text-3xl font-bold text-primary">
+              ${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
+            </p>
         </div>
 
+        {/* Stripe temporarily disabled */}
         <RadioGroup
           value={metodoPago}
           onValueChange={(value) => setMetodoPago(value as "stripe" | "transferencia")}
           className="space-y-4"
         >
-          <div className={`flex items-start space-x-4 p-4 rounded-lg border-2 transition-colors cursor-pointer ${
-            metodoPago === "stripe" ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground/30"
-          }`}>
-            <RadioGroupItem value="stripe" id="stripe" className="mt-1" />
-            <Label htmlFor="stripe" className="flex-1 cursor-pointer">
-              <div className="flex items-center gap-2 mb-1">
-                <CreditCard className="h-5 w-5" />
-                <span className="font-semibold">Tarjeta de Crédito/Débito</span>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Pago seguro con Stripe. Tu inscripción se confirma inmediatamente.
-              </p>
-            </Label>
-          </div>
 
           <div className={`flex items-start space-x-4 p-4 rounded-lg border-2 transition-colors cursor-pointer ${
             metodoPago === "transferencia" ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground/30"
