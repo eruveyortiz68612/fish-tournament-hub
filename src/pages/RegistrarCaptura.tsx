@@ -132,20 +132,22 @@ export default function RegistrarCaptura() {
     }
 
     try {
-      const { data: torneoData, error: torneoError } = await supabase
-        .from("torneos")
-        .select("id")
-        .eq("activo", true)
-        .eq("finalizado", false)
-        .limit(1)
-        .single();
+      // Use torneoActivo if already loaded instead of a separate query
+      const torneoId = torneoActivo?.id;
+      let activeTorneoId = torneoId;
 
-      if (torneoError) throw torneoError;
+      if (!activeTorneoId) {
+        const { data: torneoData, error: torneoError } = await supabase
+          .from("torneos")
+          .select("id")
+          .eq("activo", true)
+          .eq("finalizado", false)
+          .limit(1)
+          .single();
 
-      if (!torneoData) {
-        toast.error("No hay un torneo activo en este momento.");
-        navigate("/inscripcion");
-        return;
+        if (torneoError) throw torneoError;
+        if (!torneoData) return; // No torneo — loadingTorneo will handle UI
+        activeTorneoId = torneoData.id;
       }
 
       const { data: participantes, error: partError } = await supabase
