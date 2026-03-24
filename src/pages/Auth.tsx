@@ -28,22 +28,40 @@ const Auth = () => {
   const [nombre, setNombre] = useState("");
   const { isOnline, getCachedSession, cacheSession } = useOffline();
   const isMounted = useRef(true);
+  const sessionAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     isMounted.current = true;
     return () => { isMounted.current = false; };
   }, []);
 
+  // Cancel any pending checkSession request — called before login
+  const cancelPendingRequests = useCallback(() => {
+    if (sessionAbortRef.current) {
+      console.log("[Auth] aborting pending checkSession request");
+      sessionAbortRef.current.abort();
+      sessionAbortRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
+    const abortController = new AbortController();
+    sessionAbortRef.current = abortController;
+
     const checkSession = async () => {
       try {
         console.log("[Auth] checkSession start");
         const sessionResult = await Promise.race([
           supabase.auth.getSession(),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('getSession timeout')), 5000)
-          )
+          new Promise<never>((_, reject) => {
+            const tid = setTimeout(() => reject(new Error('getSession timeout')), 5000);
+            abortController.signal.addEventListener('abort', () => {
+              clearTimeout(tid);
+              reject(new Error('aborted'));
+            });
+          })
         ]);
+        if (abortController.signal.aborted) return;
         const session = sessionResult.data?.session;
         if (session && isMounted.current) {
           console.log("[Auth] active session found, navigating");
@@ -52,9 +70,11 @@ const Auth = () => {
           return;
         }
       } catch (err) {
+        if (abortController.signal.aborted) return;
         console.log("[Auth] checkSession error/timeout:", (err as Error)?.message);
       }
 
+      if (abortController.signal.aborted) return;
       const cached = await getCachedSession();
       if (cached && isMounted.current) {
         console.log("[Auth] cached session found, navigating");
@@ -74,7 +94,10 @@ const Auth = () => {
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      abortController.abort();
+      subscription.unsubscribe();
+    };
   }, [navigate]);
 
   const handleSignUp = async (e: React.FormEvent) => {
