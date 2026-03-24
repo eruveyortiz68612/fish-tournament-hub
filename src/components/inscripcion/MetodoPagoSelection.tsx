@@ -60,9 +60,9 @@ export function MetodoPagoSelection({
     onSubmit(metodoPago, comprobanteFile || undefined);
   };
 
-  // Comisión de Stripe: 3.6% + $3 MXN (300 centavos)
-  const comisionStripe = Math.round((total * 0.036) + 300);
-  const totalConComision = metodoPago === "stripe" ? total + comisionStripe : total;
+  // Stripe disabled temporarily
+  const comisionStripe = 0;
+  const totalConComision = total;
 
   return (
     <Card>
