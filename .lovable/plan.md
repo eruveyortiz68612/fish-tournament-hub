@@ -1,31 +1,39 @@
 
 
-# Plan: Funcionalidad Offline Completa para Pescadores — COMPLETADO ✅
+## Plan: Corregir ingreso offline a la app
 
-## Cambios implementados
+### Problema
+Cuando el usuario abre la app sin internet, `Auth.tsx` llama `supabase.auth.getSession()` que lanza un error "failed to fetch". El código no tiene `.catch()`, así que nunca llega a verificar la sesión cacheada en IndexedDB. El usuario ve el error y no puede entrar.
 
-### 1. Sesión de usuario persistente offline
-- `offlineDB.ts`: Agregado store `session_cache` (DB_VERSION 2) con métodos `cacheSession`, `getCachedSession`, `clearSession`
-- `useOffline.ts`: Nuevas funciones `cacheSession`, `getCachedSession`, `getCachedProfile`, `getCachedRoles`, `clearCachedSession`
-- `Layout.tsx`: Al autenticarse, cachea sesión/perfil/roles. Offline usa datos cacheados sin redirigir a `/auth`
-- `RegistrarCaptura.tsx`: `checkAuth` usa sesión cacheada cuando está offline
+### Solución
+Envolver la llamada a `getSession()` en `Auth.tsx` con un try/catch. Si falla (sin internet), verificar la sesión cacheada en IndexedDB. Si existe una sesión cacheada, redirigir al usuario a la página principal.
 
-### 2. Cacheo proactivo de datos al estar online
-- `Index.tsx`: Cachea todos los torneos activos al cargarlos exitosamente
-- `MiEquipo.tsx`: Cachea equipo/participantes/inscripción completa al cargar
+### Archivo a modificar
+- **`src/pages/Auth.tsx`**: Agregar try/catch alrededor de `supabase.auth.getSession()` en el `useEffect`. Si hay error de red, usar `getCachedSession()` como fallback y navegar a `/` si existe sesión cacheada.
 
-### 3. Fallbacks offline en páginas clave
-- `Index.tsx`: Si falla la carga, muestra torneos cacheados con banner amarillo "Datos guardados localmente"
-- `MiEquipo.tsx`: Si está offline, muestra datos cacheados del equipo con banner
-- `RegistrarCaptura.tsx`: Usa sesión cacheada para no redirigir a auth
+### Cambio específico
+```typescript
+const checkSession = async () => {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session) {
+      navigate("/");
+      return;
+    }
+  } catch {
+    // Network error - check cached session
+  }
 
-### 4. Soporte multi-media en sync queue
-- `OfflineCaptura`: Nuevos campos `media_blobs[]` y `media_filenames[]`
-- `syncCaptura`: Sube TODOS los archivos media (no solo el primero), inserta en `captura_media`
-- `saveOfflineCaptura`: Acepta `File[]` en lugar de un solo `File`
-- `RegistrarCaptura.tsx`: Pasa todos los archivos al guardar offline
+  // If offline or no active session, check cache
+  if (!isOnline) {
+    const cached = await getCachedSession();
+    if (cached) {
+      navigate("/");
+      return;
+    }
+  }
+};
+```
 
-### 5. OfflineBadge global mejorado
-- Badge flotante ahora es un botón clickeable que dispara sincronización manual
-- Muestra texto descriptivo ("X pendientes", "Sin conexión", "Sincronizando...")
-- Hover/active states para mejor feedback táctil
+Esto permite que un usuario que previamente inició sesión con internet pueda seguir usando la app cuando pierde conexión.
+
