@@ -18,7 +18,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X, PiggyBank } from "lucide-react";
+import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X, PiggyBank, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
