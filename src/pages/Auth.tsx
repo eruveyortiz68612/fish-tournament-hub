@@ -30,12 +30,12 @@ const Auth = () => {
 
   const { user, isOnline, offline } = useAppBootstrap();
 
-  // If bootstrap already found a session, redirect immediately
-  if (user) {
-    // Use a timeout to avoid state update during render
-    setTimeout(() => navigate("/"), 0);
-    return null;
-  }
+  // If bootstrap already found a session, redirect
+  useEffect(() => {
+    if (user) {
+      navigate("/");
+    }
+  }, [user, navigate]);
 
   const tryOfflineLogin = async (): Promise<boolean> => {
     const inputHash = await hashCredentials(email, password);
