@@ -91,16 +91,35 @@ const Auth = () => {
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const cached = await getCachedSession();
-
-    if (!isOnline && cached) {
-      toast.success("Entrando con la sesión guardada localmente.");
-      navigate("/");
-      return;
-    }
-
     if (!isOnline) {
-      toast.error("No hay conexión a internet y no existe una sesión guardada en este dispositivo.");
+      setLoading(true);
+      try {
+        const inputHash = await hashCredentials(email, password);
+        const storedHash = await offlineDB.getCredentialHash(email);
+
+        if (!storedHash) {
+          toast.error("Nunca has iniciado sesión en este dispositivo. Conéctate a internet la primera vez.");
+          return;
+        }
+
+        if (inputHash !== storedHash) {
+          toast.error("Email o contraseña incorrectos.");
+          return;
+        }
+
+        const cached = await getCachedSession();
+        if (!cached) {
+          toast.error("No hay sesión guardada. Conéctate a internet para iniciar sesión.");
+          return;
+        }
+
+        toast.success("Entrando en modo offline con credenciales verificadas.");
+        navigate("/");
+      } catch (err) {
+        toast.error("Error al verificar credenciales offline.");
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -113,6 +132,10 @@ const Auth = () => {
       });
 
       if (error) throw error;
+
+      // Save credential hash for offline login
+      const credHash = await hashCredentials(email, password);
+      await offlineDB.saveCredentialHash(email, credHash);
       
       toast.success("Sesión iniciada correctamente");
     } catch (error: any) {
