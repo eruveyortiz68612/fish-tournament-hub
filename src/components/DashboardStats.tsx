@@ -1,117 +1,123 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users, Trophy, Clock, TrendingUp } from "lucide-react";
+import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 interface Stats {
-  equiposInscritos: number;
-  capturasTotales: number;
-  capturasPendientes: number;
-  capturasValidadas: number;
+  equiposInscritos: number | string;
+  capturasTotales: number | string;
+  capturasPendientes: number | string;
+  capturasValidadas: number | string;
   torneoNombre: string;
 }
 
+// Timeout helper
+function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
 export const DashboardStats = () => {
+  const { torneoActivo, isOnline } = useAppBootstrap();
+
   const [stats, setStats] = useState<Stats>({
-    equiposInscritos: 0,
-    capturasTotales: 0,
-    capturasPendientes: 0,
-    capturasValidadas: 0,
-    torneoNombre: "",
+    equiposInscritos: "—",
+    capturasTotales: "—",
+    capturasPendientes: "—",
+    capturasValidadas: "—",
+    torneoNombre: torneoActivo?.nombre || "No hay torneo activo",
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!!torneoActivo && isOnline);
+  const channelRef = useRef<any>(null);
 
   useEffect(() => {
-    fetchStats();
+    if (!torneoActivo) {
+      setStats({
+        equiposInscritos: 0,
+        capturasTotales: 0,
+        capturasPendientes: 0,
+        capturasValidadas: 0,
+        torneoNombre: "No hay torneo activo",
+      });
+      setLoading(false);
+      return;
+    }
 
-    // Suscripción a cambios en tiempo real
-    const channel = supabase
+    // Set torneo name immediately
+    setStats(prev => ({ ...prev, torneoNombre: torneoActivo.nombre }));
+
+    if (!isOnline) {
+      // Offline — show placeholders, no fetch
+      setStats({
+        equiposInscritos: "—",
+        capturasTotales: "—",
+        capturasPendientes: "—",
+        capturasValidadas: "—",
+        torneoNombre: torneoActivo.nombre,
+      });
+      setLoading(false);
+      return;
+    }
+
+    fetchStats(torneoActivo.id, torneoActivo.nombre);
+
+    // Realtime only if online
+    channelRef.current = supabase
       .channel('dashboard-stats-changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'equipos'
-        },
-        () => fetchStats()
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'capturas'
-        },
-        () => fetchStats()
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'equipos' }, () => fetchStats(torneoActivo.id, torneoActivo.nombre))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'capturas' }, () => fetchStats(torneoActivo.id, torneoActivo.nombre))
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
-  const fetchStats = async () => {
-    try {
-      // Obtener el torneo activo
-      const { data: torneoActivo } = await supabase
-        .from("torneos")
-        .select("id, nombre")
-        .eq("activo", true)
-        .eq("finalizado", false)
-        .maybeSingle();
-
-      if (!torneoActivo) {
-        setStats({
-          equiposInscritos: 0,
-          capturasTotales: 0,
-          capturasPendientes: 0,
-          capturasValidadas: 0,
-          torneoNombre: "No hay torneo activo",
-        });
-        setLoading(false);
-        return;
+      if (channelRef.current) {
+        supabase.removeChannel(channelRef.current);
       }
+    };
+  }, [torneoActivo?.id, isOnline]);
 
-      // Obtener equipos inscritos en el torneo activo
-      const { data: inscripciones } = await supabase
-        .from("inscripciones")
-        .select("equipo_id")
-        .eq("torneo_id", torneoActivo.id)
-        .eq("estado_pago", "PAGADO");
+  const fetchStats = async (torneoId: string, torneoNombre: string) => {
+    try {
+      const [inscResult, totalResult, pendResult, valResult] = await Promise.allSettled([
+        withTimeout(
+          supabase.from("inscripciones").select("equipo_id").eq("torneo_id", torneoId).eq("estado_pago", "PAGADO"),
+          4000,
+          { data: null, error: null }
+        ),
+        withTimeout(
+          supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId),
+          4000,
+          { count: null, error: null }
+        ),
+        withTimeout(
+          supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["REPORTADO", "EN_BASCULA"]),
+          4000,
+          { count: null, error: null }
+        ),
+        withTimeout(
+          supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["VALIDADO", "PUBLICADO"]),
+          4000,
+          { count: null, error: null }
+        ),
+      ]);
 
-      const equiposCount = inscripciones?.length || 0;
-
-      // Obtener capturas totales del torneo activo
-      const { count: capturasTotal } = await supabase
-        .from("capturas")
-        .select("*", { count: "exact", head: true })
-        .eq("torneo_id", torneoActivo.id);
-
-      // Obtener capturas pendientes del torneo activo
-      const { count: capturasPendientes } = await supabase
-        .from("capturas")
-        .select("*", { count: "exact", head: true })
-        .eq("torneo_id", torneoActivo.id)
-        .in("estado", ["REPORTADO", "EN_BASCULA"]);
-
-      // Obtener capturas validadas del torneo activo
-      const { count: capturasValidadas } = await supabase
-        .from("capturas")
-        .select("*", { count: "exact", head: true })
-        .eq("torneo_id", torneoActivo.id)
-        .in("estado", ["VALIDADO", "PUBLICADO"]);
+      const inscData = inscResult.status === "fulfilled" ? (inscResult.value as any)?.data : null;
+      const totalCount = totalResult.status === "fulfilled" ? (totalResult.value as any)?.count : null;
+      const pendCount = pendResult.status === "fulfilled" ? (pendResult.value as any)?.count : null;
+      const valCount = valResult.status === "fulfilled" ? (valResult.value as any)?.count : null;
 
       setStats({
-        equiposInscritos: equiposCount,
-        capturasTotales: capturasTotal || 0,
-        capturasPendientes: capturasPendientes || 0,
-        capturasValidadas: capturasValidadas || 0,
-        torneoNombre: torneoActivo.nombre,
+        equiposInscritos: inscData?.length ?? "—",
+        capturasTotales: totalCount ?? "—",
+        capturasPendientes: pendCount ?? "—",
+        capturasValidadas: valCount ?? "—",
+        torneoNombre,
       });
     } catch (error) {
       console.error("Error fetching stats:", error);
+      setStats(prev => ({ ...prev, torneoNombre }));
     } finally {
       setLoading(false);
     }
