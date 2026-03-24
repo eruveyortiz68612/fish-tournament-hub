@@ -20,7 +20,7 @@ export function MetodoPagoSelection({
   loading,
   total,
 }: MetodoPagoSelectionProps) {
-  const [metodoPago, setMetodoPago] = useState<"stripe" | "transferencia">("stripe");
+  const [metodoPago, setMetodoPago] = useState<"stripe" | "transferencia">("transferencia");
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
