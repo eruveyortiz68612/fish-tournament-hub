@@ -67,14 +67,30 @@ export default function RegistrarCaptura() {
 
   const checkAuth = async () => {
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session) {
-      toast.error("Debes iniciar sesión para registrar capturas");
-      navigate("/auth");
+    if (session) {
+      setUser(session.user);
+      await checkRestrictedRoles(session.user.id);
+      await fetchUserEquipo(session.user.id);
       return;
     }
-    setUser(session.user);
-    await checkRestrictedRoles(session.user.id);
-    await fetchUserEquipo(session.user.id);
+    
+    // Offline fallback: use cached session
+    if (!isOnline) {
+      try {
+        const cachedSession = await getCachedSession();
+        if (cachedSession) {
+          setUser({ id: cachedSession.userId, email: cachedSession.email });
+          setCheckingRole(false);
+          await fetchUserEquipo(cachedSession.userId);
+          return;
+        }
+      } catch (e) {
+        console.error('Error loading cached session:', e);
+      }
+    }
+    
+    toast.error("Debes iniciar sesión para registrar capturas");
+    navigate("/auth");
   };
 
   const checkRestrictedRoles = async (userId: string) => {
