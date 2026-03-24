@@ -169,31 +169,52 @@ export default function RegistrarCaptura() {
     navigate("/inscripcion");
   };
 
-  const fetchTorneoActivo = async () => {
-    if (!isOnline) {
+  const loadCachedTorneo = async (): Promise<boolean> => {
+    try {
       const cachedTorneos = await getCachedTorneos();
       const activeTorneo = cachedTorneos.find(t => t.activo && !t.finalizado && !t.cerrado_capturas);
       if (activeTorneo) {
         setTorneoActivo(activeTorneo);
-        return;
+        return true;
       }
+    } catch (e) {
+      console.error('Error loading cached torneo:', e);
+    }
+    return false;
+  };
+
+  const fetchTorneoActivo = async () => {
+    // Always try cache first if offline
+    if (!isOnline) {
+      await loadCachedTorneo();
       return;
     }
 
-    const { data } = await supabase
-      .from("torneos")
-      .select("*")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .eq("cerrado_capturas", false)
-      .order("created_at", { ascending: false })
-      .limit(1);
-    
-    if (data && data.length > 0) {
-      setTorneoActivo(data[0]);
-      await cacheTorneoData(data[0]);
-    } else {
-      toast.error("No hay torneos aceptando capturas en este momento");
+    try {
+      const { data, error } = await supabase
+        .from("torneos")
+        .select("*")
+        .eq("activo", true)
+        .eq("finalizado", false)
+        .eq("cerrado_capturas", false)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      
+      if (error) throw error;
+
+      if (data && data.length > 0) {
+        setTorneoActivo(data[0]);
+        await cacheTorneoData(data[0]);
+      } else {
+        toast.error("No hay torneos aceptando capturas en este momento");
+      }
+    } catch (error) {
+      console.error("Error fetching torneo activo:", error);
+      // Network error — fall back to cached data
+      const loaded = await loadCachedTorneo();
+      if (!loaded) {
+        toast.error("Sin conexión. No se pudo cargar el torneo activo.");
+      }
     }
   };
 
