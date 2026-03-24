@@ -1,45 +1,83 @@
 
+Objetivo: corregir de forma definitiva el comportamiento del PWA para que no “medio cargue”, no permita navegar mientras falta información crítica, y no falle la lógica de torneo/captura por estados de red mal detectados.
 
-## Plan: Fix bootstrap colgado — la app se queda en "Cargando información..." indefinidamente
+1. Causa raíz real
+- El bloqueo actual vive solo en `Layout.tsx`, pero la información clave sigue cargándose después en cada página (`Index`, `DashboardStats`, `RegistrarCaptura`), así que el menú reaparece antes de que la app realmente esté lista.
+- `useOffline()` inicia con `isOnline: true`, lo que dispara consultas “online” antes de confirmar conectividad real. En PWA móvil eso provoca estados falsos y datos incompletos.
+- El `withTimeout(..., fallback)` actual permite que el bootstrap “termine” por timeout aunque la carga real siga colgada en segundo plano; por eso desaparece el bloqueo antes de tiempo.
+- `Auth.tsx` y varias pantallas tienen su propia lógica de sesión/torneos, duplicando flujo y dejando huecos donde no aparece la leyenda de carga.
+- `RegistrarCaptura.tsx` sigue dependiendo de consultas separadas para torneo/equipo en vez de usar una única fuente ya validada.
 
-### Causa raíz
+2. Solución definitiva
+Voy a unificar el arranque de la app en un bootstrap global y mover la carga crítica fuera de las páginas.
 
-En `Layout.tsx` línea 119, `supabase.auth.getSession()` no tiene timeout. En conexiones inestables (WiFi débil, red móvil lenta), esta llamada se queda colgada indefinidamente. Como `bootstrapComplete` solo se pone en `true` después de que termine (línea 136), la pantalla de carga bloquea toda la app para siempre.
+Fase A — Bootstrap global real
+- Crear un estado global de arranque desde `App.tsx` (provider o gate central).
+- Ese bootstrap cargará:
+  - conectividad real,
+  - sesión/cache,
+  - perfil,
+  - roles,
+  - inscripción del usuario,
+  - torneo activo,
+  - lista de torneos cacheada.
+- La app solo pasará a “lista” cuando ese paquete mínimo esté resuelto por red o por caché.
 
-Además, `fetchProfile`, `fetchRoles` y `checkInscription` dentro de `hydrateAuthenticatedUser` (líneas 162-199) tampoco tienen timeout — si alguna se cuelga, el bootstrap nunca termina.
+Fase B — Bloqueo visual verdadero
+- Reemplazar el bloqueo local de `Layout.tsx` por una pantalla de carga global `fixed inset-0 z-[muy alto]`.
+- Mientras el bootstrap esté activo:
+  - no se renderiza navegación útil, o queda totalmente cubierta,
+  - no se puede abrir menú,
+  - no se puede cambiar de ruta,
+  - se muestra una leyenda muy visible con estado:
+    - “Abriendo app…”
+    - “Verificando sesión…”
+    - “Cargando torneos…”
+    - “Preparando datos offline…”
+- Si entra a modo caché, mostrar explícitamente “Usando datos guardados localmente”.
 
-### Solución
+Fase C — Corregir detección de red
+- En `src/hooks/useOffline.ts`, cambiar `isOnline` a estado tri-state (`null | true | false`) o iniciar como “verificando”.
+- Ninguna pantalla debe asumir online hasta que termine el ping real.
+- Esto evita que `RegistrarCaptura` e `Index` disparen consultas online falsas al abrir el PWA.
 
-**Archivo: `src/components/Layout.tsx`**
+Fase D — Quitar duplicación de cargas
+- `Index.tsx`, `DashboardStats.tsx` y `RegistrarCaptura.tsx` dejarán de decidir por su cuenta cuál es el torneo activo en el arranque.
+- Consumirán el torneo activo y banderas del bootstrap global.
+- Si necesitan refresco, será secundario y no bloqueará la estructura principal.
 
-1. **Timeout global al bootstrap completo** — Si todo el proceso tarda más de 8 segundos, forzar `setBootstrapComplete(true)` con los datos que se tengan (del caché o parciales). El usuario podrá usar la app aunque falte algo.
+Fase E — Fix de captura offline
+- `RegistrarCaptura.tsx` usará el torneo activo ya resuelto por bootstrap.
+- La verificación de equipo se hará con prioridad:
+  1. datos ya cargados del bootstrap,
+  2. caché local,
+  3. consulta remota solo si la conectividad ya fue confirmada.
+- El mensaje “no hay torneo activo” solo se mostrará cuando el bootstrap haya terminado y realmente no exista torneo en red ni en caché.
+- Se elimina cualquier navegación prematura a inscripción por fallas de red.
 
-2. **Timeout individual en `getSession()`** — Envolver en `Promise.race` con timeout de 5s. Si falla, ir directo al caché.
+Fase F — Ajuste del login PWA
+- `Auth.tsx` debe respetar el bootstrap global.
+- Mientras la app valida sesión restaurada, el formulario quedará deshabilitado o con leyenda clara, en lugar de quedar “atorado” sin feedback.
+- También quitaré awaits peligrosos dentro de `onAuthStateChange` para que no bloquee eventos de autenticación.
 
-3. **Timeout en `hydrateAuthenticatedUser`** — Las 3 llamadas paralelas (`fetchProfile`, `fetchRoles`, `checkInscription`) ya usan `Promise.allSettled`, pero cada una puede colgarse. Agregar timeout de 4s a cada una con fallback a caché.
+3. Archivos a modificar
+- `src/App.tsx` — montar el bootstrap global
+- `src/components/Layout.tsx` — quitar bootstrap local y dejar solo UI/navegación
+- `src/hooks/useOffline.ts` — conectividad real con estado inicial seguro
+- `src/pages/Auth.tsx` — respetar estado global de arranque/autenticación
+- `src/pages/Index.tsx` — consumir torneo/estado ya cargado
+- `src/components/DashboardStats.tsx` — dejar de depender del primer fetch libre
+- `src/pages/RegistrarCaptura.tsx` — usar torneo/equipo ya resueltos y corregir el flujo offline
+- Probablemente agregaré un archivo nuevo para el estado compartido, por ejemplo `src/context/AppBootstrapContext.tsx`
 
-4. **Mostrar botón "Continuar sin conexión"** después de 5 segundos en la pantalla de carga, para que el usuario pueda forzar la entrada con datos cacheados si el bootstrap se tarda demasiado.
+4. Resultado esperado
+- En PWA móvil sí aparecerá una leyenda visible de carga.
+- El usuario no podrá abrir menú ni navegar mientras falten datos críticos.
+- La app no quedará “a medias”: o entra lista con datos, o entra con caché claramente indicado.
+- El login no se quedará colgado sin feedback.
+- La captura offline dejará de fallar por “no hay torneo activo” cuando sí exista torneo cacheado o inscripción válida.
 
-### Cambios específicos
-
-```text
-bootstrapLayout():
-  - Envolver todo en Promise.race con timeout de 8s
-  - Si timeout: loadCachedUserData() + setBootstrapComplete(true)
-
-getSession() (línea 119):
-  - Promise.race con timeout 5s
-  - Si timeout: return false (irá al caché)
-
-hydrateAuthenticatedUser (línea 75):
-  - Cada fetch con Promise.race timeout 4s
-  - Si timeout individual: ese dato se queda sin cargar (ya tiene defaults)
-
-Pantalla de carga (línea 225-234):
-  - Agregar estado showSkipButton con setTimeout de 5s
-  - Mostrar botón "Continuar" que llama loadCachedUserData() + setBootstrapComplete(true)
-```
-
-### Archivos a modificar
-- `src/components/Layout.tsx`
-
+5. Detalle técnico importante
+- No voy a “parchar” más timeouts aislados sobre páginas sueltas.
+- La corrección definitiva es centralizar el arranque y convertir el bootstrap en la única fuente de verdad para sesión + torneo + permisos + modo offline.
+- No requiere cambios de base de datos; es un problema de arquitectura de carga y estados en frontend.
