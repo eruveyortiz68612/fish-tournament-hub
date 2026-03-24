@@ -1,45 +1,54 @@
 
 
-## Diagnóstico: "No se puede conectar al servidor" en móvil
+## Plan: Pantalla de carga offline + fix "no hay torneos" + pregunta sobre PWA
 
-### Causa raíz
+### Problema 1: La app tarda mucho en cargar offline sin indicación visual
 
-Los auth logs muestran que los logins SÍ llegan al servidor exitosamente (status 200). El problema es una **condición de carrera entre dos requests en vuelo simultáneamente**:
+Cuando la app está offline, `Layout.tsx` ejecuta `bootstrapLayout` que puede tardar varios segundos cargando datos del caché. Durante ese tiempo el usuario ve la interfaz incompleta y puede navegar a páginas que aún no tienen datos.
 
-1. Al montar Auth.tsx, `checkSession` llama `supabase.auth.getSession()` que internamente intenta **refrescar el token** si está expirado — esta request HTTP queda colgada en el fondo aunque el timeout de 5s la "descarte" en JS (el request HTTP sigue vivo)
-2. Cuando el usuario presiona "Iniciar Sesión", `signInWithPassword` hace OTRA request al mismo servidor
-3. En móvil, los navegadores limitan las conexiones concurrentes por dominio (~6). Si `getSession` no se canceló realmente y hay otras requests (connectivity check, etc.), `signInWithPassword` se encola y el timeout de 8 segundos se dispara antes de que responda
-4. El usuario ve: "No se pudo conectar al servidor"
+**Solución**: Agregar un estado `bootstrapComplete` en Layout que muestre una pantalla de carga a pantalla completa con el logo y un mensaje "Cargando información..." hasta que termine. Bloquear toda navegación hasta que termine.
 
-En computadora funciona porque la conexión es más rápida y las requests concurrentes se manejan sin problema.
+**Archivo**: `src/components/Layout.tsx`
+- Agregar estado `const [bootstrapComplete, setBootstrapComplete] = useState(false)`
+- Al final de `bootstrapLayout`, hacer `setBootstrapComplete(true)`
+- Si `!bootstrapComplete`, renderizar pantalla de carga con logo, spinner y texto "Cargando información, por favor espera..."
+- No renderizar `children` ni navegación hasta que `bootstrapComplete` sea `true`
 
-### Solución
+---
 
-Cambios en `src/pages/Auth.tsx`:
+### Problema 2: "No hay torneos activos" al registrar captura offline
 
-1. **Usar `AbortController` para cancelar realmente el `getSession` cuando haga timeout** — así libera la conexión HTTP para que `signInWithPassword` pueda ejecutarse sin competir
-2. **Aumentar el timeout de login de 8s a 15s** — los auth logs muestran que el server responde en <200ms, así que 15s es suficiente margen para móvil sin ser excesivo
-3. **Agregar un `AbortController` global** que cancele cualquier request pendiente cuando el usuario presione login — evita que requests de `checkSession` interfieran
-4. **Mejorar el mensaje de error** para dar al usuario opción de reintentar sin recargar
+En `RegistrarCaptura.tsx` línea 495: `if (!torneoActivo && isOnline)` — pero el problema es que `isOnline` empieza en `true` y la carga del torneo falla silenciosamente por red débil. Entonces `torneoActivo` queda `null` e `isOnline` sigue en `true`, mostrando el mensaje de error.
 
-### Cambios en `src/hooks/useOffline.ts`:
+Además, `fetchUserEquipo` (línea 134) hace una segunda consulta a `torneos` independiente de `fetchTorneoActivo`, y si esa falla, navega al usuario a `/inscripcion` (línea 148).
 
-5. **Agregar timeout al connectivity check** y reducirlo de 3s a 2s para que no compita con el login por conexiones
+**Solución**: 
+- Agregar un estado `loadingTorneo` que sea `true` mientras se carga el torneo
+- Cambiar la condición de "no hay torneos" para también considerar `loadingTorneo`
+- En `fetchUserEquipo`, cuando falla la consulta de torneo, usar el `torneoActivo` ya cargado por `fetchTorneoActivo` en vez de hacer otra consulta independiente
+- Quitar la navegación automática a `/inscripcion` cuando hay error de red
 
-### Detalle técnico
+**Archivo**: `src/pages/RegistrarCaptura.tsx`
+- Agregar `const [loadingTorneo, setLoadingTorneo] = useState(true)`
+- En `fetchTorneoActivo`: `setLoadingTorneo(true)` al inicio, `setLoadingTorneo(false)` al final
+- Cambiar línea 495: `if (!torneoActivo && !loadingTorneo)` — quitar la condición `isOnline` para que aplique en ambos casos
+- En `fetchUserEquipo`: envolver en try-catch con fallback a caché, no navegar a `/inscripcion` si hay error de red
 
-```text
-Antes (carrera de requests):
-  [mount] getSession() ──────────────────> (colgado, no se cancela)
-  [mount] checkRealConnectivity() ──────> (3s timeout)
-  [click] signInWithPassword() ─> se encola ─> timeout 8s ─> ERROR
+---
 
-Después (limpieza de requests):
-  [mount] getSession() ──> timeout 5s ──> AbortController.abort() (cancela HTTP)
-  [click] signInWithPassword() ──> conexión libre ──> responde OK
-```
+### Problema 3: ¿La app funciona en iOS y Android?
+
+Sí. La app ya está configurada como PWA (Progressive Web App) con `vite-plugin-pwa`. Esto significa:
+- **iOS**: El usuario puede instalarla desde Safari → Compartir → "Agregar a pantalla de inicio"
+- **Android**: El navegador muestra automáticamente un banner para instalarla, o desde el menú → "Instalar app"
+
+La app ya funciona en ambos sistemas operativos. No necesita publicarse en App Store ni Google Play. Cuando te preguntó si querías "bajar la app", era exactamente ese proceso de instalación como PWA.
+
+También tienen configuración de Capacitor para una app nativa si en el futuro quieren publicar en las tiendas, pero la PWA es suficiente para el uso actual.
+
+---
 
 ### Archivos a modificar
-- `src/pages/Auth.tsx` — AbortController en checkSession, timeout 15s en login, retry UX
-- `src/hooks/useOffline.ts` — reducir timeout de connectivity check
+1. `src/components/Layout.tsx` — Pantalla de carga bloqueante
+2. `src/pages/RegistrarCaptura.tsx` — Fix carga de torneo + estado loading
 
