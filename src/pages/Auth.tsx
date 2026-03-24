@@ -10,6 +10,15 @@ import { toast } from "sonner";
 import { Waves, WifiOff } from "lucide-react";
 import mastersLogo from "@/assets/masters-logo.png";
 import { useOffline } from "@/hooks/useOffline";
+import { offlineDB } from "@/lib/offlineDB";
+
+async function hashCredentials(email: string, password: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(`${email.toLowerCase()}:${password}`);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+  const hashArray = Array.from(new Uint8Array(hashBuffer));
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+}
 
 const Auth = () => {
   const navigate = useNavigate();
@@ -82,16 +91,35 @@ const Auth = () => {
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const cached = await getCachedSession();
-
-    if (!isOnline && cached) {
-      toast.success("Entrando con la sesión guardada localmente.");
-      navigate("/");
-      return;
-    }
-
     if (!isOnline) {
-      toast.error("No hay conexión a internet y no existe una sesión guardada en este dispositivo.");
+      setLoading(true);
+      try {
+        const inputHash = await hashCredentials(email, password);
+        const storedHash = await offlineDB.getCredentialHash(email);
+
+        if (!storedHash) {
+          toast.error("Nunca has iniciado sesión en este dispositivo. Conéctate a internet la primera vez.");
+          return;
+        }
+
+        if (inputHash !== storedHash) {
+          toast.error("Email o contraseña incorrectos.");
+          return;
+        }
+
+        const cached = await getCachedSession();
+        if (!cached) {
+          toast.error("No hay sesión guardada. Conéctate a internet para iniciar sesión.");
+          return;
+        }
+
+        toast.success("Entrando en modo offline con credenciales verificadas.");
+        navigate("/");
+      } catch (err) {
+        toast.error("Error al verificar credenciales offline.");
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -104,6 +132,10 @@ const Auth = () => {
       });
 
       if (error) throw error;
+
+      // Save credential hash for offline login
+      const credHash = await hashCredentials(email, password);
+      await offlineDB.saveCredentialHash(email, credHash);
       
       toast.success("Sesión iniciada correctamente");
     } catch (error: any) {
@@ -126,7 +158,7 @@ const Auth = () => {
         {!isOnline && (
           <div className="bg-amber-100 text-amber-800 px-4 py-3 rounded-t-lg flex items-center gap-2 text-sm">
             <WifiOff className="h-4 w-4 flex-shrink-0" />
-            <span>Sin conexión a internet. Necesitas estar en línea para iniciar sesión.</span>
+            <span>Modo offline. Puedes entrar con credenciales guardadas.</span>
           </div>
         )}
         <CardHeader className="space-y-3 text-center">
