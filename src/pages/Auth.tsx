@@ -17,14 +17,28 @@ const Auth = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [nombre, setNombre] = useState("");
+  const { isOnline, getCachedSession } = useOffline();
 
   useEffect(() => {
-    // Check if user is already logged in
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    const checkSession = async () => {
+      // Try Supabase session first
+      const { data: { session } } = await supabase.auth.getSession();
       if (session) {
         navigate("/");
+        return;
       }
-    });
+
+      // If offline, check for cached session and redirect to home
+      if (!isOnline) {
+        const cached = await getCachedSession();
+        if (cached) {
+          navigate("/");
+          return;
+        }
+      }
+    };
+
+    checkSession();
 
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
@@ -34,7 +48,7 @@ const Auth = () => {
     });
 
     return () => subscription.unsubscribe();
-  }, [navigate]);
+  }, [navigate, isOnline]);
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
