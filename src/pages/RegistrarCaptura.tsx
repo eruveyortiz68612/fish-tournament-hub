@@ -25,6 +25,7 @@ export default function RegistrarCaptura() {
   const [offlineCapturas, setOfflineCapturas] = useState<any[]>([]);
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
   const [checkingRole, setCheckingRole] = useState(true);
+  const [loadingTorneo, setLoadingTorneo] = useState(true);
   
   const { 
     isOnline, 

@@ -38,6 +38,7 @@ const Layout = ({ children }: LayoutProps) => {
   const [checkingRoles, setCheckingRoles] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeTorneoModalidad, setActiveTorneoModalidad] = useState<string | null>(null);
+  const [bootstrapComplete, setBootstrapComplete] = useState(false);
   
   const { isOnline, cacheSession, getCachedSession, getCachedProfile, getCachedRoles, clearCachedSession } = useOffline();
 
