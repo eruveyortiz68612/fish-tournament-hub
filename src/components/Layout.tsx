@@ -73,6 +73,9 @@ const Layout = ({ children }: LayoutProps) => {
     }
   };
 
+  const withTimeout = <T,>(promise: Promise<T>, ms: number, fallback: T): Promise<T> =>
+    Promise.race([promise, new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))]);
+
   const hydrateAuthenticatedUser = async (session: any) => {
     if (!session?.user) return;
 
@@ -80,9 +83,9 @@ const Layout = ({ children }: LayoutProps) => {
     await cacheSession(session);
 
     await Promise.allSettled([
-      fetchProfile(session.user.id),
-      fetchRoles(session.user.id),
-      checkInscription(session.user.id),
+      withTimeout(fetchProfile(session.user.id), 4000, undefined),
+      withTimeout(fetchRoles(session.user.id), 4000, undefined),
+      withTimeout(checkInscription(session.user.id), 4000, undefined),
     ]);
   };
 
