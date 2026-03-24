@@ -1,44 +1,52 @@
 
 
-# Plan: Corregir notificaciones WhatsApp y Email al aprobar inscripción
+## Plan: Funcionalidad Offline Completa para Pescadores
 
-## Problemas detectados
+### Problema actual
+La app tiene infraestructura offline (IndexedDB, cola de sincronización, indicador de conexión) pero hay varias brechas que impiden su uso real sin internet:
 
-1. **WhatsApp — Número sin código de país**: El contacto `2295296064` se envía sin prefijo `+52`. Twilio requiere formato E.164 (ej: `+522295296064`).
-2. **WhatsApp — Sandbox Twilio**: En modo sandbox, cada destinatario debe enviar primero "join \<código\>" al número de Twilio. Sin esto, el mensaje no llega.
-3. **Email — Resend sin dominio verificado**: Resend solo permite enviar a `eruveyortiz68612@gmail.com` (la cuenta del propietario). Para enviar a participantes, se necesita verificar un dominio propio en Resend, O migrar a la infraestructura de email integrada de Lovable.
+1. **Autenticación falla offline** - `checkAuth()` llama a Supabase y redirige a `/auth` si no hay respuesta
+2. **Solo sincroniza capturas** - La cola solo maneja tipo `'captura'`, un solo archivo media
+3. **Páginas principales no tienen fallback offline** - Index.tsx y Layout.tsx hacen queries a Supabase sin alternativa
+4. **OfflineBadge no siempre visible** - Está en Layout pero no se muestra proactivamente
 
-## Cambios propuestos
+### Cambios propuestos
 
-### 1. Corregir formato de teléfono en `enviar-whatsapp/index.ts`
-- Agregar lógica para normalizar números mexicanos: si el número tiene 10 dígitos sin código de país, agregar automáticamente `+52`.
-- Esto asegura que números como `2295296064` se conviertan a `+522295296064`.
+#### 1. Sesión de usuario persistente offline
+- Modificar `Layout.tsx` y páginas protegidas para cachear la sesión del usuario en `user_cache` de IndexedDB
+- Cuando no hay conexión, usar la sesión cacheada en lugar de redirigir a `/auth`
+- Cachear también el perfil y roles del usuario
 
-### 2. Corregir formato de teléfono en el frontend (`InscripcionesPendientes.tsx`)
-- Antes de enviar al edge function, normalizar el contacto del equipo agregando `+52` si no tiene código de país.
+#### 2. Cacheo proactivo de datos al estar online
+- En `Index.tsx`: cuando se cargan torneos exitosamente, guardarlos en IndexedDB automáticamente
+- En `RegistrarCaptura.tsx`: ya tiene fallbacks parciales, completar los que faltan
+- En `Leaderboard.tsx`: cachear datos del leaderboard al cargarlos
 
-### 3. Email — Migrar a Lovable Email (recomendado)
-- La función `enviar-confirmacion-inscripcion` usa Resend con `onboarding@resend.dev` (dominio de prueba). Esto NUNCA enviará a destinatarios externos sin verificar un dominio propio.
-- **Opción A (recomendada)**: Configurar un dominio de email en Lovable Cloud para enviar desde tu propio dominio sin depender de Resend.
-- **Opción B**: Verificar un dominio propio en Resend y actualizar el `from` en la edge function.
+#### 3. Fallbacks offline en páginas clave
+- **Index.tsx**: si está offline, mostrar torneos cacheados con un banner "Datos guardados localmente"
+- **RegistrarCaptura.tsx**: mejorar el flujo para que `checkAuth` no falle offline (usar sesión cacheada)
+- **MiEquipo.tsx**: mostrar datos cacheados del equipo
 
-### 4. Nota sobre Twilio Sandbox
-- Mientras Twilio esté en modo sandbox, los destinatarios deben unirse manualmente enviando un mensaje al número de Twilio.
-- Para producción, se necesita aprobar el número de WhatsApp en Twilio (WhatsApp Business API).
+#### 4. Soporte multi-media en sync queue
+- Actualizar `OfflineCaptura` para soportar múltiples archivos (array de blobs)
+- Actualizar `syncCaptura` para subir todos los archivos, no solo el primero
 
-## Detalle técnico
+#### 5. OfflineBadge global mejorado
+- Asegurar que `OfflineBadge` se muestre siempre que haya elementos pendientes o esté offline
+- Agregar botón de "Sincronizar ahora" en el badge flotante
 
-**`supabase/functions/enviar-whatsapp/index.ts`** — Agregar normalización de teléfono:
-```
-// Después de limpiar el número (línea ~89):
-// Si tiene 10 dígitos y no tiene código de país, agregar +52 (México)
-if (/^\d{10}$/.test(cleanedPhone)) {
-  cleanedPhone = '+52' + cleanedPhone;
-}
-```
+### Archivos a modificar
+- `src/lib/offlineDB.ts` - Agregar stores para sesión/perfil/roles
+- `src/hooks/useOffline.ts` - Agregar funciones de cache de sesión y multi-media
+- `src/components/Layout.tsx` - Cache de sesión y fallback offline
+- `src/pages/Index.tsx` - Cache de torneos y fallback offline
+- `src/pages/RegistrarCaptura.tsx` - Mejorar auth offline
+- `src/pages/MiEquipo.tsx` - Fallback con datos cacheados
+- `src/components/OfflineIndicator.tsx` - Mejorar badge flotante
 
-**`src/components/finanzas/InscripcionesPendientes.tsx`** — Normalizar antes de enviar:
-- Agregar función helper para formatear teléfono con código de país MX.
-
-**Email** — Depende de la decisión del usuario sobre qué infraestructura usar.
+### Flujo del pescador
+1. El pescador abre la app **con internet** - la app cachea automáticamente: sesión, torneo activo, equipo, leaderboard
+2. Se va a pescar **sin internet** - la app detecta que está offline y usa datos cacheados
+3. Registra capturas con fotos - se guardan en IndexedDB con todos los archivos
+4. Regresa a zona con señal - la app detecta conexión y sincroniza automáticamente todas las capturas pendientes
 
