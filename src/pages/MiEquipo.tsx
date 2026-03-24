@@ -70,6 +70,9 @@ const MiEquipo = () => {
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
   const [showMejorarModal, setShowMejorarModal] = useState(false);
   const [torneoFinalizado, setTorneoFinalizado] = useState(false);
+  const [usingCachedData, setUsingCachedData] = useState(false);
+  
+  const { isOnline, cacheEquipoData, getCachedEquipoData, getCachedSession } = useOffline();
 
   useEffect(() => {
     fetchMiEquipo();
