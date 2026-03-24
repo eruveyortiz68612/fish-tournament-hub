@@ -281,6 +281,14 @@ const MiEquipo = () => {
 
   return (
     <Layout>
+      {usingCachedData && (
+        <div className="bg-amber-500/10 border-b border-amber-500/30 px-4 py-2">
+          <div className="container flex items-center gap-2 text-sm text-amber-700">
+            <WifiOff className="h-4 w-4 flex-shrink-0" />
+            <span>Mostrando datos guardados localmente.</span>
+          </div>
+        </div>
+      )}
       <div className="container py-8 max-w-4xl">
         <Button
           variant="ghost"
