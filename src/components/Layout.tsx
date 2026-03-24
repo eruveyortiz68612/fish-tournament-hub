@@ -249,6 +249,18 @@ const Layout = ({ children }: LayoutProps) => {
         <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
         <p className="text-lg font-medium text-foreground">Cargando información...</p>
         <p className="text-sm text-muted-foreground mt-1">Por favor espera un momento</p>
+        {showSkipButton && (
+          <Button
+            variant="outline"
+            className="mt-6"
+            onClick={async () => {
+              await loadCachedUserData();
+              setBootstrapComplete(true);
+            }}
+          >
+            Continuar sin conexión
+          </Button>
+        )}
       </div>
     );
   }
