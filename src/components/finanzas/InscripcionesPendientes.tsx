@@ -246,13 +246,13 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
       // Automatically create income record
       if (inscripcion) {
         const equipoNombre = inscripcion.equipo?.nombre || "Equipo";
-        await supabase.from("ingresos").upsert({
+        await supabase.from("ingresos").insert({
           torneo_id: inscripcion.torneo?.id,
           monto: inscripcion.total,
           tipo: "inscripcion",
           origen: `Inscripción - ${equipoNombre}`,
           referencia: inscripcionId,
-        }, { onConflict: "referencia,tipo" });
+        });
       }
       
       // Create in-app success notification
@@ -365,6 +365,29 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
         .eq("id", pollaId);
 
       if (error) throw error;
+
+      // Automatically create income record for the approved polla
+      if (polla?.inscripcion) {
+        const equipoNombre = polla.inscripcion.equipo?.nombre || "Equipo";
+        const pollaNombre = polla.polla?.nombre || "Polla";
+        
+        // Get torneo_id from the inscripcion
+        const { data: inscripcionData } = await supabase
+          .from("inscripciones")
+          .select("torneo_id")
+          .eq("id", polla.inscripcion_id)
+          .single();
+
+        if (inscripcionData) {
+          await supabase.from("ingresos").insert({
+            torneo_id: inscripcionData.torneo_id,
+            monto: polla.aporte,
+            tipo: "polla",
+            origen: `Polla ${pollaNombre} - ${equipoNombre}`,
+            referencia: pollaId,
+          });
+        }
+      }
 
       // Create in-app success notification
       if (polla?.inscripcion?.equipo) {
