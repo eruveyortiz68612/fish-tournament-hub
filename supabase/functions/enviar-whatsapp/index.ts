@@ -107,13 +107,16 @@ serve(async (req) => {
       );
     }
 
-    // Sanitize message (remove any potential control characters)
-    const sanitizedMessage = message.replace(/[\x00-\x1F\x7F]/g, '').trim();
-    if (sanitizedMessage.length === 0 || sanitizedMessage.length > 1600) {
-      return new Response(
-        JSON.stringify({ error: 'El mensaje debe tener entre 1 y 1600 caracteres' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    // Sanitize message if provided
+    let sanitizedMessage = '';
+    if (message) {
+      sanitizedMessage = message.replace(/[\x00-\x1F\x7F]/g, '').trim();
+      if (sanitizedMessage.length === 0 || sanitizedMessage.length > 1600) {
+        return new Response(
+          JSON.stringify({ error: 'El mensaje debe tener entre 1 y 1600 caracteres' }),
+          { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
     }
 
     // 6. Get Twilio credentials
@@ -129,13 +132,31 @@ serve(async (req) => {
       );
     }
 
-    // 7. Format numbers for WhatsApp (use normalized cleanedPhone)
+    // 7. Format numbers for WhatsApp
     const whatsappTo = `whatsapp:${cleanedPhone}`;
     const whatsappFrom = fromNumber.startsWith('whatsapp:') ? fromNumber : `whatsapp:${fromNumber}`;
 
     console.log(`Sending WhatsApp to ${whatsappTo} from ${whatsappFrom}`);
 
-    // 8. Send the message via Twilio
+    // 8. Build request body - use Content Template for production, Body for sandbox
+    const bodyParams: Record<string, string> = {
+      To: whatsappTo,
+      From: whatsappFrom,
+    };
+
+    if (contentSid) {
+      // Production: use pre-approved Content Template
+      bodyParams.ContentSid = contentSid;
+      if (contentVariables) {
+        bodyParams.ContentVariables = JSON.stringify(contentVariables);
+      }
+      console.log(`Using Content Template: ${contentSid}`);
+    } else {
+      // Sandbox/session: use free-text Body
+      bodyParams.Body = sanitizedMessage;
+    }
+
+    // 9. Send the message via Twilio
     const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
 
     const response = await fetch(twilioUrl, {
@@ -144,11 +165,7 @@ serve(async (req) => {
         'Authorization': 'Basic ' + btoa(`${accountSid}:${authToken}`),
         'Content-Type': 'application/x-www-form-urlencoded',
       },
-      body: new URLSearchParams({
-        To: whatsappTo,
-        From: whatsappFrom,
-        Body: sanitizedMessage,
-      }),
+      body: new URLSearchParams(bodyParams),
     });
 
     const result = await response.json();
