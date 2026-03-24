@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2, Download, QrCode } from "lucide-react";
+import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2, Download, QrCode, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
+import { useOffline } from "@/hooks/useOffline";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -69,6 +70,9 @@ const MiEquipo = () => {
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
   const [showMejorarModal, setShowMejorarModal] = useState(false);
   const [torneoFinalizado, setTorneoFinalizado] = useState(false);
+  const [usingCachedData, setUsingCachedData] = useState(false);
+  
+  const { isOnline, cacheEquipoData, getCachedEquipoData, getCachedSession } = useOffline();
 
   useEffect(() => {
     fetchMiEquipo();
@@ -91,6 +95,11 @@ const MiEquipo = () => {
       // Get current user
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
+        // Try offline session
+        if (!isOnline) {
+          await loadCachedEquipo();
+          return;
+        }
         navigate("/auth");
         return;
       }
@@ -200,9 +209,46 @@ const MiEquipo = () => {
         setInscripcionPollas((pollasData as any) || []);
       }
 
+      // Cache equipo data for offline use
+      await cacheEquipoData(user.id, {
+        equipo: equipoData,
+        participantes: participantesData || [],
+        inscripcion: inscripcion,
+        inscripcionPollas: inscripcionPollas,
+      });
+
     } catch (error) {
       console.error("Error fetching equipo:", error);
-      toast.error("Error al cargar la información del equipo");
+      // Try offline fallback
+      if (!isOnline) {
+        await loadCachedEquipo();
+      } else {
+        toast.error("Error al cargar la información del equipo");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadCachedEquipo = async () => {
+    try {
+      const cachedSession = await getCachedSession();
+      const userId = cachedSession?.userId;
+      if (!userId) {
+        setLoading(false);
+        return;
+      }
+      
+      const cached = await getCachedEquipoData(userId);
+      if (cached) {
+        setEquipo(cached.equipo);
+        setParticipantes(cached.participantes || []);
+        setInscripcion(cached.inscripcion);
+        setInscripcionPollas(cached.inscripcionPollas || []);
+        setUsingCachedData(true);
+      }
+    } catch (e) {
+      console.error('Error loading cached equipo:', e);
     } finally {
       setLoading(false);
     }
@@ -235,6 +281,14 @@ const MiEquipo = () => {
 
   return (
     <Layout>
+      {usingCachedData && (
+        <div className="bg-amber-500/10 border-b border-amber-500/30 px-4 py-2">
+          <div className="container flex items-center gap-2 text-sm text-amber-700">
+            <WifiOff className="h-4 w-4 flex-shrink-0" />
+            <span>Mostrando datos guardados localmente.</span>
+          </div>
+        </div>
+      )}
       <div className="container py-8 max-w-4xl">
         <Button
           variant="ghost"

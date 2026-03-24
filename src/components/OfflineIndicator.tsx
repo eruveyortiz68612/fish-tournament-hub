@@ -99,7 +99,6 @@ export function OfflineIndicator({ variant = 'minimal', className }: OfflineIndi
         
         <CollapsibleContent>
           <CardContent className="space-y-4">
-            {/* Status Section */}
             <div className="space-y-2">
               <div className="flex items-center justify-between text-sm">
                 <span className="text-muted-foreground">Estado de conexión</span>
@@ -125,7 +124,6 @@ export function OfflineIndicator({ variant = 'minimal', className }: OfflineIndi
               )}
             </div>
 
-            {/* Actions */}
             <div className="flex gap-2">
               <Button
                 variant="outline"
@@ -162,12 +160,11 @@ export function OfflineIndicator({ variant = 'minimal', className }: OfflineIndi
               </AlertDialog>
             </div>
 
-            {/* Offline Mode Info */}
             {!isOnline && (
               <div className="p-3 bg-muted rounded-lg">
                 <p className="text-xs text-muted-foreground">
                   <strong>Modo offline activo:</strong> Puedes registrar capturas y 
-                  ver el leaderboard guardado. Los datos se sincronizarán 
+                  ver datos guardados. Todo se sincronizará 
                   automáticamente cuando recuperes la conexión.
                 </p>
               </div>
@@ -179,18 +176,23 @@ export function OfflineIndicator({ variant = 'minimal', className }: OfflineIndi
   );
 }
 
-// Simple floating indicator for the corner of the screen
+// Floating indicator for the corner of the screen
 export function OfflineBadge() {
-  const { isOnline, pendingSync, isSyncing } = useOffline();
+  const { isOnline, pendingSync, isSyncing, forcSync } = useOffline();
 
   // Don't show anything if online and no pending
   if (isOnline && pendingSync === 0) return null;
 
   return (
     <div className="fixed bottom-4 right-4 z-50">
-      <div 
+      <button
+        onClick={() => {
+          if (isOnline && pendingSync > 0) {
+            forcSync();
+          }
+        }}
         className={cn(
-          'flex items-center gap-2 px-3 py-2 rounded-full shadow-lg',
+          'flex items-center gap-2 px-4 py-2.5 rounded-full shadow-lg cursor-pointer transition-transform hover:scale-105 active:scale-95',
           isOnline ? 'bg-primary text-primary-foreground' : 'bg-destructive text-destructive-foreground'
         )}
       >
@@ -202,10 +204,15 @@ export function OfflineBadge() {
             ) : (
               <CloudOff className="h-4 w-4" />
             )}
-            <span className="text-sm font-medium">{pendingSync}</span>
+            <span className="text-sm font-medium">
+              {isSyncing ? 'Sincronizando...' : `${pendingSync} pendiente${pendingSync > 1 ? 's' : ''}`}
+            </span>
           </>
         )}
-      </div>
+        {!isOnline && pendingSync === 0 && (
+          <span className="text-sm font-medium">Sin conexión</span>
+        )}
+      </button>
     </div>
   );
 }

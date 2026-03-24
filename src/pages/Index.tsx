@@ -7,15 +7,20 @@ import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Trophy, Users, Calendar, MapPin, Award, Waves, FileText } from "lucide-react";
+import { Trophy, Users, Calendar, MapPin, Award, Waves, FileText, WifiOff } from "lucide-react";
 import { DashboardStats } from "@/components/DashboardStats";
 import { toast } from "sonner";
+import { useOffline } from "@/hooks/useOffline";
+
 const Index = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [hasTeam, setHasTeam] = useState(false);
   const [checkingTeam, setCheckingTeam] = useState(true);
+  const [usingCachedData, setUsingCachedData] = useState(false);
   const alertShownRef = useRef(false);
+  
+  const { isOnline, cacheTorneoData, getCachedTorneos } = useOffline();
 
   useEffect(() => {
     fetchTorneos();
@@ -26,7 +31,6 @@ const Index = () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
-        // First get the active tournament
         const { data: activeTorneos } = await supabase
           .from("torneos")
           .select("id")
@@ -42,9 +46,9 @@ const Index = () => {
           return;
         }
 
-        const { data: participantes } = await supabase.
-        from("participantes").
-        select(`
+        const { data: participantes } = await supabase
+          .from("participantes")
+          .select(`
             equipo_id,
             equipos (
               id,
@@ -54,10 +58,9 @@ const Index = () => {
                 torneo_id
               )
             )
-          `).
-        eq("user_id", user.id);
+          `)
+          .eq("user_id", user.id);
 
-        // Check if user has a team with PAGADO inscription in the ACTIVE tournament only
         const paidParticipante = participantes?.find((p) => {
           const equipos = p.equipos as any;
           return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO" && i.torneo_id === activeTorneoId);
@@ -66,42 +69,34 @@ const Index = () => {
         const hasTeamWithPaidInscription = !!paidParticipante;
         setHasTeam(hasTeamWithPaidInscription);
 
-        // Show success alert only once EVER (persisted in localStorage)
-        // Skip entirely if already shown in this session
         if (hasTeamWithPaidInscription && !alertShownRef.current) {
           const equipos = paidParticipante.equipos as any;
           const paidInscription = equipos?.inscripciones?.find((i: any) => i.estado_pago === "PAGADO");
           const inscripcionId = paidInscription?.id;
 
           if (inscripcionId) {
-            // Mostrar este aviso SOLO UNA VEZ (global), no cada que el usuario entra
             const notifiedKey = "inscription_success_notified";
             let alreadyNotified = false;
 
             try {
               alreadyNotified = localStorage.getItem(notifiedKey) === "true";
             } catch {
-              // Si el navegador bloquea storage, al menos evitamos duplicados en esta sesión
               alreadyNotified = false;
             }
 
-            // Mark as handled immediately to prevent race conditions
             alertShownRef.current = true;
 
             if (!alreadyNotified) {
-              // Persist immediately before any async operations
               try {
                 localStorage.setItem(notifiedKey, "true");
               } catch {
-
                 // noop
               }
-              // Get tournament name for the message
-              const { data: inscripcion } = await supabase.
-              from("inscripciones").
-              select("torneo:torneos(nombre)").
-              eq("id", inscripcionId).
-              maybeSingle();
+              const { data: inscripcion } = await supabase
+                .from("inscripciones")
+                .select("torneo:torneos(nombre)")
+                .eq("id", inscripcionId)
+                .maybeSingle();
 
               const torneoNombre = (inscripcion?.torneo as any)?.nombre || "el torneo";
 
@@ -124,15 +119,41 @@ const Index = () => {
   };
 
   const fetchTorneos = async () => {
-    const { data } = await supabase.
-    from("torneos").
-    select("*").
-    eq("activo", true).
-    eq("finalizado", false).
-    order("created_at", { ascending: false });
+    try {
+      const { data, error } = await supabase
+        .from("torneos")
+        .select("*")
+        .eq("activo", true)
+        .eq("finalizado", false)
+        .order("created_at", { ascending: false });
 
-    setTorneos(data || []);
-    setLoading(false);
+      if (error) throw error;
+
+      setTorneos(data || []);
+      setUsingCachedData(false);
+      
+      // Cache torneos for offline use
+      if (data) {
+        for (const torneo of data) {
+          await cacheTorneoData(torneo);
+        }
+      }
+    } catch (error) {
+      console.error("Error fetching torneos:", error);
+      // Fallback to cached data
+      try {
+        const cached = await getCachedTorneos();
+        const activeCached = cached.filter(t => t.activo && !t.finalizado);
+        if (activeCached.length > 0) {
+          setTorneos(activeCached);
+          setUsingCachedData(true);
+        }
+      } catch (e) {
+        console.error("Error loading cached torneos:", e);
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   const scrollToTorneos = () => {
@@ -144,6 +165,16 @@ const Index = () => {
 
   return (
     <Layout>
+      {/* Offline data banner */}
+      {usingCachedData && (
+        <div className="bg-amber-500/10 border-b border-amber-500/30 px-4 py-2">
+          <div className="container flex items-center gap-2 text-sm text-amber-700">
+            <WifiOff className="h-4 w-4 flex-shrink-0" />
+            <span>Mostrando datos guardados localmente. Se actualizarán al recuperar conexión.</span>
+          </div>
+        </div>
+      )}
+
       {/* Hero Section */}
       <section className="relative text-white overflow-hidden">
         <div className="absolute inset-0">
