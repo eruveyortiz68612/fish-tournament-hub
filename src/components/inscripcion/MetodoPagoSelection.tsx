@@ -144,10 +144,21 @@ export function MetodoPagoSelection({
 
             <div className="space-y-3">
               <Label className="font-semibold">Datos para transferencia:</Label>
-              <div className="bg-background p-4 rounded-lg border space-y-2 text-sm">
-                <p><span className="text-muted-foreground">Banco:</span> <strong>BBVA</strong></p>
-                <p><span className="text-muted-foreground">Titular:</span> <strong>Torneo de Pesca AC</strong></p>
-                <p><span className="text-muted-foreground">CLABE:</span> <strong>012180001234567890</strong></p>
+              <div className="bg-background p-4 rounded-lg border space-y-4 text-sm">
+                <div className="space-y-1">
+                  <p className="font-semibold text-primary">Opción 1</p>
+                  <p><span className="text-muted-foreground">Banco:</span> <strong>Santander</strong></p>
+                  <p><span className="text-muted-foreground">Cuenta:</span> <strong>65505535145</strong></p>
+                  <p><span className="text-muted-foreground">CLABE:</span> <strong>014905655055351457</strong></p>
+                </div>
+                <hr className="border-border" />
+                <div className="space-y-1">
+                  <p className="font-semibold text-primary">Opción 2</p>
+                  <p><span className="text-muted-foreground">Banco:</span> <strong>Banorte</strong></p>
+                  <p><span className="text-muted-foreground">Cuenta:</span> <strong>1153291639</strong></p>
+                  <p><span className="text-muted-foreground">CLABE:</span> <strong>072905011532916399</strong></p>
+                </div>
+                <hr className="border-border" />
                 <p><span className="text-muted-foreground">Concepto:</span> <strong>Inscripción Torneo</strong></p>
               </div>
             </div>
