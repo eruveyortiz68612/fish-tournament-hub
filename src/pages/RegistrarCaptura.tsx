@@ -602,9 +602,9 @@ export default function RegistrarCaptura() {
                   disabled={loading || uploading}
                 />
 
-                {!isOnline && mediaFiles.length > 1 && (
+                {!isOnline && mediaFiles.length > 0 && (
                   <p className="text-xs text-amber-600">
-                    Nota: En modo offline solo se guardará el primer archivo. Los demás se subirán cuando tengas conexión.
+                    Nota: En modo offline los archivos se guardarán localmente y se subirán al sincronizar.
                   </p>
                 )}
 
