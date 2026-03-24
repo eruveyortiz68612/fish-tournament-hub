@@ -40,60 +40,34 @@ const Layout = ({ children }: LayoutProps) => {
   
   const { isOnline, cacheSession, getCachedSession, getCachedProfile, getCachedRoles, clearCachedSession } = useOffline();
 
-  useEffect(() => {
-    // Fetch active tournament modalidad
-    supabase
-      .from("torneos")
-      .select("modalidad")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .limit(1)
-      .single()
-      .then(({ data }) => {
-        if (data) setActiveTorneoModalidad(data.modalidad);
-      });
+  const loadActiveTorneoModalidad = async () => {
+    try {
+      const { data } = await supabase
+        .from("torneos")
+        .select("modalidad")
+        .eq("activo", true)
+        .eq("finalizado", false)
+        .limit(1)
+        .single();
 
-    // Get initial session
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (session?.user) {
-        setUser(session.user);
-        cacheSession(session);
-        fetchProfile(session.user.id);
-        fetchRoles(session.user.id);
-        checkInscription(session.user.id);
-      } else if (!isOnline) {
-        loadCachedUserData();
-      } else {
-        setCheckingInscription(false);
-        setCheckingRoles(false);
-      }
-    }).catch(async () => {
-      // Network error (failed to fetch) - try cached session
-      await loadCachedUserData();
-    });
+      setActiveTorneoModalidad(data?.modalidad ?? null);
+    } catch {
+      setActiveTorneoModalidad(null);
+    }
+  };
 
-    // Listen for auth changes
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        setUser(session?.user ?? null);
-        if (session?.user) {
-          cacheSession(session);
-          fetchProfile(session.user.id);
-          fetchRoles(session.user.id);
-          checkInscription(session.user.id);
-        } else if (event === 'SIGNED_OUT') {
-          setProfile(null);
-          setRoles([]);
-          setHasInscription(false);
-          setCheckingInscription(false);
-          setCheckingRoles(false);
-          clearCachedSession();
-        }
-      }
-    );
+  const hydrateAuthenticatedUser = async (session: any) => {
+    if (!session?.user) return;
 
-    return () => subscription.unsubscribe();
-  }, []);
+    setUser(session.user);
+    await cacheSession(session);
+
+    await Promise.allSettled([
+      fetchProfile(session.user.id),
+      fetchRoles(session.user.id),
+      checkInscription(session.user.id),
+    ]);
+  };
 
   const loadCachedUserData = async () => {
     try {
@@ -115,6 +89,46 @@ const Layout = ({ children }: LayoutProps) => {
       setCheckingRoles(false);
     }
   };
+
+  useEffect(() => {
+    const bootstrapLayout = async () => {
+      await loadActiveTorneoModalidad();
+
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+
+        if (session?.user) {
+          await hydrateAuthenticatedUser(session);
+          return;
+        }
+      } catch {
+        // Ignore network errors and try local cache below
+      }
+
+      await loadCachedUserData();
+    };
+
+    void bootstrapLayout();
+
+    // Listen for auth changes
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        if (session?.user) {
+          void hydrateAuthenticatedUser(session);
+        } else if (event === 'SIGNED_OUT') {
+          setUser(null);
+          setProfile(null);
+          setRoles([]);
+          setHasInscription(false);
+          setCheckingInscription(false);
+          setCheckingRoles(false);
+          void clearCachedSession();
+        }
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   const fetchProfile = async (userId: string) => {
     const { data } = await supabase
