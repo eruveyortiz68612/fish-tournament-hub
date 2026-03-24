@@ -116,33 +116,46 @@ const Layout = ({ children }: LayoutProps) => {
   };
 
   useEffect(() => {
+    const skipTimer = setTimeout(() => setShowSkipButton(true), 5000);
+
     const bootstrapLayout = async () => {
-      // Run in parallel so offline cache loads fast
-      const authPromise = (async () => {
-        try {
-          const { data: { session } } = await supabase.auth.getSession();
-          if (session?.user) {
-            await hydrateAuthenticatedUser(session);
-            return true;
+      try {
+        await withTimeout((async () => {
+          const authPromise = (async () => {
+            try {
+              const result = await withTimeout(
+                supabase.auth.getSession(),
+                5000,
+                { data: { session: null } } as any
+              );
+              const session = result?.data?.session;
+              if (session?.user) {
+                await hydrateAuthenticatedUser(session);
+                return true;
+              }
+            } catch {}
+            return false;
+          })();
+
+          const [authOk] = await Promise.all([
+            authPromise,
+            loadActiveTorneoModalidad(),
+          ]);
+
+          if (!authOk) {
+            await loadCachedUserData();
           }
-        } catch {}
-        return false;
-      })();
-
-      const [authOk] = await Promise.all([
-        authPromise,
-        loadActiveTorneoModalidad(),
-      ]);
-
-      if (!authOk) {
+        })(), 8000, undefined);
+      } catch {
         await loadCachedUserData();
+      } finally {
+        setBootstrapComplete(true);
+        clearTimeout(skipTimer);
       }
-      setBootstrapComplete(true);
     };
 
     void bootstrapLayout();
 
-    // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       (event, session) => {
         if (session?.user) {
@@ -159,7 +172,10 @@ const Layout = ({ children }: LayoutProps) => {
       }
     );
 
-    return () => subscription.unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(skipTimer);
+    };
   }, []);
 
   const fetchProfile = async (userId: string) => {
