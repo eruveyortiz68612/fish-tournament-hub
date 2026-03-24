@@ -246,13 +246,13 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
       // Automatically create income record
       if (inscripcion) {
         const equipoNombre = inscripcion.equipo?.nombre || "Equipo";
-        await supabase.from("ingresos").upsert({
+        await supabase.from("ingresos").insert({
           torneo_id: inscripcion.torneo?.id,
           monto: inscripcion.total,
           tipo: "inscripcion",
           origen: `Inscripción - ${equipoNombre}`,
           referencia: inscripcionId,
-        }, { onConflict: "referencia,tipo" });
+        });
       }
       
       // Create in-app success notification
