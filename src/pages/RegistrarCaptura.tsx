@@ -72,14 +72,6 @@ export default function RegistrarCaptura() {
     }
   }, [torneoActivo, pendingSync]);
 
-  const {
-    pendingSync,
-    saveOfflineCaptura,
-    cacheUserEquipo,
-    getCachedUserEquipo,
-    getOfflineCapturas,
-  } = offline;
-
   const loadOfflineCapturas = async () => {
     if (torneoActivo) {
       const capturas = await getOfflineCapturas(torneoActivo.id);
