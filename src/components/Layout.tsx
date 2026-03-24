@@ -18,7 +18,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X, PiggyBank } from "lucide-react";
+import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, X, PiggyBank, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
@@ -38,6 +38,7 @@ const Layout = ({ children }: LayoutProps) => {
   const [checkingRoles, setCheckingRoles] = useState<boolean>(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeTorneoModalidad, setActiveTorneoModalidad] = useState<string | null>(null);
+  const [bootstrapComplete, setBootstrapComplete] = useState(false);
   
   const { isOnline, cacheSession, getCachedSession, getCachedProfile, getCachedRoles, clearCachedSession } = useOffline();
 
@@ -132,6 +133,7 @@ const Layout = ({ children }: LayoutProps) => {
       if (!authOk) {
         await loadCachedUserData();
       }
+      setBootstrapComplete(true);
     };
 
     void bootstrapLayout();
@@ -219,6 +221,17 @@ const Layout = ({ children }: LayoutProps) => {
       <span>{children}</span>
     </Link>
   );
+
+  if (!bootstrapComplete) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background">
+        <img src={mastersLogo} alt="Masters del Golfo" className="h-20 w-auto mb-6 animate-pulse" />
+        <Loader2 className="h-10 w-10 animate-spin text-primary mb-4" />
+        <p className="text-lg font-medium text-foreground">Cargando información...</p>
+        <p className="text-sm text-muted-foreground mt-1">Por favor espera un momento</p>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col">
