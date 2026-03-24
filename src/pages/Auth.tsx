@@ -17,13 +17,17 @@ const Auth = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [nombre, setNombre] = useState("");
-  const { isOnline, getCachedSession } = useOffline();
+  const { isOnline, getCachedSession, cacheSession } = useOffline();
 
   useEffect(() => {
     const checkSession = async () => {
+      let hasActiveSession = false;
+
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) {
+          await cacheSession(session);
+          hasActiveSession = true;
           navigate("/");
           return;
         }
@@ -31,8 +35,8 @@ const Auth = () => {
         // Network error (offline) - fall through to cached session check
       }
 
-      // If offline or no active session, check cache
-      if (!isOnline) {
+      // Fall back to cached session to support offline re-entry
+      if (!hasActiveSession) {
         const cached = await getCachedSession();
         if (cached) {
           navigate("/");
@@ -46,6 +50,7 @@ const Auth = () => {
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (session && event === "SIGNED_IN") {
+        await cacheSession(session);
         navigate("/");
       }
     });
@@ -84,7 +89,15 @@ const Auth = () => {
     e.preventDefault();
 
     if (!isOnline) {
-      toast.error("No hay conexión a internet. Necesitas estar en línea para iniciar sesión.");
+      const cached = await getCachedSession();
+
+      if (cached) {
+        toast.success("Entrando con la sesión guardada localmente.");
+        navigate("/");
+        return;
+      }
+
+      toast.error("No hay conexión a internet y no existe una sesión guardada en este dispositivo.");
       return;
     }
 
