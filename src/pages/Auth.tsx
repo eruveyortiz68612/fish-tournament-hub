@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -28,22 +28,40 @@ const Auth = () => {
   const [nombre, setNombre] = useState("");
   const { isOnline, getCachedSession, cacheSession } = useOffline();
   const isMounted = useRef(true);
+  const sessionAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     isMounted.current = true;
     return () => { isMounted.current = false; };
   }, []);
 
+  // Cancel any pending checkSession request — called before login
+  const cancelPendingRequests = useCallback(() => {
+    if (sessionAbortRef.current) {
+      console.log("[Auth] aborting pending checkSession request");
+      sessionAbortRef.current.abort();
+      sessionAbortRef.current = null;
+    }
+  }, []);
+
   useEffect(() => {
+    const abortController = new AbortController();
+    sessionAbortRef.current = abortController;
+
     const checkSession = async () => {
       try {
         console.log("[Auth] checkSession start");
         const sessionResult = await Promise.race([
           supabase.auth.getSession(),
-          new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error('getSession timeout')), 5000)
-          )
+          new Promise<never>((_, reject) => {
+            const tid = setTimeout(() => reject(new Error('getSession timeout')), 5000);
+            abortController.signal.addEventListener('abort', () => {
+              clearTimeout(tid);
+              reject(new Error('aborted'));
+            });
+          })
         ]);
+        if (abortController.signal.aborted) return;
         const session = sessionResult.data?.session;
         if (session && isMounted.current) {
           console.log("[Auth] active session found, navigating");
@@ -52,9 +70,11 @@ const Auth = () => {
           return;
         }
       } catch (err) {
+        if (abortController.signal.aborted) return;
         console.log("[Auth] checkSession error/timeout:", (err as Error)?.message);
       }
 
+      if (abortController.signal.aborted) return;
       const cached = await getCachedSession();
       if (cached && isMounted.current) {
         console.log("[Auth] cached session found, navigating");
@@ -74,7 +94,10 @@ const Auth = () => {
       }
     });
 
-    return () => subscription.unsubscribe();
+    return () => {
+      abortController.abort();
+      subscription.unsubscribe();
+    };
   }, [navigate]);
 
   const handleSignUp = async (e: React.FormEvent) => {
@@ -141,9 +164,12 @@ const Auth = () => {
         return;
       }
 
-      // Online login with 8s timeout to avoid freezing on mobile
+      // Cancel any competing requests from checkSession before attempting login
+      cancelPendingRequests();
+
+      // Online login with 15s timeout (mobile networks need more time)
       const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('TIMEOUT')), 8000)
+        setTimeout(() => reject(new Error('TIMEOUT')), 15000)
       );
 
       const loginPromise = supabase.auth.signInWithPassword({ email, password });
@@ -155,7 +181,7 @@ const Auth = () => {
         console.log("[Auth] login timeout/error, trying offline...", raceError?.message);
         const offlineOk = await tryOfflineLogin();
         if (!offlineOk) {
-          toast.error("No se pudo conectar al servidor. Verifica tu conexión.");
+          toast.error("No se pudo conectar al servidor. Intenta de nuevo en unos segundos.");
         }
         return;
       }

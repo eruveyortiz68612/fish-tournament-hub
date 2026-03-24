@@ -14,7 +14,7 @@ export interface OfflineState {
 async function checkRealConnectivity(): Promise<boolean> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    const timeoutId = setTimeout(() => controller.abort(), 2000);
     
     const response = await fetch(
       `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/`,
