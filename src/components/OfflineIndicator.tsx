@@ -19,7 +19,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
-import { useOffline } from '@/hooks/useOffline';
+import { useAppBootstrap } from '@/context/AppBootstrapContext';
 import { cn } from '@/lib/utils';
 
 interface OfflineIndicatorProps {
@@ -28,6 +28,7 @@ interface OfflineIndicatorProps {
 }
 
 export function OfflineIndicator({ variant = 'minimal', className }: OfflineIndicatorProps) {
+  const { offline } = useAppBootstrap();
   const { 
     isOnline, 
     pendingSync, 
@@ -35,7 +36,7 @@ export function OfflineIndicator({ variant = 'minimal', className }: OfflineIndi
     lastSyncTime,
     forcSync,
     clearAllOfflineData 
-  } = useOffline();
+  } = offline;
   const [isExpanded, setIsExpanded] = useState(false);
 
   if (variant === 'minimal') {
@@ -178,7 +179,8 @@ export function OfflineIndicator({ variant = 'minimal', className }: OfflineIndi
 
 // Floating indicator for the corner of the screen
 export function OfflineBadge() {
-  const { isOnline, pendingSync, isSyncing, forcSync } = useOffline();
+  const { offline } = useAppBootstrap();
+  const { isOnline, pendingSync, isSyncing, forcSync } = offline;
 
   // Don't show anything if online and no pending
   if (isOnline && pendingSync === 0) return null;

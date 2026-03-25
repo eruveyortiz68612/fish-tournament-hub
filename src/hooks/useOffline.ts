@@ -3,6 +3,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { offlineDB, OfflineCaptura, SyncQueueItem } from '@/lib/offlineDB';
 import { toast } from 'sonner';
 
+let globalSyncInProgress = false;
+
 export interface OfflineState {
   isOnline: boolean;
   pendingSync: number;
@@ -112,9 +114,10 @@ export function useOffline() {
   }, []);
 
   const syncPendingData = useCallback(async () => {
-    if (syncInProgress.current || !state.isOnline) return;
+    if (syncInProgress.current || globalSyncInProgress || !state.isOnline) return;
     
     syncInProgress.current = true;
+    globalSyncInProgress = true;
     setState(prev => ({ ...prev, isSyncing: true }));
 
     try {
@@ -176,6 +179,7 @@ export function useOffline() {
       setState(prev => ({ ...prev, isSyncing: false }));
     } finally {
       syncInProgress.current = false;
+      globalSyncInProgress = false;
     }
   }, [state.isOnline, updatePendingCount]);
 
@@ -198,6 +202,7 @@ export function useOffline() {
       .eq('torneo_id', captura.torneo_id)
       .eq('especie', captura.especie)
       .eq('tipo', captura.tipo)
+      .eq('tag', captura.tag)
       .gte('created_at', windowStart)
       .lte('created_at', windowEnd)
       .limit(1);
@@ -218,6 +223,7 @@ export function useOffline() {
         especie: captura.especie,
         tag: captura.tag,
         tipo: captura.tipo,
+        created_at: captura.created_at,
         estado: 'REPORTADO',
         media_url: null,
         peso_lb: null,

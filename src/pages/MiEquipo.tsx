@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
-import { useOffline } from "@/hooks/useOffline";
+import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -72,7 +72,8 @@ const MiEquipo = () => {
   const [torneoFinalizado, setTorneoFinalizado] = useState(false);
   const [usingCachedData, setUsingCachedData] = useState(false);
   
-  const { isOnline, cacheEquipoData, getCachedEquipoData, getCachedSession } = useOffline();
+  const { offline } = useAppBootstrap();
+  const { isOnline, cacheEquipoData, getCachedEquipoData, getCachedSession } = offline;
 
   useEffect(() => {
     fetchMiEquipo();
