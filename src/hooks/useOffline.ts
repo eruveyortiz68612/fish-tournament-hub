@@ -5,6 +5,8 @@ import { toast } from 'sonner';
 
 let globalSyncInProgress = false;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SYNC_LOCK_KEY = 'mdg_offline_sync_lock';
+const SYNC_LOCK_TTL_MS = 45_000;
 
 function isUuid(value: string) {
   return UUID_PATTERN.test(value);
@@ -56,6 +58,59 @@ function isDuplicateStorageError(error: unknown) {
   return maybeError.statusCode === '409' || message.includes('already exists') || message.includes('duplicate');
 }
 
+function readSyncLock() {
+  if (typeof window === 'undefined') return null;
+
+  try {
+    const raw = window.localStorage.getItem(SYNC_LOCK_KEY);
+    return raw ? JSON.parse(raw) as { ownerId: string; timestamp: number } : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSyncLock(ownerId: string) {
+  if (typeof window === 'undefined') return;
+
+  window.localStorage.setItem(
+    SYNC_LOCK_KEY,
+    JSON.stringify({ ownerId, timestamp: Date.now() })
+  );
+}
+
+function tryAcquireSyncLock(ownerId: string) {
+  if (typeof window === 'undefined') return true;
+
+  const currentLock = readSyncLock();
+  const now = Date.now();
+
+  if (currentLock && currentLock.ownerId !== ownerId && now - currentLock.timestamp < SYNC_LOCK_TTL_MS) {
+    return false;
+  }
+
+  writeSyncLock(ownerId);
+  const confirmedLock = readSyncLock();
+  return confirmedLock?.ownerId === ownerId;
+}
+
+function refreshSyncLock(ownerId: string) {
+  if (typeof window === 'undefined') return;
+
+  const currentLock = readSyncLock();
+  if (!currentLock || currentLock.ownerId === ownerId) {
+    writeSyncLock(ownerId);
+  }
+}
+
+function releaseSyncLock(ownerId: string) {
+  if (typeof window === 'undefined') return;
+
+  const currentLock = readSyncLock();
+  if (currentLock?.ownerId === ownerId) {
+    window.localStorage.removeItem(SYNC_LOCK_KEY);
+  }
+}
+
 export interface OfflineState {
   isOnline: boolean;
   pendingSync: number;
@@ -97,6 +152,9 @@ export function useOffline() {
   
   const syncInProgress = useRef(false);
   const initialized = useRef(false);
+  const syncLockOwner = useRef(
+    globalThis.crypto?.randomUUID?.() || `sync_lock_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+  );
 
   useEffect(() => {
     if (!initialized.current) {
@@ -166,6 +224,7 @@ export function useOffline() {
 
   const syncPendingData = useCallback(async () => {
     if (syncInProgress.current || globalSyncInProgress || !state.isOnline) return;
+    if (!tryAcquireSyncLock(syncLockOwner.current)) return;
     
     syncInProgress.current = true;
     globalSyncInProgress = true;
@@ -190,6 +249,8 @@ export function useOffline() {
 
       for (const item of queue) {
         try {
+          refreshSyncLock(syncLockOwner.current);
+
           if (item.type === 'captura') {
             await syncCaptura(item);
             successCount++;
@@ -231,6 +292,7 @@ export function useOffline() {
     } finally {
       syncInProgress.current = false;
       globalSyncInProgress = false;
+      releaseSyncLock(syncLockOwner.current);
     }
   }, [state.isOnline, updatePendingCount]);
 
