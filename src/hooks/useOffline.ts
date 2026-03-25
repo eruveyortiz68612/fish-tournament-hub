@@ -4,6 +4,57 @@ import { offlineDB, OfflineCaptura, SyncQueueItem } from '@/lib/offlineDB';
 import { toast } from 'sonner';
 
 let globalSyncInProgress = false;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string) {
+  return UUID_PATTERN.test(value);
+}
+
+function fnv1a(input: string, seed = 0x811c9dc5) {
+  let hash = seed >>> 0;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+function toUuidFromHex(hex: string) {
+  const chars = hex.padEnd(32, '0').slice(0, 32).split('');
+  chars[12] = '4';
+  chars[16] = ((parseInt(chars[16], 16) & 0x3) | 0x8).toString(16);
+
+  return `${chars.slice(0, 8).join('')}-${chars.slice(8, 12).join('')}-${chars.slice(12, 16).join('')}-${chars.slice(16, 20).join('')}-${chars.slice(20, 32).join('')}`;
+}
+
+function getStableServerCapturaId(localId: string) {
+  if (isUuid(localId)) return localId;
+
+  const hex = [
+    fnv1a(localId).toString(16).padStart(8, '0'),
+    fnv1a(`mdg:${localId}`).toString(16).padStart(8, '0'),
+    fnv1a(`${localId}:captura`).toString(16).padStart(8, '0'),
+    fnv1a(`offline:${localId}`).toString(16).padStart(8, '0'),
+  ].join('');
+
+  return toUuidFromHex(hex);
+}
+
+function isDuplicateDatabaseError(error: unknown) {
+  if (!error || typeof error !== 'object') return false;
+  const maybeError = error as { code?: string; message?: string; details?: string };
+  const message = `${maybeError.message || ''} ${maybeError.details || ''}`.toLowerCase();
+
+  return maybeError.code === '23505' || message.includes('duplicate key') || message.includes('already exists');
+}
+
+function isDuplicateStorageError(error: unknown) {
+  if (!error || typeof error !== 'object') return false;
+  const maybeError = error as { message?: string; statusCode?: string };
+  const message = (maybeError.message || '').toLowerCase();
+
+  return maybeError.statusCode === '409' || message.includes('already exists') || message.includes('duplicate');
+}
 
 export interface OfflineState {
   isOnline: boolean;
@@ -185,6 +236,7 @@ export function useOffline() {
 
   const syncCaptura = async (item: SyncQueueItem): Promise<void> => {
     const captura = item.data as OfflineCaptura;
+    const normalizedCapturaId = getStableServerCapturaId(captura.id);
     
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Usuario no autenticado');
@@ -207,32 +259,29 @@ export function useOffline() {
       .lte('created_at', windowEnd)
       .limit(1);
 
-    if (existing && existing.length > 0) {
-      console.log(`Captura ${captura.id} already synced as ${existing[0].id}, skipping insert`);
-      await offlineDB.markCapturaSynced(captura.id);
-      await offlineDB.removeSyncQueueItem(item.id);
-      return;
+    const syncedCapturaId = existing?.[0]?.id || normalizedCapturaId;
+
+    if (!existing || existing.length === 0) {
+      const { error: insertError } = await supabase
+        .from('capturas')
+        .insert({
+          id: normalizedCapturaId,
+          equipo_id: captura.equipo_id,
+          torneo_id: captura.torneo_id,
+          especie: captura.especie,
+          tag: captura.tag,
+          tipo: captura.tipo,
+          created_at: captura.created_at,
+          estado: 'REPORTADO',
+          media_url: null,
+          peso_lb: null,
+          longitud_in: null,
+        });
+
+      if (insertError && !isDuplicateDatabaseError(insertError)) {
+        throw insertError;
+      }
     }
-
-    // Insert captura first
-    const { data: insertedCaptura, error: insertError } = await supabase
-      .from('capturas')
-      .insert({
-        equipo_id: captura.equipo_id,
-        torneo_id: captura.torneo_id,
-        especie: captura.especie,
-        tag: captura.tag,
-        tipo: captura.tipo,
-        created_at: captura.created_at,
-        estado: 'REPORTADO',
-        media_url: null,
-        peso_lb: null,
-        longitud_in: null,
-      })
-      .select()
-      .single();
-
-    if (insertError) throw insertError;
 
     // Upload all media files (multi-media support)
     const blobs = captura.media_blobs || (captura.media_blob ? [captura.media_blob] : []);
@@ -244,28 +293,41 @@ export function useOffline() {
       const blob = blobs[i];
       const filename = filenames[i] || `file_${i}`;
       const fileExt = filename.split('.').pop();
-      const fileName = `${user.id}/${Date.now()}_${i}.${fileExt}`;
-      
-      const { error: uploadError } = await supabase.storage
-        .from('capturas')
-        .upload(fileName, blob);
+      const fileName = `${user.id}/${syncedCapturaId}_${i}.${fileExt}`;
 
-      if (uploadError) {
-        console.error(`Error uploading file ${i}:`, uploadError);
-        continue;
-      }
-
-      // Insert into captura_media table
-      const mediaType = blob.type?.startsWith('video') ? 'video' : 'image';
-      await supabase
+      const { data: existingMedia } = await supabase
         .from('captura_media')
-        .insert({
-          captura_id: insertedCaptura.id,
-          media_url: fileName,
-          media_type: mediaType,
-          original_filename: filename,
-          file_size_bytes: blob.size,
-        });
+        .select('id')
+        .eq('captura_id', syncedCapturaId)
+        .eq('media_url', fileName)
+        .limit(1);
+
+      if (!existingMedia || existingMedia.length === 0) {
+        const { error: uploadError } = await supabase.storage
+          .from('capturas')
+          .upload(fileName, blob);
+      
+        if (uploadError && !isDuplicateStorageError(uploadError)) {
+          console.error(`Error uploading file ${i}:`, uploadError);
+          continue;
+        }
+
+        // Insert into captura_media table
+        const mediaType = blob.type?.startsWith('video') ? 'video' : 'image';
+        const { error: mediaInsertError } = await supabase
+          .from('captura_media')
+          .insert({
+            captura_id: syncedCapturaId,
+            media_url: fileName,
+            media_type: mediaType,
+            original_filename: filename,
+            file_size_bytes: blob.size,
+          });
+
+        if (mediaInsertError && !isDuplicateDatabaseError(mediaInsertError)) {
+          console.error(`Error inserting media ${i}:`, mediaInsertError);
+        }
+      }
 
       if (i === 0) {
         primaryMediaUrl = fileName;
@@ -277,7 +339,8 @@ export function useOffline() {
       await supabase
         .from('capturas')
         .update({ media_url: primaryMediaUrl })
-        .eq('id', insertedCaptura.id);
+        .eq('id', syncedCapturaId)
+        .is('media_url', null);
     }
 
     // Mark as synced and remove from queue
@@ -289,7 +352,7 @@ export function useOffline() {
     capturaData: Omit<OfflineCaptura, 'id' | 'synced' | 'created_at'>,
     mediaFiles?: File[]
   ): Promise<string> => {
-    const id = `offline_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const id = globalThis.crypto?.randomUUID?.() || getStableServerCapturaId(`offline_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`);
     
     const mediaBlobs: Blob[] = [];
     const mediaFilenames: string[] = [];
