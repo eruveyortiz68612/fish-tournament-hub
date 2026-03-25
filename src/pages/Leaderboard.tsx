@@ -7,10 +7,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Trophy, Medal, Award, WifiOff, RefreshCw, AlertCircle, Fish } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import EquipoCapturasDialog from "@/components/leaderboard/EquipoCapturasDialog";
-import { useOffline } from "@/hooks/useOffline";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { Button } from "@/components/ui/button";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
+import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 const Leaderboard = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
@@ -26,6 +26,7 @@ const Leaderboard = () => {
   const [modalidadFilter, setModalidadFilter] = useState<string>("todos");
   const [inscripcionesMap, setInscripcionesMap] = useState<Map<string, string>>(new Map());
 
+  const { offline } = useAppBootstrap();
   const {
     isOnline,
     pendingSync,
@@ -33,7 +34,7 @@ const Leaderboard = () => {
     getCachedLeaderboard,
     cacheTorneoData,
     cacheLeaderboardData,
-  } = useOffline();
+  } = offline;
 
   useEffect(() => {
     fetchTorneos();
