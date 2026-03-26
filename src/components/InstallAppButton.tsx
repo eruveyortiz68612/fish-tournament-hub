@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Download, Share } from "lucide-react";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -17,32 +18,51 @@ interface BeforeInstallPromptEvent extends Event {
 export const InstallAppButton = () => {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isIOS, setIsIOS] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(false);
+  const [isAndroid, setIsAndroid] = useState(false);
+  const [isPreviewHost, setIsPreviewHost] = useState(false);
   const [showIOSDialog, setShowIOSDialog] = useState(false);
+  const [showAndroidDialog, setShowAndroidDialog] = useState(false);
 
   useEffect(() => {
-    // Check if already installed as standalone
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (navigator as any).standalone === true;
-    setIsStandalone(standalone);
+    const hostname = window.location.hostname;
+    const previewHost =
+      hostname.includes("id-preview--") ||
+      hostname.includes("lovableproject.com") ||
+      hostname.includes("preview");
+    setIsPreviewHost(previewHost);
 
     // Detect iOS
     const ua = navigator.userAgent;
     const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const android = /Android/i.test(ua);
     setIsIOS(ios);
+    setIsAndroid(android);
 
     // Listen for the beforeinstallprompt event (Android/Chrome)
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
-    window.addEventListener("beforeinstallprompt", handler);
 
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+    const installedHandler = () => {
+      setDeferredPrompt(null);
+      toast.success("La app quedó instalada en este dispositivo.");
+    };
+
+    window.addEventListener("beforeinstallprompt", handler);
+    window.addEventListener("appinstalled", installedHandler);
+
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("appinstalled", installedHandler);
+    };
   }, []);
 
   // Always show the button regardless of standalone mode
+
+  const openPublishedApp = () => {
+    window.open("https://torneosmastersdelgolfo.lovable.app", "_blank", "noopener,noreferrer");
+  };
 
   const handleInstall = async () => {
     if (isIOS) {
@@ -54,8 +74,26 @@ export const InstallAppButton = () => {
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === "accepted") {
         setDeferredPrompt(null);
+      } else {
+        toast.info("La instalación fue cancelada.");
       }
+      return;
     }
+
+    if (isAndroid) {
+      if (isPreviewHost) {
+        setShowAndroidDialog(true);
+        return;
+      }
+
+      toast.info("Android no mostró el aviso de instalación todavía.", {
+        description: "Puede pasar si la app se desinstaló recientemente o si Chrome aún no vuelve a habilitar el prompt.",
+      });
+      setShowAndroidDialog(true);
+      return;
+    }
+
+    toast.info("La instalación se hace desde un navegador móvil compatible.");
   };
 
   return (
@@ -93,6 +131,37 @@ export const InstallAppButton = () => {
               <p className="text-sm text-muted-foreground pt-2">
                 La app aparecerá como un ícono en tu pantalla de inicio.
               </p>
+            </DialogDescription>
+          </DialogHeader>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showAndroidDialog} onOpenChange={setShowAndroidDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Instalar en Android</DialogTitle>
+            <DialogDescription className="space-y-4 pt-4">
+              {isPreviewHost ? (
+                <>
+                  <p>
+                    En esta vista de pruebas Android no puede mostrar la instalación nativa. Para instalar la app, abre la versión publicada.
+                  </p>
+                  <Button onClick={openPublishedApp} className="w-full">
+                    Abrir versión instalable
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p>
+                    Si no apareció el aviso nativo, Chrome puede haber bloqueado temporalmente el prompt después de desinstalar o cancelar una instalación reciente.
+                  </p>
+                  <ol className="list-decimal list-inside space-y-3 text-left text-foreground">
+                    <li>Abre el menú de Chrome.</li>
+                    <li>Selecciona <strong>Instalar app</strong> o <strong>Agregar a pantalla principal</strong>.</li>
+                    <li>Si no aparece, cierra y vuelve a abrir la página publicada y prueba otra vez.</li>
+                  </ol>
+                </>
+              )}
             </DialogDescription>
           </DialogHeader>
         </DialogContent>
