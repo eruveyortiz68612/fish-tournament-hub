@@ -5,7 +5,18 @@ import "./index.css";
 // In preview/dev: clear stale service workers so we always get fresh code
 // In production: register the PWA service worker for offline support
 if ("serviceWorker" in navigator) {
+  const isInIframe = (() => {
+    try {
+      return window.self !== window.top;
+    } catch {
+      return true;
+    }
+  })();
+
   const isPreviewOrDev =
+    isInIframe ||
+    location.hostname.includes("id-preview--") ||
+    location.hostname.includes("lovableproject.com") ||
     location.hostname.includes("preview") ||
     location.hostname === "localhost" ||
     location.port === "8080";
