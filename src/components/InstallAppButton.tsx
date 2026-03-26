@@ -42,8 +42,7 @@ export const InstallAppButton = () => {
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
-  // Don't show if already installed as standalone
-  if (isStandalone) return null;
+  // Always show the button regardless of standalone mode
 
   const handleInstall = async () => {
     if (isIOS) {
