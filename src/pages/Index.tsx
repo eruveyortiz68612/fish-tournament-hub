@@ -142,6 +142,7 @@ const Index = () => {
                   Ver Reglamento
                 </Link>
               </Button>
+              <InstallAppButton />
             </div>
           </div>
         </div>
