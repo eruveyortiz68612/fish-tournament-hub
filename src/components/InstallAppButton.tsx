@@ -42,13 +42,8 @@ export const InstallAppButton = () => {
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
-  // Don't show if already installed
+  // Don't show if already installed as standalone
   if (isStandalone) return null;
-
-  // Don't show on desktop (no prompt available and not iOS)
-  const isMobile = /Android|iPhone|iPad|iPod|webOS|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  if (!isMobile && !deferredPrompt) return null;
 
   const handleInstall = async () => {
     if (isIOS) {
