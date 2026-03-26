@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Trophy, Users, Calendar, MapPin, Award, Waves, FileText, WifiOff } from "lucide-react";
 import { DashboardStats } from "@/components/DashboardStats";
+import { InstallAppButton } from "@/components/InstallAppButton";
 import { toast } from "sonner";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
