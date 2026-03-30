@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Fish Tournament Hub</string>
-    <string name="title_activity_main">Fish Tournament Hub</string>
-    <string name="package_name">com.fishtournament.hub</string>
-    <string name="custom_url_scheme">com.fishtournament.hub</string>
+    <string name="app_name">Masters del Golfo</string>
+    <string name="title_activity_main">Masters del Golfo</string>
+    <string name="package_name">app.lovable.945094eda7a947d3a76ac33e5b4c293f</string>
+    <string name="custom_url_scheme">app.lovable.945094eda7a947d3a76ac33e5b4c293f</string>
 </resources>

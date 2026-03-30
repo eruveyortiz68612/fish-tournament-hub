@@ -1,9 +1,12 @@
 workflows:
   ios-capacitor:
-    name: iOS Build
+    name: iOS Release Build
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: app.lovable.945094eda7a947d3a76ac33e5b4c293f
       vars:
         XCODE_PROJECT: "ios/App/App.xcodeproj"
         XCODE_SCHEME: "App"
@@ -19,21 +22,23 @@ workflows:
       - name: Sync Capacitor
         script: |
           npx cap sync ios
+      - name: Set up code signing
+        script: |
+          xcode-project use-profiles
       - name: Build iOS app
         script: |
-          xcodebuild build \
-            -project "$XCODE_PROJECT" \
-            -scheme "$XCODE_SCHEME" \
-            -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
     artifacts:
-      - build/**/*.app
-      - build/**/*.ipa
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
 
   android-capacitor:
-    name: Android Build
+    name: Android Release Build
     max_build_duration: 60
     instance_type: linux_x2
     environment:
@@ -52,8 +57,13 @@ workflows:
       - name: Sync Capacitor
         script: |
           npx cap sync android
-      - name: Build Android APK
+      - name: Build Android AAB
         script: |
-          cd android && ./gradlew assembleDebug
+          cd android && ./gradlew bundleRelease
     artifacts:
+      - android/app/build/outputs/**/*.aab
       - android/app/build/outputs/**/*.apk
+    publishing:
+      google_play:
+        credentials: $GCLOUD_SERVICE_ACCOUNT_CREDENTIALS
+        track: internal
