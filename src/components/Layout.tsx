@@ -66,7 +66,7 @@ const Layout = ({ children }: LayoutProps) => {
       <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container flex h-16 items-center justify-between">
           <Link to="/" className="flex items-center space-x-2">
-            <img src={mastersLogo} alt="Masters del Golfo" className="h-10 w-auto" />
+            <img src={mastersLogo} alt="Masters del Golfo" className="h-10 w-auto rounded bg-white/90 p-0.5" />
             <span className="font-heading font-bold text-xl text-primary">
               Masters del Golfo
             </span>
