@@ -8,7 +8,7 @@ import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 
 const Reglamento = () => {
   const marlinPdfUrl = "/docs/reglamento-marlin-2026.pdf";
-  const juniorDocUrl = "/docs/reglamento-junior-2026.docx";
+  const juniorDocUrl = "/docs/reglamento-junior-2026.pdf";
 
   const handleDownload = (url: string, filename: string) => {
     const link = document.createElement("a");
@@ -138,7 +138,9 @@ const Reglamento = () => {
                     <p className="text-muted-foreground">
                       Descarga el reglamento completo del torneo Masters Junior.
                     </p>
-                    <Button size="lg" onClick={() => handleDownload(juniorDocUrl, "Reglamento-Junior-2026.docx")} className="gap-2">
+                    <Button size="lg" onClick={() => handleDownload(juniorDocUrl, "Reglamento-Junior-2026.pdf")} className="gap-2">
+                      <Download className="h-5 w-5" />
+                      Descargar Reglamento PDF
                       <Download className="h-5 w-5" />
                       Descargar Reglamento
                     </Button>
