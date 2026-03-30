@@ -116,7 +116,7 @@ const Index = () => {
         
         <div className="container relative z-10 py-24 md:py-32 shadow-none">
           <div className="max-w-3xl mx-auto text-center space-y-10">
-            <img src={mastersLogo} alt="Masters del Golfo" className="h-52 md:h-64 w-auto mr-auto mb-4 drop-shadow-lg rounded-xl bg-primary/30 backdrop-blur-sm p-3" />
+            <img src={mastersLogo} alt="Masters del Golfo" className="h-52 md:h-64 w-auto mr-auto mb-4 drop-shadow-lg rounded-xl bg-white/90 p-3 absolute top-4 left-4" />
             <h1 className="text-5xl md:text-6xl font-heading font-bold leading-tight">
               Masters del Golfo
             </h1>
