@@ -141,8 +141,6 @@ const Reglamento = () => {
                     <Button size="lg" onClick={() => handleDownload(juniorDocUrl, "Reglamento-Junior-2026.pdf")} className="gap-2">
                       <Download className="h-5 w-5" />
                       Descargar Reglamento PDF
-                      <Download className="h-5 w-5" />
-                      Descargar Reglamento
                     </Button>
                   </div>
                 </CardContent>
