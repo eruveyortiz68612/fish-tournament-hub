@@ -8,7 +8,7 @@ import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 
 const Reglamento = () => {
   const marlinPdfUrl = "/docs/reglamento-marlin-2026.pdf";
-  const juniorDocUrl = "/docs/reglamento-junior-2026.docx";
+  const juniorDocUrl = "/docs/reglamento-junior-2026.pdf";
 
   const handleDownload = (url: string, filename: string) => {
     const link = document.createElement("a");
