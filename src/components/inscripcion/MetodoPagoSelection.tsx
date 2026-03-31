@@ -60,7 +60,7 @@ export function MetodoPagoSelection({
     onSubmit(metodoPago, comprobanteFile || undefined);
   };
 
-  const comisionStripe = metodoPago === "stripe" ? Math.round((total * 0.036) + 300) : 0;
+  const comisionStripe = metodoPago === "stripe" ? Math.round((total * 0.036 + 300) * 1.16) : 0;
   const totalConComision = total + comisionStripe;
 
   return (
@@ -96,7 +96,7 @@ export function MetodoPagoSelection({
                 <span className="font-semibold">Tarjeta de Crédito/Débito</span>
               </div>
               <p className="text-sm text-muted-foreground">
-                Pago inmediato con tarjeta. Se aplica una comisión por procesamiento (3.6% + $3 MXN).
+                Pago inmediato con tarjeta. Se aplica una comisión por procesamiento (3.6% + $3 MXN + IVA).
               </p>
             </Label>
           </div>
