@@ -393,8 +393,8 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
       const costoInscripcion = getCostoInscripcion();
       const subtotal = costoInscripcion + totalPollas;
       
-      // Calcular comisión de Stripe si aplica
-      const comisionStripe = metodo === "stripe" ? Math.round((subtotal * 0.036) + 300) : 0;
+      // Calcular comisión de Stripe si aplica (3.6% + $3 MXN + IVA)
+      const comisionStripe = metodo === "stripe" ? Math.round((subtotal * 0.036 + 300) * 1.16) : 0;
       const total = subtotal + comisionStripe;
 
       // 6. Crear inscripción
