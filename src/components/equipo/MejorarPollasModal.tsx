@@ -256,9 +256,9 @@ export function MejorarPollasModal({
         quantity: 1,
       }));
 
-      // Agregar comisión de Stripe (3.6% + $3 MXN)
+      // Agregar comisión de Stripe (3.6% + $3 MXN + IVA)
       const subtotalPollas = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
-      const comisionStripe = Math.round((subtotalPollas * 0.036) + 300);
+      const comisionStripe = Math.round((subtotalPollas * 0.036 + 300) * 1.16);
       if (comisionStripe > 0) {
         line_items.push({
           price_data: {
