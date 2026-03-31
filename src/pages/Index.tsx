@@ -110,36 +110,45 @@ const Index = () => {
       {/* Hero Section */}
       <section className="relative text-white overflow-hidden">
         <div className="absolute inset-0">
-          <img src={heroBg} alt="" className="w-full h-full object-cover object-[25%_center] scale-150" />
-          <div className="absolute inset-0 bg-primary/60" />
+          <img src={heroBg} alt="" className="w-full h-full object-cover object-[25%_center] scale-110" />
+          <div className="absolute inset-0 bg-gradient-to-br from-primary/80 via-primary/65 to-primary/50" />
         </div>
         
-        <div className="container relative z-10 py-24 md:py-32 shadow-none">
-          <div className="max-w-3xl mx-auto text-center space-y-10">
-            <img src={mastersLogo} alt="Masters del Golfo" className="h-52 md:h-64 w-auto mr-auto mb-4 drop-shadow-lg rounded-xl bg-white/90 p-3 absolute top-4 left-4" />
-            <h1 className="text-5xl md:text-6xl font-heading font-bold leading-tight">
-              Masters del Golfo
-            </h1>
-            <p className="text-xl md:text-2xl text-primary-foreground/90">
-              Sistema completo de gestión para competencias profesionales
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 justify-center pt-6">
+        <div className="container relative z-10 py-20 md:py-28">
+          <div className="flex flex-col items-center text-center space-y-8 max-w-4xl mx-auto">
+            {/* Logo centered and prominent */}
+            <img 
+              src={mastersLogo} 
+              alt="Masters del Golfo" 
+              className="h-32 md:h-44 w-auto drop-shadow-[0_4px_20px_rgba(0,0,0,0.3)]" 
+            />
+            
+            <div className="space-y-4">
+              <h1 className="text-4xl md:text-5xl lg:text-6xl font-heading font-bold leading-tight tracking-tight">
+                Masters del Golfo
+              </h1>
+              <p className="text-lg md:text-xl text-white/80 max-w-2xl mx-auto">
+                El torneo de pesca deportiva más importante del Golfo de México
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3 pt-4">
               {hasInscription ? (
-                <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
+                <Button size="lg" asChild variant="secondary" className="shadow-lg hover:shadow-xl transition-all hover:scale-105 font-semibold px-8">
                   <Link to="/mi-equipo">Ver Mi Equipo</Link>
                 </Button>
               ) : (
-                <Button size="lg" onClick={scrollToTorneos} variant="secondary" className="shadow-lg hover:shadow-xl transition-shadow">
+                <Button size="lg" onClick={scrollToTorneos} variant="secondary" className="shadow-lg hover:shadow-xl transition-all hover:scale-105 font-semibold px-8">
                   Inscribir Equipo
                 </Button>
               )}
-              <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/30 text-white">
+              <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/40 text-white backdrop-blur-sm">
                 <Link to="/leaderboard">Ver Leaderboard</Link>
               </Button>
-              <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/30 text-white">
+              <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/40 text-white backdrop-blur-sm">
                 <Link to="/reglamento">
                   <FileText className="h-4 w-4 mr-2" />
-                  Ver Reglamento
+                  Reglamento
                 </Link>
               </Button>
               <InstallAppButton />
@@ -147,7 +156,7 @@ const Index = () => {
           </div>
         </div>
 
-        <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-background to-transparent"></div>
+        <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-background to-transparent"></div>
       </section>
 
       {/* Dashboard Stats Section */}
