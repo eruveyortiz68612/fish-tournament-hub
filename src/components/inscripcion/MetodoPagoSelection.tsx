@@ -60,9 +60,8 @@ export function MetodoPagoSelection({
     onSubmit(metodoPago, comprobanteFile || undefined);
   };
 
-  // Stripe disabled temporarily
-  const comisionStripe = 0;
-  const totalConComision = total;
+  const comisionStripe = metodoPago === "stripe" ? Math.round((total * 0.036) + 300) : 0;
+  const totalConComision = total + comisionStripe;
 
   return (
     <Card>
@@ -73,16 +72,34 @@ export function MetodoPagoSelection({
         <div className="text-center p-4 bg-muted/50 rounded-lg">
             <p className="text-sm text-muted-foreground">Total a pagar</p>
             <p className="text-3xl font-bold text-primary">
-              ${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
+              ${(totalConComision / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN
             </p>
+            {metodoPago === "stripe" && comisionStripe > 0 && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Subtotal: ${(total / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} + Comisión por procesamiento: ${(comisionStripe / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+              </p>
+            )}
         </div>
 
-        {/* Stripe temporarily disabled */}
         <RadioGroup
           value={metodoPago}
           onValueChange={(value) => setMetodoPago(value as "stripe" | "transferencia")}
           className="space-y-4"
         >
+          <div className={`flex items-start space-x-4 p-4 rounded-lg border-2 transition-colors cursor-pointer ${
+            metodoPago === "stripe" ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground/30"
+          }`}>
+            <RadioGroupItem value="stripe" id="stripe" className="mt-1" />
+            <Label htmlFor="stripe" className="flex-1 cursor-pointer">
+              <div className="flex items-center gap-2 mb-1">
+                <CreditCard className="h-5 w-5" />
+                <span className="font-semibold">Tarjeta de Crédito/Débito</span>
+              </div>
+              <p className="text-sm text-muted-foreground">
+                Pago inmediato con tarjeta. Se aplica una comisión por procesamiento (3.6% + $3 MXN).
+              </p>
+            </Label>
+          </div>
 
           <div className={`flex items-start space-x-4 p-4 rounded-lg border-2 transition-colors cursor-pointer ${
             metodoPago === "transferencia" ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground/30"
