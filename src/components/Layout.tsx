@@ -1,5 +1,5 @@
 import { ReactNode, useState } from "react";
-import mastersLogo from "@/assets/masters-logo.png";
+import mastersLogoColor from "@/assets/masters-logo-color.png";
 import { useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
@@ -66,7 +66,7 @@ const Layout = ({ children }: LayoutProps) => {
       <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container flex h-16 items-center justify-between">
           <Link to="/" className="flex items-center space-x-2">
-            <img src={mastersLogo} alt="Masters del Golfo" className="h-10 w-auto rounded-md bg-primary p-1.5" />
+            <img src={mastersLogoColor} alt="Masters del Golfo" className="h-10 w-auto" />
             <span className="font-heading font-bold text-xl text-primary">
               Masters del Golfo
             </span>
@@ -148,7 +148,7 @@ const Layout = ({ children }: LayoutProps) => {
               <SheetContent side="right" className="w-[300px] sm:w-[350px]">
                 <SheetHeader>
                   <SheetTitle className="flex items-center space-x-2">
-                    <img src={mastersLogo} alt="Masters del Golfo" className="h-8 w-auto rounded-md bg-primary p-1" />
+                    <img src={mastersLogoColor} alt="Masters del Golfo" className="h-8 w-auto" />
                     <span>Menú</span>
                   </SheetTitle>
                 </SheetHeader>
