@@ -109,6 +109,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       .select("*")
       .eq("activo", true)
       .eq("finalizado", false)
+      .eq("es_prueba", false)
       .order("created_at", { ascending: false })
       .limit(1);
     return data?.[0] || null;

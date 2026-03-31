@@ -1,0 +1,1 @@
+ALTER TABLE public.torneos ADD COLUMN es_prueba boolean NOT NULL DEFAULT false;

@@ -12,7 +12,8 @@ import {
   XCircle,
   RefreshCw,
   AlertTriangle,
-  Loader2
+  Loader2,
+  ShieldCheck
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
@@ -61,7 +62,7 @@ export function TestingPanel() {
   const getActionLabel = (action: string) => {
     switch (action) {
       case 'seed': return 'Poblar datos de prueba';
-      case 'clear': return 'Limpiar datos';
+      case 'clear': return 'Limpiar datos de prueba';
       case 'verify': return 'Verificar conteos';
       default: return action;
     }
@@ -76,15 +77,27 @@ export function TestingPanel() {
             Panel de Pruebas
           </CardTitle>
           <CardDescription>
-            Gestiona datos de prueba para verificar la funcionalidad de la aplicación
+            Gestiona datos de prueba aislados del torneo en producción
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <Alert className="border-green-500/30 bg-green-500/5">
+            <ShieldCheck className="h-4 w-4 text-green-600" />
+            <AlertTitle className="text-green-700">Producción protegida</AlertTitle>
+            <AlertDescription className="text-green-600">
+              Todas las acciones operan SOLO sobre el torneo de prueba (🧪). Los datos del torneo real están completamente protegidos.
+            </AlertDescription>
+          </Alert>
+
           <Alert>
             <AlertTriangle className="h-4 w-4" />
-            <AlertTitle>Importante</AlertTitle>
+            <AlertTitle>Cómo funciona</AlertTitle>
             <AlertDescription>
-              Estas acciones modifican datos en la base de datos. "Limpiar" eliminará todos los datos excepto torneos y pollas.
+              <ul className="list-disc list-inside mt-1 space-y-1 text-sm">
+                <li><strong>Poblar:</strong> Crea un torneo "🧪 TORNEO DE PRUEBA" con equipos, inscripciones, capturas y finanzas ficticias</li>
+                <li><strong>Limpiar:</strong> Elimina SOLO los datos del torneo de prueba</li>
+                <li><strong>Verificar:</strong> Muestra conteos totales y del torneo de prueba por separado</li>
+              </ul>
             </AlertDescription>
           </Alert>
 
@@ -125,7 +138,7 @@ export function TestingPanel() {
               ) : (
                 <Trash2 className="h-4 w-4 mr-2" />
               )}
-              Limpiar Datos
+              Limpiar Datos de Prueba
             </Button>
           </div>
         </CardContent>
@@ -144,18 +157,24 @@ export function TestingPanel() {
                 <div 
                   key={idx}
                   className={`flex items-center justify-between p-3 rounded-lg border ${
-                    result.success 
-                      ? 'bg-green-500/5 border-green-500/20' 
-                      : 'bg-red-500/5 border-red-500/20'
+                    result.step.startsWith('───')
+                      ? 'bg-muted/50 border-border'
+                      : result.success 
+                        ? 'bg-green-500/5 border-green-500/20' 
+                        : 'bg-red-500/5 border-red-500/20'
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    {result.success ? (
+                    {result.step.startsWith('───') ? (
+                      <Database className="h-5 w-5 text-primary" />
+                    ) : result.success ? (
                       <CheckCircle className="h-5 w-5 text-green-500" />
                     ) : (
                       <XCircle className="h-5 w-5 text-red-500" />
                     )}
-                    <span className="font-medium">{result.step}</span>
+                    <span className={`font-medium ${result.step.startsWith('───') ? 'text-primary' : ''}`}>
+                      {result.step}
+                    </span>
                   </div>
                   <Badge variant={result.success ? 'secondary' : 'destructive'}>
                     {result.message}
