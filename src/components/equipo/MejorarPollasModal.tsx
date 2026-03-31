@@ -185,9 +185,8 @@ export function MejorarPollasModal({
 
   const pollasSeleccionadas = pollasDisponibles.filter(p => selectedPollas.includes(p.id));
   const totalAPagar = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
-  // Stripe temporarily disabled
-  const comisionStripeMonto = 0;
-  const totalConComision = totalAPagar;
+  const comisionStripeMonto = Math.round((totalAPagar * 0.036) + 300);
+  const totalConComision = totalAPagar + comisionStripeMonto;
 
   const handleContinueToPayment = () => {
     if (selectedPollas.length === 0) {
@@ -565,7 +564,25 @@ export function MejorarPollasModal({
                   </p>
                 </div>
 
-                {/* Stripe temporarily disabled */}
+                <Card 
+                  className="cursor-pointer hover:border-primary transition-colors"
+                  onClick={() => handleSelectPaymentMethod("stripe")}
+                >
+                  <CardContent className="p-4 flex items-center gap-4">
+                    <div className="p-3 bg-primary/10 rounded-full">
+                      <CreditCard className="h-6 w-6 text-primary" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-medium">Tarjeta de Crédito/Débito</p>
+                      <p className="text-sm text-muted-foreground">
+                        Pago inmediato. Comisión: ${(comisionStripeMonto / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Total con comisión: ${(totalConComision / 100).toLocaleString('es-MX', { minimumFractionDigits: 2 })} MXN
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
 
                 <Card 
                   className="cursor-pointer hover:border-primary transition-colors"
