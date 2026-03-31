@@ -148,7 +148,7 @@ const Layout = ({ children }: LayoutProps) => {
               <SheetContent side="right" className="w-[300px] sm:w-[350px]">
                 <SheetHeader>
                   <SheetTitle className="flex items-center space-x-2">
-                    <img src={mastersLogo} alt="Masters del Golfo" className="h-8 w-auto rounded-md bg-primary p-1" />
+                    <img src={mastersLogoColor} alt="Masters del Golfo" className="h-8 w-auto" />
                     <span>Menú</span>
                   </SheetTitle>
                 </SheetHeader>
