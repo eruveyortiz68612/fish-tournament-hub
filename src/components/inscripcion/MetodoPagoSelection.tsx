@@ -96,7 +96,7 @@ export function MetodoPagoSelection({
                 <span className="font-semibold">Tarjeta de Crédito/Débito</span>
               </div>
               <p className="text-sm text-muted-foreground">
-                Pago inmediato con tarjeta. Se aplica una comisión por procesamiento (3.6% + $3 MXN).
+                Pago inmediato con tarjeta. Se aplica una comisión por procesamiento (3.6% + $3 MXN + IVA).
               </p>
             </Label>
           </div>
