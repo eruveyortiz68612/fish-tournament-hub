@@ -6,12 +6,13 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
-// Input validation schema
 const seedActionSchema = z.object({
   action: z.enum(['seed', 'clear', 'verify'], {
     errorMap: () => ({ message: "Action must be 'seed', 'clear', or 'verify'" })
   })
 });
+
+const TEST_TORNEO_NAME = '🧪 TORNEO DE PRUEBA';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -23,7 +24,6 @@ Deno.serve(async (req) => {
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Parse and validate input
     let body: unknown;
     try {
       body = await req.json();
@@ -37,10 +37,7 @@ Deno.serve(async (req) => {
     const parseResult = seedActionSchema.safeParse(body);
     if (!parseResult.success) {
       return new Response(
-        JSON.stringify({ 
-          error: "Acción no válida. Use: seed, clear, verify",
-          details: parseResult.error.issues.map(i => i.message)
-        }),
+        JSON.stringify({ error: "Acción no válida. Use: seed, clear, verify", details: parseResult.error.issues.map(i => i.message) }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -48,39 +45,86 @@ Deno.serve(async (req) => {
     const { action } = parseResult.data;
     const results: { step: string; success: boolean; message: string; data?: any }[] = [];
 
-    // Helper para agregar resultados
     const addResult = (step: string, success: boolean, message: string, data?: any) => {
       results.push({ step, success, message, data });
       console.log(`[${success ? '✓' : '✗'}] ${step}: ${message}`);
     };
 
-    if (action === 'clear') {
-      // Limpiar datos en orden correcto por foreign keys
-      const tables = [
-        'leaderboard_publicado',
-        'capturas',
-        'inscripcion_pollas',
-        'inscripciones',
-        'participantes',
-        'equipos',
-        'gastos',
-        'ingresos',
-        'cuentas_por_cobrar',
-        'pagos',
-        'presupuestos',
-        'conciliaciones',
-        'posts',
-        'sponsors',
-      ];
+    // Helper: find existing test tournament
+    const findTestTorneo = async () => {
+      const { data } = await supabase
+        .from('torneos')
+        .select('*')
+        .eq('es_prueba', true)
+        .limit(1);
+      return data?.[0] || null;
+    };
 
-      for (const table of tables) {
-        const { error } = await supabase.from(table).delete().neq('id', '00000000-0000-0000-0000-000000000000');
-        if (error) {
-          addResult(`Limpiar ${table}`, false, error.message);
-        } else {
-          addResult(`Limpiar ${table}`, true, 'Tabla limpiada');
-        }
+    if (action === 'clear') {
+      const testTorneo = await findTestTorneo();
+      if (!testTorneo) {
+        addResult('Buscar torneo de prueba', false, 'No existe torneo de prueba para limpiar');
+        return new Response(JSON.stringify({ success: false, results }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
       }
+
+      addResult('Buscar torneo de prueba', true, `Encontrado: ${testTorneo.nombre}`);
+      const torneoId = testTorneo.id;
+
+      // Get equipo_ids linked to this test tournament via inscripciones
+      const { data: inscripciones } = await supabase
+        .from('inscripciones')
+        .select('id, equipo_id')
+        .eq('torneo_id', torneoId);
+
+      const equipoIds = inscripciones?.map(i => i.equipo_id) || [];
+      const inscripcionIds = inscripciones?.map(i => i.id) || [];
+
+      // Delete in FK order
+      // 1. leaderboard_publicado via capturas
+      const { data: capturas } = await supabase.from('capturas').select('id').eq('torneo_id', torneoId);
+      const capturaIds = capturas?.map(c => c.id) || [];
+      if (capturaIds.length > 0) {
+        const { error } = await supabase.from('leaderboard_publicado').delete().in('captura_id', capturaIds);
+        addResult('Limpiar leaderboard_publicado', !error, error?.message || `${capturaIds.length} registros`);
+      }
+
+      // 2. capturas
+      const { error: captErr } = await supabase.from('capturas').delete().eq('torneo_id', torneoId);
+      addResult('Limpiar capturas', !captErr, captErr?.message || 'Limpiado');
+
+      // 3. inscripcion_pollas
+      if (inscripcionIds.length > 0) {
+        const { error } = await supabase.from('inscripcion_pollas').delete().in('inscripcion_id', inscripcionIds);
+        addResult('Limpiar inscripcion_pollas', !error, error?.message || 'Limpiado');
+      }
+
+      // 4. inscripciones
+      const { error: inscErr } = await supabase.from('inscripciones').delete().eq('torneo_id', torneoId);
+      addResult('Limpiar inscripciones', !inscErr, inscErr?.message || 'Limpiado');
+
+      // 5. participantes
+      if (equipoIds.length > 0) {
+        const { error } = await supabase.from('participantes').delete().in('equipo_id', equipoIds);
+        addResult('Limpiar participantes', !error, error?.message || 'Limpiado');
+      }
+
+      // 6. equipos
+      if (equipoIds.length > 0) {
+        const { error } = await supabase.from('equipos').delete().in('id', equipoIds);
+        addResult('Limpiar equipos', !error, error?.message || 'Limpiado');
+      }
+
+      // 7. finanzas del torneo de prueba
+      for (const table of ['gastos', 'ingresos', 'cuentas_por_cobrar', 'presupuestos', 'conciliaciones'] as const) {
+        const { error } = await supabase.from(table).delete().eq('torneo_id', torneoId);
+        addResult(`Limpiar ${table}`, !error, error?.message || 'Limpiado');
+      }
+
+      // 8. Delete the test tournament itself
+      const { error: delTorneoErr } = await supabase.from('torneos').delete().eq('id', torneoId);
+      addResult('Eliminar torneo de prueba', !delTorneoErr, delTorneoErr?.message || 'Eliminado');
 
       return new Response(JSON.stringify({ success: true, results }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -88,29 +132,47 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'seed') {
-      // 1. Obtener torneo activo
-      const { data: torneo, error: torneoError } = await supabase
-        .from('torneos')
-        .select('*')
-        .eq('activo', true)
-        .eq('finalizado', false)
-        .single();
+      // Check if test tournament already exists
+      let testTorneo = await findTestTorneo();
+      if (testTorneo) {
+        addResult('Torneo de prueba', true, `Ya existe: ${testTorneo.nombre}`, { torneoId: testTorneo.id });
+      } else {
+        // Create test tournament
+        const { data: newTorneo, error: torneoErr } = await supabase
+          .from('torneos')
+          .insert({
+            nombre: TEST_TORNEO_NAME,
+            descripcion: 'Torneo generado automáticamente para pruebas. No afecta datos de producción.',
+            fechas: 'Pruebas',
+            sede: 'Ambiente de pruebas',
+            costo_inscripcion: 2000,
+            activo: true,
+            finalizado: false,
+            es_prueba: true,
+            modalidad: 'MARLIN',
+          })
+          .select()
+          .single();
 
-      if (torneoError || !torneo) {
-        addResult('Buscar torneo activo', false, 'No hay torneo activo no finalizado');
-        return new Response(JSON.stringify({ success: false, results }), {
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        });
+        if (torneoErr || !newTorneo) {
+          addResult('Crear torneo de prueba', false, torneoErr?.message || 'Error desconocido');
+          return new Response(JSON.stringify({ success: false, results }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+        testTorneo = newTorneo;
+        addResult('Crear torneo de prueba', true, `Torneo: ${testTorneo.nombre}`, { torneoId: testTorneo.id });
       }
-      addResult('Buscar torneo activo', true, `Torneo: ${torneo.nombre}`, { torneoId: torneo.id });
+
+      const torneoId = testTorneo.id;
 
       // 2. Crear equipos de prueba
       const equiposData = [
-        { nombre: 'Los Marlins', capitan: 'Carlos Méndez', contacto: '+521234567890', permiso_num: 'PERM-2025-100', permiso_vigencia: '2025-12-31', estado: 'activo' },
-        { nombre: 'Tiburones FC', capitan: 'Ana García', contacto: '+521234567891', permiso_num: 'PERM-2025-101', permiso_vigencia: '2025-12-15', estado: 'activo' },
-        { nombre: 'Delfines Azules', capitan: 'Roberto Sánchez', contacto: '+521234567892', permiso_num: 'PERM-2025-102', permiso_vigencia: '2025-06-30', estado: 'activo' },
-        { nombre: 'Barracudas', capitan: 'María López', contacto: '+521234567893', permiso_num: 'PERM-2025-103', permiso_vigencia: '2026-03-01', estado: 'activo' },
-        { nombre: 'Atunes Dorados', capitan: 'Pedro Ramírez', contacto: '+521234567894', permiso_num: 'PERM-2025-104', permiso_vigencia: '2025-08-15', estado: 'activo' },
+        { nombre: '🧪 Los Marlins', capitan: 'Carlos Méndez', contacto: '+521234567890', permiso_num: 'TEST-100', permiso_vigencia: '2026-12-31', estado: 'activo' },
+        { nombre: '🧪 Tiburones FC', capitan: 'Ana García', contacto: '+521234567891', permiso_num: 'TEST-101', permiso_vigencia: '2026-12-15', estado: 'activo' },
+        { nombre: '🧪 Delfines Azules', capitan: 'Roberto Sánchez', contacto: '+521234567892', permiso_num: 'TEST-102', permiso_vigencia: '2026-06-30', estado: 'activo' },
+        { nombre: '🧪 Barracudas', capitan: 'María López', contacto: '+521234567893', permiso_num: 'TEST-103', permiso_vigencia: '2026-03-01', estado: 'activo' },
+        { nombre: '🧪 Atunes Dorados', capitan: 'Pedro Ramírez', contacto: '+521234567894', permiso_num: 'TEST-104', permiso_vigencia: '2026-08-15', estado: 'activo' },
       ];
 
       const { data: equipos, error: equiposError } = await supabase.from('equipos').insert(equiposData).select();
@@ -120,49 +182,38 @@ Deno.serve(async (req) => {
         addResult('Crear equipos', true, `${equipos.length} equipos creados`);
       }
 
-      // 3. Crear participantes para cada equipo
+      // 3. Participantes
       if (equipos) {
         const participantesData = equipos.flatMap((equipo) => [
           { equipo_id: equipo.id, nombre: equipo.capitan, rol_en_equipo: 'capitan', acepta_reglamento: true },
           { equipo_id: equipo.id, nombre: `Pescador ${equipo.nombre} 1`, rol_en_equipo: 'pescador', acepta_reglamento: true },
           { equipo_id: equipo.id, nombre: `Pescador ${equipo.nombre} 2`, rol_en_equipo: 'pescador', acepta_reglamento: true },
         ]);
-
         const { data: participantes, error: partError } = await supabase.from('participantes').insert(participantesData).select();
-        if (partError) {
-          addResult('Crear participantes', false, partError.message);
-        } else {
-          addResult('Crear participantes', true, `${participantes.length} participantes creados`);
-        }
+        addResult('Crear participantes', !partError, partError?.message || `${participantes?.length} participantes creados`);
       }
 
-      // 4. Crear inscripciones
+      // 4. Inscripciones
       if (equipos) {
         const inscripcionesData = equipos.map((equipo, idx) => ({
           equipo_id: equipo.id,
-          torneo_id: torneo.id,
-          total: torneo.costo_inscripcion,
+          torneo_id: torneoId,
+          total: testTorneo.costo_inscripcion,
           metodo_pago: idx % 2 === 0 ? 'transferencia' : 'efectivo',
           estado_pago: idx < 3 ? 'PAGADO' : 'EN_REVISION',
         }));
-
         const { data: inscripciones, error: inscError } = await supabase.from('inscripciones').insert(inscripcionesData).select();
-        if (inscError) {
-          addResult('Crear inscripciones', false, inscError.message);
-        } else {
-          addResult('Crear inscripciones', true, `${inscripciones.length} inscripciones creadas`);
-        }
+        addResult('Crear inscripciones', !inscError, inscError?.message || `${inscripciones?.length} inscripciones creadas`);
       }
 
-      // 5. Crear capturas
+      // 5. Capturas
       if (equipos) {
         const especies = ['Marlín Azul', 'Dorado', 'Atún Aleta Amarilla', 'Wahoo', 'Pez Vela'];
         const estados: ('REPORTADO' | 'EN_BASCULA' | 'PESADO' | 'VALIDADO' | 'PUBLICADO')[] = ['REPORTADO', 'EN_BASCULA', 'PESADO', 'VALIDADO', 'PUBLICADO'];
-        
-        const capturasData = equipos.slice(0, 4).flatMap((equipo, eIdx) => 
+        const capturasData = equipos.slice(0, 4).flatMap((equipo, eIdx) =>
           Array.from({ length: 3 }, (_, cIdx) => ({
             equipo_id: equipo.id,
-            torneo_id: torneo.id,
+            torneo_id: torneoId,
             especie: especies[(eIdx + cIdx) % especies.length],
             tipo: cIdx === 0 ? 'LIBERACION' : 'PESAJE',
             peso_lb: cIdx === 0 ? null : Math.floor(Math.random() * 200) + 50,
@@ -172,86 +223,34 @@ Deno.serve(async (req) => {
             tag: cIdx === 0,
           }))
         );
-
         const { data: capturas, error: captError } = await supabase.from('capturas').insert(capturasData).select();
-        if (captError) {
-          addResult('Crear capturas', false, captError.message);
-        } else {
-          addResult('Crear capturas', true, `${capturas.length} capturas creadas`);
-        }
+        addResult('Crear capturas', !captError, captError?.message || `${capturas?.length} capturas creadas`);
       }
 
-      // 6. Crear ingresos
+      // 6. Ingresos
       const ingresosData = [
-        { torneo_id: torneo.id, tipo: 'inscripcion', origen: 'Inscripciones torneo', monto: 10000, referencia: 'INS-001' },
-        { torneo_id: torneo.id, tipo: 'patrocinio', origen: 'Patrocinio Empresa A', monto: 25000, referencia: 'PAT-001' },
-        { torneo_id: torneo.id, tipo: 'patrocinio', origen: 'Patrocinio Empresa B', monto: 15000, referencia: 'PAT-002' },
-        { torneo_id: torneo.id, tipo: 'venta', origen: 'Venta de merchandise', monto: 5000, referencia: 'VTA-001' },
+        { torneo_id: torneoId, tipo: 'inscripcion', origen: 'Inscripciones torneo prueba', monto: 10000, referencia: 'TEST-INS-001' },
+        { torneo_id: torneoId, tipo: 'patrocinio', origen: 'Patrocinio Prueba A', monto: 25000, referencia: 'TEST-PAT-001' },
+        { torneo_id: torneoId, tipo: 'patrocinio', origen: 'Patrocinio Prueba B', monto: 15000, referencia: 'TEST-PAT-002' },
       ];
-
       const { data: ingresos, error: ingError } = await supabase.from('ingresos').insert(ingresosData).select();
-      if (ingError) {
-        addResult('Crear ingresos', false, ingError.message);
-      } else {
-        addResult('Crear ingresos', true, `${ingresos.length} ingresos creados`);
-      }
+      addResult('Crear ingresos', !ingError, ingError?.message || `${ingresos?.length} ingresos creados`);
 
-      // 7. Crear gastos
+      // 7. Gastos
       const gastosData = [
-        { torneo_id: torneo.id, categoria: 'logistica', proveedor: 'Transportes MX', monto: 8000, fecha: new Date().toISOString().split('T')[0] },
-        { torneo_id: torneo.id, categoria: 'premios', proveedor: 'Trofeos del Norte', monto: 12000, fecha: new Date().toISOString().split('T')[0] },
-        { torneo_id: torneo.id, categoria: 'alimentos', proveedor: 'Catering Express', monto: 6000, fecha: new Date().toISOString().split('T')[0] },
-        { torneo_id: torneo.id, categoria: 'operacion', proveedor: 'Renta de Carpas', monto: 4500, fecha: new Date().toISOString().split('T')[0] },
+        { torneo_id: torneoId, categoria: 'logistica', proveedor: 'Prueba Transportes', monto: 8000, fecha: new Date().toISOString().split('T')[0] },
+        { torneo_id: torneoId, categoria: 'premios', proveedor: 'Prueba Trofeos', monto: 12000, fecha: new Date().toISOString().split('T')[0] },
       ];
-
       const { data: gastos, error: gastosError } = await supabase.from('gastos').insert(gastosData).select();
-      if (gastosError) {
-        addResult('Crear gastos', false, gastosError.message);
-      } else {
-        addResult('Crear gastos', true, `${gastos.length} gastos creados`);
-      }
+      addResult('Crear gastos', !gastosError, gastosError?.message || `${gastos?.length} gastos creados`);
 
-      // 8. Crear cuentas por cobrar
-      const cuentasData = [
-        { torneo_id: torneo.id, deudor: 'Patrocinador C', concepto: 'Patrocinio pendiente', monto: 10000, fecha_programada: '2025-01-15', estado: 'pendiente', created_by: '00000000-0000-0000-0000-000000000001' },
-        { torneo_id: torneo.id, deudor: 'Equipo Rezagado', concepto: 'Inscripción adeudada', monto: 2000, fecha_programada: '2024-12-01', estado: 'vencido', created_by: '00000000-0000-0000-0000-000000000001' },
-      ];
-
-      const { data: cuentas, error: cuentasError } = await supabase.from('cuentas_por_cobrar').insert(cuentasData).select();
-      if (cuentasError) {
-        addResult('Crear cuentas por cobrar', false, cuentasError.message);
-      } else {
-        addResult('Crear cuentas por cobrar', true, `${cuentas.length} cuentas creadas`);
-      }
-
-      // 9. Crear presupuestos
+      // 8. Presupuestos
       const presupuestosData = [
-        { torneo_id: torneo.id, rubro: 'Premios', monto_planeado: 15000 },
-        { torneo_id: torneo.id, rubro: 'Logística', monto_planeado: 10000 },
-        { torneo_id: torneo.id, rubro: 'Alimentos', monto_planeado: 8000 },
-        { torneo_id: torneo.id, rubro: 'Marketing', monto_planeado: 5000 },
+        { torneo_id: torneoId, rubro: 'Premios', monto_planeado: 15000 },
+        { torneo_id: torneoId, rubro: 'Logística', monto_planeado: 10000 },
       ];
-
       const { data: presupuestos, error: presError } = await supabase.from('presupuestos').insert(presupuestosData).select();
-      if (presError) {
-        addResult('Crear presupuestos', false, presError.message);
-      } else {
-        addResult('Crear presupuestos', true, `${presupuestos.length} presupuestos creados`);
-      }
-
-      // 10. Crear sponsors
-      const sponsorsData = [
-        { nombre: 'Cervecería Nacional', paquete: 'Oro', monto_comprometido: 50000, cobrado: 25000 },
-        { nombre: 'Equipo Marino Pro', paquete: 'Plata', monto_comprometido: 25000, cobrado: 25000 },
-        { nombre: 'Cañas Premium', paquete: 'Bronce', monto_comprometido: 10000, cobrado: 0 },
-      ];
-
-      const { data: sponsors, error: sponsorsError } = await supabase.from('sponsors').insert(sponsorsData).select();
-      if (sponsorsError) {
-        addResult('Crear sponsors', false, sponsorsError.message);
-      } else {
-        addResult('Crear sponsors', true, `${sponsors.length} sponsors creados`);
-      }
+      addResult('Crear presupuestos', !presError, presError?.message || `${presupuestos?.length} presupuestos creados`);
 
       return new Response(JSON.stringify({ success: true, results }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -259,16 +258,36 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'verify') {
-      // Verificar conteos de todas las tablas
-      const tables = ['torneos', 'equipos', 'participantes', 'inscripciones', 'capturas', 'ingresos', 'gastos', 'cuentas_por_cobrar', 'presupuestos', 'sponsors'];
-      
-      for (const table of tables) {
+      const testTorneo = await findTestTorneo();
+
+      // Production counts
+      const prodTables = ['torneos', 'equipos', 'participantes', 'inscripciones', 'capturas', 'ingresos', 'gastos'];
+      for (const table of prodTables) {
         const { count, error } = await supabase.from(table).select('*', { count: 'exact', head: true });
-        if (error) {
-          addResult(`Contar ${table}`, false, error.message);
-        } else {
-          addResult(`Contar ${table}`, true, `${count} registros`);
-        }
+        addResult(`Total ${table}`, !error, error?.message || `${count} registros`);
+      }
+
+      if (testTorneo) {
+        addResult('─── Torneo de prueba ───', true, testTorneo.nombre);
+        const torneoId = testTorneo.id;
+
+        // Count test-specific data
+        const { count: eqCount } = await supabase.from('inscripciones').select('equipo_id', { count: 'exact', head: true }).eq('torneo_id', torneoId);
+        addResult('Equipos (prueba)', true, `${eqCount || 0} equipos inscritos`);
+
+        const { count: inscCount } = await supabase.from('inscripciones').select('*', { count: 'exact', head: true }).eq('torneo_id', torneoId);
+        addResult('Inscripciones (prueba)', true, `${inscCount || 0} registros`);
+
+        const { count: capCount } = await supabase.from('capturas').select('*', { count: 'exact', head: true }).eq('torneo_id', torneoId);
+        addResult('Capturas (prueba)', true, `${capCount || 0} registros`);
+
+        const { count: ingCount } = await supabase.from('ingresos').select('*', { count: 'exact', head: true }).eq('torneo_id', torneoId);
+        addResult('Ingresos (prueba)', true, `${ingCount || 0} registros`);
+
+        const { count: gasCount } = await supabase.from('gastos').select('*', { count: 'exact', head: true }).eq('torneo_id', torneoId);
+        addResult('Gastos (prueba)', true, `${gasCount || 0} registros`);
+      } else {
+        addResult('Torneo de prueba', false, 'No existe — usa "Poblar" para crearlo');
       }
 
       return new Response(JSON.stringify({ success: true, results }), {
@@ -276,8 +295,7 @@ Deno.serve(async (req) => {
       });
     }
 
-    // This should never be reached due to zod validation, but keeping for safety
-    return new Response(JSON.stringify({ error: 'Acción no válida. Use: seed, clear, verify' }), {
+    return new Response(JSON.stringify({ error: 'Acción no válida' }), {
       status: 400,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
