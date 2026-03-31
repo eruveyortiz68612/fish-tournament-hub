@@ -1,5 +1,5 @@
 import { ReactNode, useState } from "react";
-import mastersLogo from "@/assets/masters-logo.png";
+import mastersLogoColor from "@/assets/masters-logo-color.png";
 import { useNavigate, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import {
