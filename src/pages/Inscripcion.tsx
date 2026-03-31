@@ -657,7 +657,7 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
           const polla = (ip as any).pollas;
           return sum + (polla?.monto || 0);
         }, 0);
-        const comisionStripe = Math.round((rawSubtotal * 0.036) + 300);
+        const comisionStripe = Math.round((rawSubtotal * 0.036 + 300) * 1.16);
         if (comisionStripe > 0) {
           lineItems.push({
             price_data: {
