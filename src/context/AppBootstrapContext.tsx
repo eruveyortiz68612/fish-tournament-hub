@@ -34,7 +34,7 @@ export function useAppBootstrap() {
   return ctx;
 }
 
-// Timeout helper that resolves with fallback instead of rejecting
+// Timeout helper that resolves with fallback instead of rejecting (v2)
 function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
   return Promise.race([
     promise,
