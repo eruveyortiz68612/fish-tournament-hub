@@ -1157,6 +1157,7 @@ export type Database = {
           costo_inscripcion: number
           created_at: string
           descripcion: string | null
+          es_prueba: boolean
           fecha_fin: string | null
           fechas: string
           finalizado: boolean | null
@@ -1174,6 +1175,7 @@ export type Database = {
           costo_inscripcion?: number
           created_at?: string
           descripcion?: string | null
+          es_prueba?: boolean
           fecha_fin?: string | null
           fechas: string
           finalizado?: boolean | null
@@ -1191,6 +1193,7 @@ export type Database = {
           costo_inscripcion?: number
           created_at?: string
           descripcion?: string | null
+          es_prueba?: boolean
           fecha_fin?: string | null
           fechas?: string
           finalizado?: boolean | null
