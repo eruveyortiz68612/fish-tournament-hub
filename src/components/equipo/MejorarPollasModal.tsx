@@ -185,9 +185,8 @@ export function MejorarPollasModal({
 
   const pollasSeleccionadas = pollasDisponibles.filter(p => selectedPollas.includes(p.id));
   const totalAPagar = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
-  // Stripe temporarily disabled
-  const comisionStripeMonto = 0;
-  const totalConComision = totalAPagar;
+  const comisionStripeMonto = Math.round((totalAPagar * 0.036) + 300);
+  const totalConComision = totalAPagar + comisionStripeMonto;
 
   const handleContinueToPayment = () => {
     if (selectedPollas.length === 0) {
