@@ -1,31 +1,42 @@
 
 
-## Plan: Password Recovery + Google Sign-In
+## Plan: Modo de Pruebas Aislado del Torneo en Producción
 
-### 1. Add "Forgot Password" link to login form (`src/pages/Auth.tsx`)
-- Add a "¿Olvidaste tu contraseña?" link below the password field in the sign-in tab
-- On click, show an inline form (or dialog) that asks for email and calls `supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/reset-password' })`
-- Show success toast confirming the recovery email was sent
+### Problema
+Actualmente el seed-test-data borra datos de TODAS las tablas sin filtrar por torneo, lo que destruiría el torneo activo en producción. Necesitas poder probar cambios sin afectar los datos reales.
 
-### 2. Password reset page already exists (`src/pages/ResetPassword.tsx`)
-- Already implemented and routed at `/reset-password` — no changes needed
+### Solución: Torneo de Prueba Aislado
 
-### 3. Add Google Sign-In (`src/pages/Auth.tsx`)
-- Use Lovable Cloud's managed Google OAuth (no API key needed)
-- Call the Configure Social Auth tool to generate the `lovable` module
-- Add a "Continuar con Google" button with Google icon in both sign-in and sign-up tabs
-- Use `lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin })`
+Crear un "Torneo de Prueba" dedicado y modificar el panel de testing para que SOLO opere sobre ese torneo, sin tocar el torneo real.
 
-### 4. Social providers scope
-- **Google**: Supported natively by Lovable Cloud — will be added
-- **Microsoft, Apple**: Apple is supported by Lovable Cloud. Microsoft is **not supported**
-- I will add Google and Apple sign-in buttons. Microsoft is not available in Lovable Cloud
+### Cambios
 
-### Files to modify
-- `src/pages/Auth.tsx` — add forgot password flow + social login buttons
+#### 1. Modificar edge function `seed-test-data`
+- Agregar acción `seed`: crear un torneo con nombre "🧪 TORNEO DE PRUEBA" y estado especial, junto con equipos, inscripciones, capturas y pollas ficticias vinculadas SOLO a ese torneo
+- Agregar acción `clear`: borrar SOLO datos vinculados al torneo de prueba (filtrar por `torneo_id`)
+- Agregar acción `verify`: contar registros SOLO del torneo de prueba
+- **Nunca tocar datos de otros torneos**
 
-### Technical details
-- Social auth uses `@lovable.dev/cloud-auth-js` package via the Configure Social Auth tool
-- Managed Google/Apple OAuth — no credentials needed from user
-- Password recovery uses existing Supabase auth `resetPasswordForEmail`
+#### 2. Actualizar `TestingPanel.tsx`
+- Mostrar advertencia clara: "Solo afecta al torneo de prueba, los datos de producción están protegidos"
+- Agregar indicador visual de qué torneo de prueba está activo
+- Mostrar conteo de registros del torneo de prueba vs producción
+
+#### 3. Estrategia para desarrollo
+- **Producción** (URL publicada): los usuarios ven solo el torneo real activo, el torneo de prueba se puede ocultar con un flag `es_prueba = true`
+- **Preview** (Lovable): los admins pueden usar el panel de testing libremente
+- Agregar columna `es_prueba` a la tabla `torneos` para filtrar automáticamente en la UI pública
+- El `AppBootstrapContext` filtrará torneos de prueba para usuarios no-admin
+
+### Archivos a modificar
+- `supabase/functions/seed-test-data/index.ts` — filtrar todo por torneo de prueba
+- `src/components/admin/TestingPanel.tsx` — UI mejorada con protección visual
+- `src/context/AppBootstrapContext.tsx` — filtrar torneos de prueba del contexto público
+- Migración SQL — agregar columna `es_prueba` a tabla `torneos`
+
+### Detalles técnicos
+- La columna `es_prueba BOOLEAN DEFAULT false` permite que queries existentes sigan funcionando
+- El seed crea el torneo de prueba con `es_prueba = true`
+- El contexto global agrega `eq('es_prueba', false)` al buscar el torneo activo
+- El panel admin muestra todos los torneos incluyendo los de prueba
 
