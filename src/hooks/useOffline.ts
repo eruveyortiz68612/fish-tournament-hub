@@ -128,6 +128,7 @@ async function checkRealConnectivity(): Promise<boolean> {
       `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/`,
       {
         method: 'HEAD',
+        cache: 'no-store',
         signal: controller.signal,
         headers: {
           apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
