@@ -219,6 +219,7 @@ export default function RegistrarCaptura() {
         .single();
 
       if (capturaError) throw capturaError;
+      insertedCapturaId = captura.id;
 
       let allMediaUploaded = true;
       for (let i = 0; i < mediaFiles.length; i++) {
