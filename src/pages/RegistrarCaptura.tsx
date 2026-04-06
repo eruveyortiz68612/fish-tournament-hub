@@ -177,6 +177,7 @@ export default function RegistrarCaptura() {
     }
 
     setLoading(true);
+    let insertedCapturaId: string | null = null;
     
     try {
       if (!isOnline) {
