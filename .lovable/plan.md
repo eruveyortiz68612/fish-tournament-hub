@@ -1,42 +1,30 @@
 
 
-## Plan: Modo de Pruebas Aislado del Torneo en Producción
+## Plan: Fix PWA Not Updating / Stuck Offline
 
-### Problema
-Actualmente el seed-test-data borra datos de TODAS las tablas sin filtrar por torneo, lo que destruiría el torneo activo en producción. Necesitas poder probar cambios sin afectar los datos reales.
+### Problem
+Your phone's app shows "datos guardados localmente" despite having internet. Two root causes:
 
-### Solución: Torneo de Prueba Aislado
+1. **The connectivity check is being intercepted by the Service Worker cache** — the ping to Supabase (`/rest/v1/`) matches the SW's `runtimeCaching` rule for `supabase-api`, so it can return a stale cached response instead of actually hitting the network, making the app think it's offline.
 
-Crear un "Torneo de Prueba" dedicado y modificar el panel de testing para que SOLO opere sobre ese torneo, sin tocar el torneo real.
+2. **The Service Worker doesn't auto-update properly** — the manual registration in `main.tsx` never checks for updates (`reg.update()`) or reloads the page when a new version activates. So even after publishing changes, the phone keeps serving the old cached version indefinitely.
 
-### Cambios
+### Changes
 
-#### 1. Modificar edge function `seed-test-data`
-- Agregar acción `seed`: crear un torneo con nombre "🧪 TORNEO DE PRUEBA" y estado especial, junto con equipos, inscripciones, capturas y pollas ficticias vinculadas SOLO a ese torneo
-- Agregar acción `clear`: borrar SOLO datos vinculados al torneo de prueba (filtrar por `torneo_id`)
-- Agregar acción `verify`: contar registros SOLO del torneo de prueba
-- **Nunca tocar datos de otros torneos**
+#### 1. Fix connectivity check bypass (`src/hooks/useOffline.ts` + `src/context/AppBootstrapContext.tsx`)
+- Add `cache: 'no-store'` to the fetch call in `checkRealConnectivity()` and `checkConnectivity()` so the Service Worker doesn't intercept it with a cached response
 
-#### 2. Actualizar `TestingPanel.tsx`
-- Mostrar advertencia clara: "Solo afecta al torneo de prueba, los datos de producción están protegidos"
-- Agregar indicador visual de qué torneo de prueba está activo
-- Mostrar conteo de registros del torneo de prueba vs producción
+#### 2. Add SW update detection (`src/main.tsx`)
+- After registering the SW, periodically call `reg.update()` (every 60 seconds) to check for new versions
+- Listen for `controllerchange` to auto-reload when a new SW takes over
+- This ensures published changes reach the user's phone without manual intervention
 
-#### 3. Estrategia para desarrollo
-- **Producción** (URL publicada): los usuarios ven solo el torneo real activo, el torneo de prueba se puede ocultar con un flag `es_prueba = true`
-- **Preview** (Lovable): los admins pueden usar el panel de testing libremente
-- Agregar columna `es_prueba` a la tabla `torneos` para filtrar automáticamente en la UI pública
-- El `AppBootstrapContext` filtrará torneos de prueba para usuarios no-admin
+#### 3. Exclude health-check from SW cache (`vite.config.ts`)
+- Narrow the `supabase-api` runtimeCaching `urlPattern` to exclude bare `/rest/v1/` (the connectivity ping) so only actual data queries get cached
 
-### Archivos a modificar
-- `supabase/functions/seed-test-data/index.ts` — filtrar todo por torneo de prueba
-- `src/components/admin/TestingPanel.tsx` — UI mejorada con protección visual
-- `src/context/AppBootstrapContext.tsx` — filtrar torneos de prueba del contexto público
-- Migración SQL — agregar columna `es_prueba` a tabla `torneos`
-
-### Detalles técnicos
-- La columna `es_prueba BOOLEAN DEFAULT false` permite que queries existentes sigan funcionando
-- El seed crea el torneo de prueba con `es_prueba = true`
-- El contexto global agrega `eq('es_prueba', false)` al buscar el torneo activo
-- El panel admin muestra todos los torneos incluyendo los de prueba
+### Files to modify
+- `src/hooks/useOffline.ts` — add `cache: 'no-store'` to connectivity fetch
+- `src/context/AppBootstrapContext.tsx` — same fix for its connectivity check
+- `src/main.tsx` — add `reg.update()` polling + `controllerchange` listener
+- `vite.config.ts` — refine runtimeCaching pattern to skip health pings
 
