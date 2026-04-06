@@ -275,11 +275,11 @@ export default function RegistrarCaptura() {
         // Check if the captura was already inserted on the server before the network error
         // The `captura` variable from line 204 will have a value if the insert succeeded
         // but a subsequent operation (media upload) failed with a network error
-        const capturaAlreadyInserted = typeof captura !== 'undefined' && captura?.id;
+        const capturaAlreadyInserted = !!insertedCapturaId;
         
         if (capturaAlreadyInserted) {
           // Captura exists on server — only queue media files, not the captura itself
-          console.log("Captura already on server with ID:", captura.id, "— skipping offline save, only media pending");
+          console.log("Captura already on server with ID:", insertedCapturaId, "— skipping offline save, only media pending");
           toast.warning("Captura registrada, pero algunos archivos quedan pendientes de subir", {
             description: "Se sincronizarán automáticamente cuando tengas conexión",
           });
