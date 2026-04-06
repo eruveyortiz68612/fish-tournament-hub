@@ -304,30 +304,43 @@ export function useOffline() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) throw new Error('Usuario no autenticado');
 
-    // Idempotency check: see if this offline captura was already synced
-    // Use a narrow time window + same equipo + torneo + especie to detect duplicates
-    const createdAt = new Date(captura.created_at);
-    const windowStart = new Date(createdAt.getTime() - 5000).toISOString();
-    const windowEnd = new Date(createdAt.getTime() + 5000).toISOString();
-    
-    const { data: existing } = await supabase
+    // Idempotency check #1: direct ID lookup (covers case where online insert succeeded but response was lost)
+    const { data: existingById } = await supabase
       .from('capturas')
       .select('id')
-      .eq('equipo_id', captura.equipo_id)
-      .eq('torneo_id', captura.torneo_id)
-      .eq('especie', captura.especie)
-      .eq('tipo', captura.tipo)
-      .eq('tag', captura.tag)
-      .gte('created_at', windowStart)
-      .lte('created_at', windowEnd)
+      .eq('id', normalizedCapturaId)
       .limit(1);
 
-    const syncedCapturaId = existing?.[0]?.id || normalizedCapturaId;
+    let syncedCapturaId = existingById?.[0]?.id || null;
 
-    if (!existing || existing.length === 0) {
-      const { error: insertError } = await supabase
+    // Idempotency check #2: time-window match (wider 60s window to handle client/server clock skew)
+    if (!syncedCapturaId) {
+      const createdAt = new Date(captura.created_at);
+      const windowStart = new Date(createdAt.getTime() - 60000).toISOString();
+      const windowEnd = new Date(createdAt.getTime() + 60000).toISOString();
+      
+      const { data: existingByWindow } = await supabase
         .from('capturas')
-        .insert({
+        .select('id')
+        .eq('equipo_id', captura.equipo_id)
+        .eq('torneo_id', captura.torneo_id)
+        .eq('especie', captura.especie)
+        .eq('tipo', captura.tipo)
+        .eq('tag', captura.tag)
+        .gte('created_at', windowStart)
+        .lte('created_at', windowEnd)
+        .limit(1);
+
+      syncedCapturaId = existingByWindow?.[0]?.id || null;
+    }
+
+    // If no existing captura found, upsert to prevent duplicates from race conditions
+    if (!syncedCapturaId) {
+      syncedCapturaId = normalizedCapturaId;
+
+      const { error: upsertError } = await supabase
+        .from('capturas')
+        .upsert({
           id: normalizedCapturaId,
           equipo_id: captura.equipo_id,
           torneo_id: captura.torneo_id,
@@ -339,10 +352,10 @@ export function useOffline() {
           media_url: null,
           peso_lb: null,
           longitud_in: null,
-        });
+        }, { onConflict: 'id' });
 
-      if (insertError && !isDuplicateDatabaseError(insertError)) {
-        throw insertError;
+      if (upsertError && !isDuplicateDatabaseError(upsertError)) {
+        throw upsertError;
       }
     }
 
