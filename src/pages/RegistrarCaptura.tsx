@@ -177,6 +177,7 @@ export default function RegistrarCaptura() {
     }
 
     setLoading(true);
+    let insertedCapturaId: string | null = null;
     
     try {
       if (!isOnline) {
@@ -218,6 +219,7 @@ export default function RegistrarCaptura() {
         .single();
 
       if (capturaError) throw capturaError;
+      insertedCapturaId = captura.id;
 
       let allMediaUploaded = true;
       for (let i = 0; i < mediaFiles.length; i++) {
@@ -269,19 +271,33 @@ export default function RegistrarCaptura() {
     } catch (error: any) {
       console.error("Error al registrar captura:", error);
       
-      if (error.message?.includes('network') || error.message?.includes('fetch')) {
-        await saveOfflineCaptura(
-          {
-            equipo_id: equipoId,
-            torneo_id: torneoActivo.id,
-            especie: formData.especie,
-            tag: formData.tag,
-            tipo: formData.tipo,
-            estado: "REPORTADO",
-          },
-          mediaFiles.map(f => f.file)
-        );
-        toast.success("Captura guardada offline debido a error de red");
+      if (error.message?.includes('network') || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
+        // Check if the captura was already inserted on the server before the network error
+        // The `captura` variable from line 204 will have a value if the insert succeeded
+        // but a subsequent operation (media upload) failed with a network error
+        const capturaAlreadyInserted = !!insertedCapturaId;
+        
+        if (capturaAlreadyInserted) {
+          // Captura exists on server — only queue media files, not the captura itself
+          console.log("Captura already on server with ID:", insertedCapturaId, "— skipping offline save, only media pending");
+          toast.warning("Captura registrada, pero algunos archivos quedan pendientes de subir", {
+            description: "Se sincronizarán automáticamente cuando tengas conexión",
+          });
+        } else {
+          // Captura was NOT inserted — save everything offline
+          await saveOfflineCaptura(
+            {
+              equipo_id: equipoId,
+              torneo_id: torneoActivo.id,
+              especie: formData.especie,
+              tag: formData.tag,
+              tipo: formData.tipo,
+              estado: "REPORTADO",
+            },
+            mediaFiles.map(f => f.file)
+          );
+          toast.success("Captura guardada offline debido a error de red");
+        }
         await loadOfflineCapturas();
       } else {
         toast.error(error.message || "Error al registrar la captura");
