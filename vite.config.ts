@@ -34,7 +34,7 @@ export default defineConfig(({ mode }) => ({
             },
           },
           {
-            urlPattern: /^https:\/\/.*\.supabase\.co\/rest\/.*/i,
+            urlPattern: /^https:\/\/.*\.supabase\.co\/rest\/v1\/.+/i,
             handler: "NetworkFirst",
             options: {
               cacheName: "supabase-api",

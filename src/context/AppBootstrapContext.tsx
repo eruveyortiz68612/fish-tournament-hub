@@ -49,6 +49,7 @@ async function checkConnectivity(): Promise<boolean> {
     const tid = setTimeout(() => controller.abort(), 3000);
     const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/`, {
       method: "HEAD",
+      cache: "no-store",
       signal: controller.signal,
       headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
     });
