@@ -56,6 +56,63 @@ const Finanzas = () => {
   const [editingPago, setEditingPago] = useState<any>(null);
   const [editingCuentaPorCobrar, setEditingCuentaPorCobrar] = useState<any>(null);
   const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; type: string; id: string }>({ open: false, type: "", id: "" });
+  const [downloadingRecibos, setDownloadingRecibos] = useState(false);
+  const [downloadingReciboId, setDownloadingReciboId] = useState<string | null>(null);
+
+  const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
+  const downloadReciboPdf = async (inscripcionId: string) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        toast.error("Debes iniciar sesión");
+        return;
+      }
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const response = await fetch(
+        `${supabaseUrl}/functions/v1/generar-recibo-pdf?id=${inscripcionId}`,
+        { headers: { Authorization: `Bearer ${session.access_token}` } }
+      );
+      if (!response.ok) throw new Error("Error al generar recibo");
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `recibo-${inscripcionId.slice(0, 8).toUpperCase()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (error: any) {
+      toast.error(error.message || "Error al descargar recibo");
+    }
+  };
+
+  const handleDownloadIndividual = async (inscripcionId: string) => {
+    setDownloadingReciboId(inscripcionId);
+    await downloadReciboPdf(inscripcionId);
+    setDownloadingReciboId(null);
+  };
+
+  const handleDownloadMasivo = async () => {
+    const inscripcionIngresos = ingresos.filter(
+      (i) => i.tipo === "inscripcion" && i.referencia && isUuid(i.referencia)
+    );
+    if (inscripcionIngresos.length === 0) {
+      toast.info("No hay recibos de inscripción para descargar");
+      return;
+    }
+    setDownloadingRecibos(true);
+    toast.info(`Descargando ${inscripcionIngresos.length} recibos...`);
+    for (let idx = 0; idx < inscripcionIngresos.length; idx++) {
+      await downloadReciboPdf(inscripcionIngresos[idx].referencia);
+      if (idx < inscripcionIngresos.length - 1) {
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+    toast.success("Descarga masiva completada");
+    setDownloadingRecibos(false);
+  };
 
   useEffect(() => {
     checkAccess();
