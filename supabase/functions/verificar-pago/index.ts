@@ -81,15 +81,20 @@ serve(async (req) => {
 
     // Registrar el ingreso usando upsert para evitar duplicados
     // Usar el monto real cobrado por Stripe (amount_total de la sesión) en vez del total de inscripción
-    if (inscripcionData.torneo_id && paymentIntentId) {
+    // Usar inscripcionId como referencia para que el frontend pueda mapear el nombre del equipo/participante
+    if (inscripcionData.torneo_id) {
       const montoRealCobrado = session.amount_total || inscripcionData.total;
+      const equipoNombre = inscripcionData.equipo?.nombre || "";
+      const origenLabel = equipoNombre
+        ? `Inscripción - ${equipoNombre}`
+        : "Stripe";
       await supabaseClient.from("ingresos").upsert(
         {
           torneo_id: inscripcionData.torneo_id,
           tipo: "inscripcion",
-          origen: "Stripe",
+          origen: origenLabel,
           monto: montoRealCobrado,
-          referencia: paymentIntentId,
+          referencia: inscripcionId,
           fecha: new Date().toISOString(),
         },
         { onConflict: "referencia,tipo" }
