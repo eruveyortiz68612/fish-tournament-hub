@@ -1,38 +1,24 @@
 
 
-## Plan: Corregir Cálculo de Comisión Stripe
+## Plan: Agregar impresión de comprobantes de inscripción (individual y masiva)
 
-### Problema
+### Resumen
+Agregar en la pestaña "Ingresos" del módulo de Finanzas la capacidad de descargar recibos PDF de inscripción de forma individual (por fila) y masiva (todos los de tipo inscripción visibles).
 
-La fórmula actual calcula la comisión sobre el **subtotal**, pero Stripe cobra su comisión sobre el **total cobrado** (subtotal + comisión). Esto causa un déficit circular: con un subtotal de $1,250 MXN, se cobra $1,305.68 pero Stripe descuenta $58.00 del total, dejando solo $1,247.68 en vez de los $1,250 íntegros.
+### Cambios
 
-### Fórmula correcta
+**1. `src/pages/Finanzas.tsx`**
 
-Stripe México cobra: **(monto_total × 3.6% + $3 MXN) × 1.16 IVA**
+- Agregar import de iconos `FileDown`, `Printer` de lucide-react
+- Agregar estado para controlar descarga masiva (`downloadingRecibos`)
+- En cada fila de ingreso tipo "inscripcion" con referencia UUID válida, agregar un botón de descarga individual del recibo PDF (usa la edge function `generar-recibo-pdf?id={referencia}`)
+- En el header de la card "Historial de Ingresos", agregar un botón "Imprimir Recibos" que descarga todos los recibos de inscripción visibles de forma secuencial
+- La descarga usa `fetch` + blob + anchor temporal (patrón ya usado en MiEquipo.tsx) para evitar bloqueos de popup en móvil
+- Filtrar solo ingresos de tipo "inscripcion" con referencia UUID válida para la descarga masiva
 
-Para recibir exactamente el subtotal `R`, hay que resolver:
-```text
-T - (T × 0.036 + 300) × 1.16 = R
-T × (1 - 0.04176) = R + 348
-T = (R + 348) / 0.95824
-comisión = T - R
-```
+### Flujo de descarga individual
+- Click en botón de impresora → fetch al endpoint `generar-recibo-pdf?id={inscripcionId}` → convertir a blob → descargar como `recibo-{folio}.pdf`
 
-Con R = 125,000 centavos ($1,250): T = $1,308.11 → fee Stripe = $58.11 → neto = $1,250.00
-
-### Cambios (3 archivos)
-
-1. **`src/components/inscripcion/MetodoPagoSelection.tsx`** (línea 63) — Actualizar fórmula de display
-2. **`src/pages/Inscripcion.tsx`** (líneas 397, 660) — Actualizar fórmula de cálculo real y line items
-3. **`src/components/equipo/MejorarPollasModal.tsx`** (líneas 188, 261) — Actualizar fórmula para mejora de pollas
-
-En todos los casos reemplazar:
-```typescript
-// ANTES (incorrecto)
-const comisionStripe = Math.round((subtotal * 0.036 + 300) * 1.16);
-
-// DESPUÉS (correcto)
-const totalConComision = Math.ceil((subtotal + 348) / 0.95824);
-const comisionStripe = totalConComision - subtotal;
-```
+### Flujo de descarga masiva
+- Click en "Imprimir Recibos" → iterar sobre todos los ingresos tipo inscripción con referencia UUID → descargar cada PDF secuencialmente con breve delay → toast de progreso
 
