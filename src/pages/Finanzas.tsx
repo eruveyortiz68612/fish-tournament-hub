@@ -649,7 +649,9 @@ const Finanzas = () => {
                         <TableCell className="text-sm">
                           {ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
                             ? ingresoEquipoMap[ingreso.referencia]
-                            : <span className="text-muted-foreground">—</span>}
+                            : ingreso.tipo === "inscripcion" && ingreso.origen && ingreso.origen !== "Stripe"
+                              ? ingreso.origen.replace("Inscripción - ", "")
+                              : <span className="text-muted-foreground">—</span>}
                         </TableCell>
                         <TableCell>{ingreso.origen}</TableCell>
                         <TableCell className="text-sm text-muted-foreground">{ingreso.referencia || "N/A"}</TableCell>
