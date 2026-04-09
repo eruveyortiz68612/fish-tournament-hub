@@ -736,12 +736,24 @@ const Finanzas = () => {
                         </TableCell>
                         <TableCell className="text-right font-medium text-success">{formatCurrency(ingreso.monto)}</TableCell>
                         <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
+                          <div className="flex justify-end gap-1">
+                            {ingreso.tipo === "inscripcion" && ingreso.referencia && isUuid(ingreso.referencia) && (
+                              <Button 
+                                variant="ghost" 
+                                size="icon" 
+                                onClick={() => handleDownloadIndividual(ingreso.referencia)}
+                                disabled={downloadingReciboId === ingreso.referencia}
+                                title="Descargar recibo PDF"
+                              >
+                                <FileDown className="h-4 w-4 text-primary" />
+                              </Button>
+                            )}
                             <Button variant="ghost" size="icon" onClick={() => handleEditIngreso(ingreso)}>
                               <Pencil className="h-4 w-4" />
                             </Button>
                             <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "ingreso", id: ingreso.id })}>
                               <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
                             </Button>
                           </div>
                         </TableCell>
