@@ -394,8 +394,8 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
       const subtotal = costoInscripcion + totalPollas;
       
       // Calcular comisión de Stripe si aplica (3.6% + $3 MXN + IVA)
-      const comisionStripe = metodo === "stripe" ? Math.round((subtotal * 0.036 + 300) * 1.16) : 0;
-      const total = subtotal + comisionStripe;
+      const total = metodo === "stripe" ? Math.ceil((subtotal + 348) / 0.95824) : subtotal;
+      const comisionStripe = total - subtotal;
 
       // 6. Crear inscripción
       const { data: inscripcion, error: inscripcionError } = await supabase
@@ -657,7 +657,7 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
           const polla = (ip as any).pollas;
           return sum + (polla?.monto || 0);
         }, 0);
-        const comisionStripe = Math.round((rawSubtotal * 0.036 + 300) * 1.16);
+        const comisionStripe = Math.ceil((rawSubtotal + 348) / 0.95824) - rawSubtotal;
         if (comisionStripe > 0) {
           lineItems.push({
             price_data: {

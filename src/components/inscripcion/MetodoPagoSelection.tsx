@@ -60,8 +60,8 @@ export function MetodoPagoSelection({
     onSubmit(metodoPago, comprobanteFile || undefined);
   };
 
-  const comisionStripe = metodoPago === "stripe" ? Math.round((total * 0.036 + 300) * 1.16) : 0;
-  const totalConComision = total + comisionStripe;
+  const totalConComision = metodoPago === "stripe" ? Math.ceil((total + 348) / 0.95824) : total;
+  const comisionStripe = totalConComision - total;
 
   return (
     <Card>

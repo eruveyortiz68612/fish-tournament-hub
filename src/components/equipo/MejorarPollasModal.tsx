@@ -185,8 +185,8 @@ export function MejorarPollasModal({
 
   const pollasSeleccionadas = pollasDisponibles.filter(p => selectedPollas.includes(p.id));
   const totalAPagar = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
-  const comisionStripeMonto = Math.round((totalAPagar * 0.036 + 300) * 1.16);
-  const totalConComision = totalAPagar + comisionStripeMonto;
+  const totalConComision = Math.ceil((totalAPagar + 348) / 0.95824);
+  const comisionStripeMonto = totalConComision - totalAPagar;
 
   const handleContinueToPayment = () => {
     if (selectedPollas.length === 0) {
@@ -258,7 +258,7 @@ export function MejorarPollasModal({
 
       // Agregar comisión de Stripe (3.6% + $3 MXN + IVA)
       const subtotalPollas = pollasSeleccionadas.reduce((sum, p) => sum + p.monto, 0);
-      const comisionStripe = Math.round((subtotalPollas * 0.036 + 300) * 1.16);
+      const comisionStripe = Math.ceil((subtotalPollas + 348) / 0.95824) - subtotalPollas;
       if (comisionStripe > 0) {
         line_items.push({
           price_data: {
