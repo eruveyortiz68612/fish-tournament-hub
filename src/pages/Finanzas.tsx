@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2 } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer } from "lucide-react";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
 import { IngresoForm } from "@/components/finanzas/IngresoForm";
@@ -56,6 +56,63 @@ const Finanzas = () => {
   const [editingPago, setEditingPago] = useState<any>(null);
   const [editingCuentaPorCobrar, setEditingCuentaPorCobrar] = useState<any>(null);
   const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; type: string; id: string }>({ open: false, type: "", id: "" });
+  const [downloadingRecibos, setDownloadingRecibos] = useState(false);
+  const [downloadingReciboId, setDownloadingReciboId] = useState<string | null>(null);
+
+  const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
+  const downloadReciboPdf = async (inscripcionId: string) => {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) {
+        toast.error("Debes iniciar sesión");
+        return;
+      }
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const response = await fetch(
+        `${supabaseUrl}/functions/v1/generar-recibo-pdf?id=${inscripcionId}`,
+        { headers: { Authorization: `Bearer ${session.access_token}` } }
+      );
+      if (!response.ok) throw new Error("Error al generar recibo");
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `recibo-${inscripcionId.slice(0, 8).toUpperCase()}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+    } catch (error: any) {
+      toast.error(error.message || "Error al descargar recibo");
+    }
+  };
+
+  const handleDownloadIndividual = async (inscripcionId: string) => {
+    setDownloadingReciboId(inscripcionId);
+    await downloadReciboPdf(inscripcionId);
+    setDownloadingReciboId(null);
+  };
+
+  const handleDownloadMasivo = async () => {
+    const inscripcionIngresos = ingresos.filter(
+      (i) => i.tipo === "inscripcion" && i.referencia && isUuid(i.referencia)
+    );
+    if (inscripcionIngresos.length === 0) {
+      toast.info("No hay recibos de inscripción para descargar");
+      return;
+    }
+    setDownloadingRecibos(true);
+    toast.info(`Descargando ${inscripcionIngresos.length} recibos...`);
+    for (let idx = 0; idx < inscripcionIngresos.length; idx++) {
+      await downloadReciboPdf(inscripcionIngresos[idx].referencia);
+      if (idx < inscripcionIngresos.length - 1) {
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+    toast.success("Descarga masiva completada");
+    setDownloadingRecibos(false);
+  };
 
   useEffect(() => {
     checkAccess();
@@ -622,10 +679,21 @@ const Finanzas = () => {
                 <div>
                   <CardTitle>Historial de Ingresos</CardTitle>
                 </div>
-                <Button onClick={() => setIngresoDialogOpen(true)} size="sm">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Nuevo Ingreso
-                </Button>
+                <div className="flex gap-2">
+                  <Button 
+                    onClick={handleDownloadMasivo} 
+                    size="sm" 
+                    variant="outline"
+                    disabled={downloadingRecibos}
+                  >
+                    <Printer className="h-4 w-4 mr-2" />
+                    {downloadingRecibos ? "Descargando..." : "Imprimir Recibos"}
+                  </Button>
+                  <Button onClick={() => setIngresoDialogOpen(true)} size="sm">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Nuevo Ingreso
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
                 <Table>
@@ -668,7 +736,18 @@ const Finanzas = () => {
                         </TableCell>
                         <TableCell className="text-right font-medium text-success">{formatCurrency(ingreso.monto)}</TableCell>
                         <TableCell className="text-right">
-                          <div className="flex justify-end gap-2">
+                          <div className="flex justify-end gap-1">
+                            {ingreso.tipo === "inscripcion" && ingreso.referencia && isUuid(ingreso.referencia) && (
+                              <Button 
+                                variant="ghost" 
+                                size="icon" 
+                                onClick={() => handleDownloadIndividual(ingreso.referencia)}
+                                disabled={downloadingReciboId === ingreso.referencia}
+                                title="Descargar recibo PDF"
+                              >
+                                <FileDown className="h-4 w-4 text-primary" />
+                              </Button>
+                            )}
                             <Button variant="ghost" size="icon" onClick={() => handleEditIngreso(ingreso)}>
                               <Pencil className="h-4 w-4" />
                             </Button>
