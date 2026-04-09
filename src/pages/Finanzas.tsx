@@ -754,7 +754,6 @@ const Finanzas = () => {
                             <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "ingreso", id: ingreso.id })}>
                               <Trash2 className="h-4 w-4 text-destructive" />
                             </Button>
-                            </Button>
                           </div>
                         </TableCell>
                       </TableRow>
