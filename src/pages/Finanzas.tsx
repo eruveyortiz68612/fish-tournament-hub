@@ -679,10 +679,21 @@ const Finanzas = () => {
                 <div>
                   <CardTitle>Historial de Ingresos</CardTitle>
                 </div>
-                <Button onClick={() => setIngresoDialogOpen(true)} size="sm">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Nuevo Ingreso
-                </Button>
+                <div className="flex gap-2">
+                  <Button 
+                    onClick={handleDownloadMasivo} 
+                    size="sm" 
+                    variant="outline"
+                    disabled={downloadingRecibos}
+                  >
+                    <Printer className="h-4 w-4 mr-2" />
+                    {downloadingRecibos ? "Descargando..." : "Imprimir Recibos"}
+                  </Button>
+                  <Button onClick={() => setIngresoDialogOpen(true)} size="sm">
+                    <Plus className="h-4 w-4 mr-2" />
+                    Nuevo Ingreso
+                  </Button>
+                </div>
               </CardHeader>
               <CardContent>
                 <Table>
