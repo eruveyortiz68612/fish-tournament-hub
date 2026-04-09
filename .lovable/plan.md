@@ -1,46 +1,38 @@
 
 
-## Plan: Corregir Duplicación de Capturas Offline
+## Plan: Corregir Cálculo de Comisión Stripe
 
-### Problema Raíz
+### Problema
 
-Hay **dos escenarios** que causan capturas duplicadas:
+La fórmula actual calcula la comisión sobre el **subtotal**, pero Stripe cobra su comisión sobre el **total cobrado** (subtotal + comisión). Esto causa un déficit circular: con un subtotal de $1,250 MXN, se cobra $1,305.68 pero Stripe descuenta $58.00 del total, dejando solo $1,247.68 en vez de los $1,250 íntegros.
 
-1. **Insert online exitoso + error de red en la respuesta**: La captura se inserta en el servidor (línea 204), pero la respuesta se pierde por mala señal. El `catch` detecta un error de red (línea 272) y guarda la misma captura en la cola offline. Al sincronizar, el check de idempotencia usa una ventana de ±5 segundos comparando `created_at`, pero el reloj del servidor y del cliente pueden diferir, causando que no detecte el duplicado.
+### Fórmula correcta
 
-2. **Insert online exitoso + fallo parcial en media**: Si el insert de la captura funciona pero falla la subida de archivos con error de red, el catch guarda todo en la cola offline. Ahora la captura existe en el servidor con un UUID, y la cola offline genera un UUID diferente (`normalizedCapturaId`), creando un segundo registro.
+Stripe México cobra: **(monto_total × 3.6% + $3 MXN) × 1.16 IVA**
 
-### Solución (3 cambios)
-
-#### 1. En `RegistrarCaptura.tsx` — Evitar guardar offline si ya se insertó online
-En el bloque `catch` (línea 269-288), antes de llamar `saveOfflineCaptura`, verificar si la captura ya fue creada en el servidor consultando con los mismos criterios. Si ya existe, solo guardar los archivos pendientes en la cola, no la captura completa.
-
-#### 2. En `useOffline.ts` — Ampliar ventana de idempotencia y usar `upsert`
-- Ampliar la ventana de detección de duplicados de **5 segundos a 60 segundos** para cubrir diferencias de reloj cliente/servidor
-- Cambiar el `insert` por `upsert` con `onConflict: 'id'` para que si el ID ya existe, no falle ni duplique
-- Agregar una segunda verificación buscando por `id = normalizedCapturaId` directamente, antes del check por ventana de tiempo
-
-#### 3. En `RegistrarCaptura.tsx` — Guardar el ID del servidor cuando el insert online funciona
-En el bloque catch de error de red, si `captura` ya tiene un valor (el insert fue exitoso), usar ese `captura.id` como ID de la entrada offline para que el sync lo reconozca como duplicado por ID exacto.
-
-### Archivos a modificar
-- `src/pages/RegistrarCaptura.tsx` — mejorar catch block para detectar insert previo exitoso
-- `src/hooks/useOffline.ts` — ampliar ventana de idempotencia + usar upsert + check por ID directo
-
-### Detalles técnicos
-
+Para recibir exactamente el subtotal `R`, hay que resolver:
 ```text
-Flujo actual (con bug):
-  Online insert OK → response lost → catch(network) → saveOffline(new ID)
-  → sync: check ±5s window → miss (clock skew) → INSERT → DUPLICATE
+T - (T × 0.036 + 300) × 1.16 = R
+T × (1 - 0.04176) = R + 348
+T = (R + 348) / 0.95824
+comisión = T - R
+```
 
-Flujo corregido:
-  Online insert OK → captura.id exists → catch(network) → 
-    skip saveOffline for captura (already in DB)
-    only queue pending media uploads
+Con R = 125,000 centavos ($1,250): T = $1,308.11 → fee Stripe = $58.11 → neto = $1,250.00
 
-  OR if insert truly failed:
-  → saveOffline(new ID) → sync: check by ID first → 
-    check ±60s window → upsert → NO DUPLICATE
+### Cambios (3 archivos)
+
+1. **`src/components/inscripcion/MetodoPagoSelection.tsx`** (línea 63) — Actualizar fórmula de display
+2. **`src/pages/Inscripcion.tsx`** (líneas 397, 660) — Actualizar fórmula de cálculo real y line items
+3. **`src/components/equipo/MejorarPollasModal.tsx`** (líneas 188, 261) — Actualizar fórmula para mejora de pollas
+
+En todos los casos reemplazar:
+```typescript
+// ANTES (incorrecto)
+const comisionStripe = Math.round((subtotal * 0.036 + 300) * 1.16);
+
+// DESPUÉS (correcto)
+const totalConComision = Math.ceil((subtotal + 348) / 0.95824);
+const comisionStripe = totalConComision - subtotal;
 ```
 
