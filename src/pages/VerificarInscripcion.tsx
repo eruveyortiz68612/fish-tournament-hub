@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Loader2, CheckCircle2, XCircle, FileText, Fish } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import jsPDF from "jspdf";
+
 import { toast } from "sonner";
 
 export default function VerificarInscripcion() {
@@ -62,153 +62,37 @@ export default function VerificarInscripcion() {
     fetchInscripcion();
   }, [inscripcionId]);
 
-  const descargarReciboPDF = () => {
+  const descargarReciboPDF = async () => {
     if (!inscripcion) return;
 
     try {
-      const doc = new jsPDF();
-      const pageWidth = doc.internal.pageSize.getWidth();
-      let yPos = 20;
-
-      const equipo = inscripcion.equipo;
-      const torneo = inscripcion.torneo;
-      const pollas = inscripcion.inscripcion_pollas?.map((ip: any) => ip.polla) || [];
-      const totalPollas = pollas.reduce((sum: number, p: any) => sum + (p.monto || 0), 0);
-      const costoInscripcion = torneo?.costo_inscripcion || 200000;
-
-      // Título
-      doc.setFontSize(24);
-      doc.setFont("helvetica", "bold");
-      doc.text("RECIBO DE INSCRIPCIÓN", pageWidth / 2, yPos, { align: "center" });
-      
-      yPos += 10;
-      
-      // Estado de pago
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      const estadoText = inscripcion.estado_pago === "PAGADO" ? "✓ PAGADO" : inscripcion.estado_pago;
-      doc.text(estadoText, pageWidth / 2, yPos, { align: "center" });
-      
-      yPos += 10;
-      
-      // ID de Inscripción
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "normal");
-      doc.text(`ID: ${inscripcion.id}`, pageWidth / 2, yPos, { align: "center" });
-      
-      yPos += 15;
-      
-      // Datos del Torneo
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text("DATOS DEL TORNEO", 20, yPos);
-      yPos += 8;
-      
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      doc.text(`Torneo: ${torneo.nombre}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Fechas: ${torneo.fechas}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Sede: ${torneo.sede}`, 20, yPos);
-      
-      yPos += 15;
-      
-      // Datos del Equipo
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text("DATOS DEL EQUIPO", 20, yPos);
-      yPos += 8;
-      
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      doc.text(`Equipo: ${equipo.nombre}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Capitán: ${equipo.capitan}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Contacto: ${equipo.contacto}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Permiso: ${equipo.permiso_num}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Vigencia: ${new Date(equipo.permiso_vigencia).toLocaleDateString("es-MX")}`, 20, yPos);
-      
-      yPos += 12;
-      
-      // Participantes
-      if (participantes.length > 0) {
-        doc.setFontSize(14);
-        doc.setFont("helvetica", "bold");
-        doc.text("PARTICIPANTES", 20, yPos);
-        yPos += 8;
-        
-        doc.setFontSize(11);
-        doc.setFont("helvetica", "normal");
-        participantes.forEach((p) => {
-          doc.text(`• ${p.nombre} (${p.rol_en_equipo})`, 25, yPos);
-          yPos += 5;
-        });
-        
-        yPos += 8;
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const { data: { session } } = await supabase.auth.getSession();
+      const headers: Record<string, string> = {};
+      if (session?.access_token) {
+        headers['Authorization'] = `Bearer ${session.access_token}`;
       }
-      
-      // Resumen de Pago
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text("RESUMEN DE PAGO", 20, yPos);
-      yPos += 8;
-      
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      doc.text(`Inscripción Base:`, 20, yPos);
-      doc.text(`$${(costoInscripcion / 100).toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
-      yPos += 6;
-      
-      if (pollas.length > 0) {
-        doc.text("Pollas Seleccionadas:", 20, yPos);
-        yPos += 6;
-        
-        pollas.forEach((polla: any) => {
-          doc.text(`  • ${polla.nombre}`, 25, yPos);
-            doc.text(`$${((polla.monto || 0) / 100).toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
-          yPos += 6;
-        });
-      }
-      
-      yPos += 5;
-      doc.setDrawColor(0);
-      doc.line(20, yPos, pageWidth - 20, yPos);
-      yPos += 8;
-      
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text("TOTAL PAGADO:", 20, yPos);
-      doc.text(`$${((costoInscripcion + totalPollas) / 100).toLocaleString()} MXN`, pageWidth - 20, yPos, { align: "right" });
-      
-      yPos += 15;
-      
-      // Información de Pago
-      doc.setFontSize(11);
-      doc.setFont("helvetica", "normal");
-      doc.text(`Método de Pago: ${inscripcion.metodo_pago.toUpperCase()}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Estado: ${inscripcion.estado_pago}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Referencia: ${inscripcion.referencia || "N/A"}`, 20, yPos);
-      yPos += 6;
-      doc.text(`Fecha: ${new Date(inscripcion.created_at).toLocaleString("es-MX")}`, 20, yPos);
-      
-      // Footer
-      yPos = doc.internal.pageSize.getHeight() - 20;
-      doc.setFontSize(9);
-      doc.setFont("helvetica", "italic");
-      doc.text("Conserve este recibo como comprobante de pago", pageWidth / 2, yPos, { align: "center" });
-      
-      // Guardar PDF
-      doc.save(`recibo-inscripcion-${equipo.nombre}.pdf`);
+
+      const response = await fetch(
+        `${supabaseUrl}/functions/v1/generar-recibo-pdf?id=${inscripcion.id}`,
+        { headers }
+      );
+
+      if (!response.ok) throw new Error("Error al generar recibo");
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `recibo-inscripcion-${inscripcion.equipo?.nombre || inscripcion.id.slice(0,8)}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
       toast.success("Recibo PDF descargado");
     } catch (error) {
-      console.error("Error generando PDF:", error);
-      toast.error("Error al generar el recibo PDF");
+      console.error("Error descargando PDF:", error);
+      toast.error("Error al descargar el recibo PDF");
     }
   };
 
