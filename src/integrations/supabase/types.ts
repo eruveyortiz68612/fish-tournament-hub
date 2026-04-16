@@ -1347,6 +1347,15 @@ export type Database = {
       }
     }
     Functions: {
+      get_torneo_stats: {
+        Args: { _torneo_id: string }
+        Returns: {
+          capturas_pendientes: number
+          capturas_totales: number
+          capturas_validadas: number
+          equipos_inscritos: number
+        }[]
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
