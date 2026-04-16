@@ -82,23 +82,23 @@ export const DashboardStats = () => {
     try {
       const [inscResult, totalResult, pendResult, valResult] = await Promise.allSettled([
         withTimeout(
-          Promise.resolve(supabase.from("inscripciones").select("equipo_id").eq("torneo_id", torneoId).eq("estado_pago", "PAGADO")),
-          4000,
+          (async () => await supabase.from("inscripciones").select("equipo_id").eq("torneo_id", torneoId).eq("estado_pago", "PAGADO"))(),
+          8000,
           { data: null, error: null } as any
         ),
         withTimeout(
-          Promise.resolve(supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId)),
-          4000,
+          (async () => await supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId))(),
+          8000,
           { count: null, error: null } as any
         ),
         withTimeout(
-          Promise.resolve(supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["REPORTADO", "EN_BASCULA"])),
-          4000,
+          (async () => await supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["REPORTADO", "EN_BASCULA"]))(),
+          8000,
           { count: null, error: null } as any
         ),
         withTimeout(
-          Promise.resolve(supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["VALIDADO", "PUBLICADO"])),
-          4000,
+          (async () => await supabase.from("capturas").select("*", { count: "exact", head: true }).eq("torneo_id", torneoId).in("estado", ["VALIDADO", "PUBLICADO"]))(),
+          8000,
           { count: null, error: null } as any
         ),
       ]);
@@ -108,11 +108,16 @@ export const DashboardStats = () => {
       const pendCount = pendResult.status === "fulfilled" ? (pendResult.value as any)?.count : null;
       const valCount = valResult.status === "fulfilled" ? (valResult.value as any)?.count : null;
 
+      // Contar equipos únicos (un equipo puede tener varias inscripciones pagadas)
+      const equiposUnicos = Array.isArray(inscData)
+        ? new Set(inscData.map((i: any) => i.equipo_id)).size
+        : "—";
+
       setStats({
-        equiposInscritos: inscData?.length ?? "—",
-        capturasTotales: totalCount ?? "—",
-        capturasPendientes: pendCount ?? "—",
-        capturasValidadas: valCount ?? "—",
+        equiposInscritos: equiposUnicos,
+        capturasTotales: totalCount ?? 0,
+        capturasPendientes: pendCount ?? 0,
+        capturasValidadas: valCount ?? 0,
         torneoNombre,
       });
     } catch (error) {
