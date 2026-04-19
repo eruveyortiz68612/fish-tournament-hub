@@ -170,10 +170,23 @@ const Equipos = () => {
     return insc.estado_pago;
   };
 
-  const pagoBadge = (estado: string | null) => {
+  const getMetodoPago = (equipoId: string) => {
+    const insc = getEquipoInscripcion(equipoId);
+    return insc?.metodo_pago || null;
+  };
+
+  const pagoBadge = (estado: string | null, metodo?: string | null) => {
     if (!estado) return <span className="text-muted-foreground text-xs">Sin inscripción</span>;
     if (estado === "PAGADO") return <Badge variant="default" className="text-xs">Pagado</Badge>;
     if (estado === "RECHAZADO") return <Badge variant="destructive" className="text-xs">Rechazado</Badge>;
+    if (estado === "PENDIENTE_PAGO") {
+      return (
+        <Badge variant="outline" className="text-xs border-warning text-warning">
+          {metodo === "stripe" ? "Stripe sin confirmar" : "Pendiente de pago"}
+        </Badge>
+      );
+    }
+    // EN_REVISION (transferencia)
     return <Badge variant="outline" className="text-xs">En revisión</Badge>;
   };
 
@@ -276,7 +289,7 @@ const Equipos = () => {
                               <TableCell className="font-medium">{equipo.nombre}</TableCell>
                               <TableCell className="text-muted-foreground">{equipo.capitan}</TableCell>
                               <TableCell className="text-center">{equipo.participantes?.length || 0}</TableCell>
-                              <TableCell>{pagoBadge(getEstadoPago(equipo.id))}</TableCell>
+                              <TableCell>{pagoBadge(getEstadoPago(equipo.id), getMetodoPago(equipo.id))}</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -298,7 +311,7 @@ const Equipos = () => {
                 <Badge variant={selectedEquipo?.estado === "activo" ? "default" : "secondary"}>
                   {selectedEquipo?.estado}
                 </Badge>
-                {selectedInscripcion && pagoBadge(selectedInscripcion.estado_pago)}
+                {selectedInscripcion && pagoBadge(selectedInscripcion.estado_pago, selectedInscripcion.metodo_pago)}
               </DialogDescription>
             </DialogHeader>
 
