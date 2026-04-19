@@ -181,7 +181,7 @@ const Equipos = () => {
     if (estado === "RECHAZADO") return <Badge variant="destructive" className="text-xs">Rechazado</Badge>;
     if (estado === "PENDIENTE_PAGO") {
       return (
-        <Badge variant="outline" className="text-xs border-amber-500 text-amber-600">
+        <Badge variant="outline" className="text-xs border-warning text-warning">
           {metodo === "stripe" ? "Stripe sin confirmar" : "Pendiente de pago"}
         </Badge>
       );
