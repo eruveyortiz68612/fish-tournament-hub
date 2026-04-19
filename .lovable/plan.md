@@ -1,65 +1,55 @@
 
 
-## Plan: Eliminar duplicados de equipos y prevenir futuras duplicaciones
+## Diagnóstico: ¿por qué hay pagos de Stripe en estado pendiente?
 
-### Diagnóstico
+### Datos reales en BD
 
-Se confirmaron duplicados reales en `equipos` causados por la combinación de:
-1. El error de recursión RLS en `participantes` (ya corregido) que hacía fallar el flujo después de crear el equipo.
-2. El usuario reintentaba clic en "Pagar" → se creaba un nuevo equipo cada vez (sin participantes ni inscripción).
-3. No existe ninguna restricción de unicidad ni guarda contra doble-clic.
+Solo **1** inscripción está en `EN_REVISION` y es de **transferencia bancaria** (Julián), lo cual es correcto: las transferencias requieren validación manual del comprobante.
 
-**Datos actuales:**
-- "Máximo barradas barragan": **4 filas, 4 huérfanas** (sin inscripción ni participantes ni capturas) → eliminar las 4 y permitir que el usuario reintente limpio.
-- "María Paula Gamboa Toledo": **2 filas, 2 huérfanas** → eliminar ambas.
-- "Julián Martinez Gutierrez": **2 filas, ambas con inscripción real** (una PENDIENTE_PAGO stripe, otra EN_REVISION transferencia). Es un reintento legítimo del usuario; conservar la EN_REVISION (más reciente, con comprobante) y eliminar la PENDIENTE_PAGO + su equipo.
+Lo que el usuario probablemente está viendo en `/equipos` como "en revisión" son **2 inscripciones de Stripe en estado `PENDIENTE_PAGO`**:
+- Mía Uribesalgo Capellini (13 abr)
+- Nicolás Pérez Zepeda (11 abr)
 
-### Cambios
+### Causa raíz
 
-**1. Migración SQL** — limpieza + protecciones futuras:
-- Eliminar los 4 equipos huérfanos de "Máximo" (no tienen inscripciones, participantes ni capturas asociadas).
-- Eliminar los 2 equipos huérfanos de "María Paula".
-- Eliminar la inscripción `PENDIENTE_PAGO` de Julián (id `bafc1e60-…`) y su equipo `56b1a22d-…` (conservar el flujo EN_REVISION posterior).
-- Crear índice único parcial `uniq_equipo_pendiente_por_torneo` que evite que un mismo equipo (mismo `equipo_id`) tenga 2 inscripciones simultáneas en estados activos. Ya existe el de `PAGADO`; agregar uno para `PENDIENTE_PAGO` + `EN_REVISION` por equipo+torneo.
+**No existe webhook de Stripe**. La confirmación del pago depende exclusivamente de que el usuario regrese al navegador a `/inscripcion/success`, momento en el que se ejecuta `verificar-pago` y se marca como `PAGADO`.
 
-**2. `src/pages/Inscripcion.tsx`** — guarda contra doble-submit:
-- Usar un `useRef<boolean>(false)` como `submittingRef` para bloquear de inmediato (no esperar a re-render del state).
-- Verificar al inicio de `handleMetodoPagoSubmit`: si `submittingRef.current` → return.
-- Establecer `submittingRef.current = true` antes de cualquier insert; resetear en `finally`.
-- Antes de crear el equipo, verificar si ya existe uno reciente (último 1 minuto) para este `user.id` con el mismo `nombre` → reutilizarlo en lugar de crear duplicado.
+Si el usuario:
+- Cierra la pestaña de Stripe Checkout antes de regresar
+- Pierde conexión durante el redirect
+- Cancela en Stripe pero el cargo sí se procesó (raro pero posible)
 
-**3. `src/components/inscripcion/MetodoPagoSelection.tsx`** — refuerzo UI:
-- Asegurar que el botón "Pagar" se deshabilite con `disabled={loading}` (ya debería estarlo, verificar).
+…la inscripción se queda eternamente en `PENDIENTE_PAGO` aunque Stripe haya cobrado. **No es producto del bug de recursión** que arreglamos antes; es una limitación de diseño previa.
+
+### Plan de solución
+
+**1. Reconciliación retroactiva (datos actuales)**
+Crear edge function `stripe-reconciliar-pendientes` (admin-only) que:
+- Busca todas las inscripciones `metodo_pago = 'stripe'` y `estado_pago = 'PENDIENTE_PAGO'`.
+- Por cada una, busca en Stripe la última Checkout Session del cliente (por email) creada en torno a `created_at`.
+- Si encuentra una `paid` con metadata `inscripcion_id` igual, la marca como `PAGADO` (mismo flujo que `verificar-pago`: actualiza inscripción, registra ingreso con upsert).
+- Devuelve resumen `{reconciliadas, no_encontradas, errores}`.
+
+Disparar manualmente desde el panel de Admin con un botón **"Reconciliar pagos Stripe pendientes"**.
+
+**2. Webhook de Stripe (prevención futura)** — nueva edge function `stripe-webhook`:
+- `verify_jwt = false` en `supabase/config.toml`.
+- Verifica firma con `STRIPE_WEBHOOK_SECRET` (nuevo secret a configurar).
+- Escucha `checkout.session.completed` → marca inscripción como `PAGADO` y registra ingreso, idempotente con upsert por `referencia` (payment_intent).
+- Esto garantiza que aunque el usuario cierre el navegador, el pago se confirme.
+
+**3. UI: distinguir estados claramente** en `/equipos` y dashboards:
+- `PENDIENTE_PAGO` (Stripe sin confirmar) vs `EN_REVISION` (transferencia esperando validación) hoy se ven igual al usuario. Etiquetar `PENDIENTE_PAGO` como "Pago Stripe sin confirmar" con un botón "Reanudar pago" para el equipo, o "Verificar en Stripe" para staff.
 
 ### Detalles técnicos
 
-**Tabla equipos**: no hay columna `user_id` directa. Para detectar duplicados recientes se usará join con `participantes` filtrando por `user_id = auth.uid()` y `created_at > now() - 1 minute`.
-
-**Migración (resumen):**
-```sql
--- Limpieza: orphan equipos (sin inscripción ni participantes ni capturas)
-DELETE FROM equipos WHERE id IN (
-  '3b5ceb86-793a-4f64-9f87-713df1ef7836', '41652d5a-7bb5-44d0-8b2d-54f0e309c569',
-  'c4b7420a-d5e1-4c25-8f8f-bc831ec2a11e', '81e57db8-d8c8-46e5-b870-1067431901a1',
-  'b9c5e689-a5dc-4277-8b4c-d3a3765cbdb5', '3d0d6f7e-18c6-4261-ae65-992b238216fc'
-);
-
--- Limpieza Julián: borrar inscripción PENDIENTE_PAGO + sus participantes + equipo
-DELETE FROM inscripcion_pollas WHERE inscripcion_id = 'bafc1e60-90ea-44d0-acce-d6dbce1662c8';
-DELETE FROM inscripciones WHERE id = 'bafc1e60-90ea-44d0-acce-d6dbce1662c8';
-DELETE FROM participantes WHERE equipo_id = '56b1a22d-479f-40b5-973d-830989a78db0';
-DELETE FROM equipos WHERE id = '56b1a22d-479f-40b5-973d-830989a78db0';
-
--- Constraint: máximo una inscripción activa (PENDIENTE_PAGO/EN_REVISION) por equipo+torneo
-CREATE UNIQUE INDEX uniq_inscripcion_activa_por_equipo_torneo
-ON inscripciones (equipo_id, torneo_id)
-WHERE estado_pago IN ('PENDIENTE_PAGO', 'EN_REVISION');
-```
+- **Reconciliación por email**: `stripe.checkout.sessions.list({ limit: 100, expand: ['data.payment_intent'] })` filtrado por `customer_email` o `metadata.inscripcion_id` (mejor opción ya que `create-checkout` lo guarda en metadata).
+- **Webhook**: para verificar firma en Deno usar `stripe.webhooks.constructEventAsync` (compatible con Deno runtime, no la versión sync que requiere Node crypto).
+- **Idempotencia**: `inscripciones.referencia` ya guarda `payment_intent_id`; aplicar `update ... where id = X and estado_pago != 'PAGADO'` para no sobreescribir, y reusar el `upsert(referencia, tipo)` de `ingresos`.
+- **Secret nuevo**: `STRIPE_WEBHOOK_SECRET` (lo da Stripe al crear el endpoint en el dashboard).
 
 ### Resultado esperado
 
-- Listado en `/equipos` muestra cada participante una sola vez.
-- Si un usuario hace doble-clic en "Pagar", solo se crea un equipo.
-- Si el usuario reintenta dentro del primer minuto, se reusa el equipo recién creado en vez de duplicar.
-- A nivel BD, una segunda inscripción activa para el mismo equipo+torneo será rechazada.
+- Las 2 inscripciones de Mía y Nicolás se reconciliarán automáticamente si Stripe efectivamente cobró (o quedarán claramente identificadas como "no pagadas en Stripe" si el usuario abandonó el checkout).
+- A futuro, ningún pago de Stripe quedará "colgado" aunque el usuario cierre el navegador.
 
