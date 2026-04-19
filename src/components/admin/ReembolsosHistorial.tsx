@@ -54,6 +54,9 @@ export function ReembolsosHistorial() {
   const [items, setItems] = useState<Reembolso[]>([]);
   const [profilesMap, setProfilesMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualPi, setManualPi] = useState("");
+  const [refundDialogOpen, setRefundDialogOpen] = useState(false);
 
   const fetchData = async () => {
     setLoading(true);
@@ -91,16 +94,41 @@ export function ReembolsosHistorial() {
     fetchData();
   }, []);
 
+  const handleStartManual = () => {
+    const pi = manualPi.trim();
+    if (!pi.startsWith("pi_")) {
+      toast.error("El Payment Intent debe comenzar con 'pi_'");
+      return;
+    }
+    setManualOpen(false);
+    setRefundDialogOpen(true);
+  };
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <History className="h-5 w-5" />
-          Historial de Reembolsos
-        </CardTitle>
-        <CardDescription>
-          Registro auditable de todos los reembolsos procesados desde la app.
-        </CardDescription>
+        <div className="flex items-start justify-between gap-2 flex-wrap">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <History className="h-5 w-5" />
+              Historial de Reembolsos
+            </CardTitle>
+            <CardDescription>
+              Registro auditable de todos los reembolsos procesados desde la app.
+            </CardDescription>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setManualPi("");
+              setManualOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4 mr-1" />
+            Reembolsar por Payment Intent
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         {loading ? (
