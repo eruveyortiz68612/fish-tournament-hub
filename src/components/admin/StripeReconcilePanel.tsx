@@ -1,9 +1,24 @@
-import { useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Loader2, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import {
+  Loader2,
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
+  AlertTriangle,
+  EyeOff,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { RefundDialog } from "./RefundDialog";
 
 interface ReconcileSummary {
   total: number;
@@ -20,9 +35,49 @@ interface ReconcileSummary {
   }>;
 }
 
+interface InscripcionDup {
+  id: string;
+  equipo_id: string;
+  equipo_nombre: string;
+  equipo_email?: string | null;
+  estado_pago: string;
+  metodo_pago: string;
+  total: number;
+  referencia: string | null;
+  created_at: string;
+}
+
+interface DuplicateGroup {
+  key: string;
+  nombre_normalizado: string;
+  inscripciones: InscripcionDup[];
+}
+
+const IGNORED_KEY = "duplicados_ignorados_v1";
+
+function normalize(s: string): string {
+  return s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+}
+
 export function StripeReconcilePanel() {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ReconcileSummary | null>(null);
+  const [duplicates, setDuplicates] = useState<DuplicateGroup[]>([]);
+  const [loadingDups, setLoadingDups] = useState(false);
+  const [ignored, setIgnored] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(IGNORED_KEY) || "[]");
+    } catch {
+      return [];
+    }
+  });
+
+  const [refundTarget, setRefundTarget] = useState<InscripcionDup | null>(null);
 
   const handleReconcile = async () => {
     setLoading(true);
@@ -30,7 +85,7 @@ export function StripeReconcilePanel() {
     try {
       const { data, error } = await supabase.functions.invoke<ReconcileSummary>(
         "stripe-reconciliar-pendientes",
-        { body: {} }
+        { body: {} },
       );
       if (error) throw error;
       if (!data) throw new Error("Sin respuesta de la función");
@@ -43,6 +98,8 @@ export function StripeReconcilePanel() {
       } else {
         toast.info("Sin pagos confirmados en Stripe para reconciliar");
       }
+      // re-cargar duplicados después de reconciliar
+      fetchDuplicates();
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Error desconocido";
       toast.error(`Error: ${msg}`);
@@ -51,80 +108,293 @@ export function StripeReconcilePanel() {
     }
   };
 
+  const fetchDuplicates = async () => {
+    setLoadingDups(true);
+    try {
+      const { data, error } = await supabase
+        .from("inscripciones")
+        .select(
+          "id, equipo_id, estado_pago, metodo_pago, total, referencia, created_at, equipos(nombre, email)",
+        )
+        .in("estado_pago", ["PAGADO", "PENDIENTE_PAGO", "EN_REVISION"])
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+
+      const flat: InscripcionDup[] = (data || []).map((r: any) => ({
+        id: r.id,
+        equipo_id: r.equipo_id,
+        equipo_nombre: r.equipos?.nombre ?? "(sin nombre)",
+        equipo_email: r.equipos?.email,
+        estado_pago: r.estado_pago,
+        metodo_pago: r.metodo_pago,
+        total: r.total,
+        referencia: r.referencia,
+        created_at: r.created_at,
+      }));
+
+      const groups = new Map<string, InscripcionDup[]>();
+      flat.forEach((i) => {
+        const key = normalize(i.equipo_nombre);
+        if (!key) return;
+        const arr = groups.get(key) ?? [];
+        arr.push(i);
+        groups.set(key, arr);
+      });
+
+      const dups: DuplicateGroup[] = [];
+      groups.forEach((arr, key) => {
+        if (arr.length < 2) return;
+        // al menos uno debe ser PAGADO para ser sospechoso
+        const tienePagado = arr.some((i) => i.estado_pago === "PAGADO");
+        if (!tienePagado) return;
+        dups.push({ key, nombre_normalizado: key, inscripciones: arr });
+      });
+
+      setDuplicates(dups);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Error cargando duplicados";
+      console.error(msg);
+    } finally {
+      setLoadingDups(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchDuplicates();
+  }, []);
+
+  const visibleDups = useMemo(
+    () => duplicates.filter((d) => !ignored.includes(d.key)),
+    [duplicates, ignored],
+  );
+
+  const ignoreGroup = (key: string) => {
+    const next = [...ignored, key];
+    setIgnored(next);
+    localStorage.setItem(IGNORED_KEY, JSON.stringify(next));
+    toast.success("Marcado como no duplicado");
+  };
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <RefreshCw className="h-5 w-5" />
-          Reconciliación de Pagos Stripe
-        </CardTitle>
-        <CardDescription>
-          Busca pagos completados en Stripe que quedaron pendientes en el sistema
-          (por ejemplo, si el usuario cerró el navegador después de pagar).
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <Button onClick={handleReconcile} disabled={loading}>
-          {loading ? (
-            <>
-              <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              Reconciliando...
-            </>
-          ) : (
-            <>
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Reconciliar pagos pendientes
-            </>
-          )}
-        </Button>
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <RefreshCw className="h-5 w-5" />
+            Reconciliación de Pagos Stripe
+          </CardTitle>
+          <CardDescription>
+            Busca pagos completados en Stripe que quedaron pendientes en el
+            sistema (por ejemplo, si el usuario cerró el navegador después de
+            pagar).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Button onClick={handleReconcile} disabled={loading}>
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Reconciliando...
+              </>
+            ) : (
+              <>
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Reconciliar pagos pendientes
+              </>
+            )}
+          </Button>
 
-        {result && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
-              <div className="rounded-md border p-3">
-                <div className="text-muted-foreground text-xs">Total revisadas</div>
-                <div className="text-2xl font-semibold">{result.total}</div>
+          {result && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+                <div className="rounded-md border p-3">
+                  <div className="text-muted-foreground text-xs">
+                    Total revisadas
+                  </div>
+                  <div className="text-2xl font-semibold">{result.total}</div>
+                </div>
+                <div className="rounded-md border p-3 border-success/40">
+                  <div className="text-muted-foreground text-xs">
+                    Reconciliadas
+                  </div>
+                  <div className="text-2xl font-semibold text-success">
+                    {result.reconciliadas}
+                  </div>
+                </div>
+                <div className="rounded-md border p-3">
+                  <div className="text-muted-foreground text-xs">
+                    Sin pago en Stripe
+                  </div>
+                  <div className="text-2xl font-semibold">
+                    {result.no_pagadas}
+                  </div>
+                </div>
+                <div className="rounded-md border p-3 border-destructive/40">
+                  <div className="text-muted-foreground text-xs">Errores</div>
+                  <div className="text-2xl font-semibold text-destructive">
+                    {result.errores}
+                  </div>
+                </div>
               </div>
-              <div className="rounded-md border p-3 border-success/40">
-                <div className="text-muted-foreground text-xs">Reconciliadas</div>
-                <div className="text-2xl font-semibold text-success">{result.reconciliadas}</div>
-              </div>
-              <div className="rounded-md border p-3">
-                <div className="text-muted-foreground text-xs">Sin pago en Stripe</div>
-                <div className="text-2xl font-semibold">{result.no_pagadas}</div>
-              </div>
-              <div className="rounded-md border p-3 border-destructive/40">
-                <div className="text-muted-foreground text-xs">Errores</div>
-                <div className="text-2xl font-semibold text-destructive">{result.errores}</div>
-              </div>
-            </div>
 
-            {result.detalles.length > 0 && (
-              <div className="border rounded-md divide-y max-h-64 overflow-y-auto">
-                {result.detalles.map((d) => (
-                  <div key={d.inscripcion_id} className="p-3 text-sm flex items-start gap-2">
-                    {d.estado === "reconciliada" ? (
-                      <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
-                    ) : d.estado === "error" ? (
-                      <AlertCircle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
-                    ) : (
-                      <AlertCircle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
-                    )}
-                    <div className="flex-1">
-                      <div className="font-medium">{d.equipo || d.inscripcion_id}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {d.estado === "reconciliada" && `Pagado: $${((d.monto || 0) / 100).toLocaleString()} · ${d.payment_intent}`}
-                        {d.estado === "sin_pago_en_stripe" && "No se encontró pago confirmado en Stripe"}
-                        {d.estado === "error" && d.error}
+              {result.detalles.length > 0 && (
+                <div className="border rounded-md divide-y max-h-64 overflow-y-auto">
+                  {result.detalles.map((d) => (
+                    <div
+                      key={d.inscripcion_id}
+                      className="p-3 text-sm flex items-start gap-2"
+                    >
+                      {d.estado === "reconciliada" ? (
+                        <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
+                      ) : d.estado === "error" ? (
+                        <AlertCircle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
+                      ) : (
+                        <AlertCircle className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
+                      )}
+                      <div className="flex-1">
+                        <div className="font-medium">
+                          {d.equipo || d.inscripcion_id}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {d.estado === "reconciliada" &&
+                            `Pagado: $${((d.monto || 0) / 100).toLocaleString()} · ${d.payment_intent}`}
+                          {d.estado === "sin_pago_en_stripe" &&
+                            "No se encontró pago confirmado en Stripe"}
+                          {d.estado === "error" && d.error}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5 text-warning" />
+            Posibles pagos duplicados
+            {visibleDups.length > 0 && (
+              <Badge variant="destructive">{visibleDups.length}</Badge>
             )}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          </CardTitle>
+          <CardDescription>
+            Equipos con nombres similares (ignorando tildes y mayúsculas) que
+            podrían ser inscripciones duplicadas. Revisa cada caso antes de
+            reembolsar.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          {loadingDups ? (
+            <div className="flex items-center justify-center py-6">
+              <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+            </div>
+          ) : visibleDups.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4 text-center">
+              ✓ No se detectaron posibles duplicados.
+            </p>
+          ) : (
+            visibleDups.map((g) => (
+              <div key={g.key} className="border rounded-lg p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-sm">
+                    <div className="font-semibold">
+                      Grupo: "{g.inscripciones[0].equipo_nombre}"
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {g.inscripciones.length} inscripciones detectadas
+                    </div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => ignoreGroup(g.key)}
+                  >
+                    <EyeOff className="h-4 w-4 mr-1" />
+                    No es duplicado
+                  </Button>
+                </div>
+                <div className="grid md:grid-cols-2 gap-3">
+                  {g.inscripciones.map((i) => (
+                    <div
+                      key={i.id}
+                      className="border rounded-md p-3 space-y-2 bg-muted/30"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-medium text-sm">
+                          {i.equipo_nombre}
+                        </div>
+                        <Badge
+                          variant={
+                            i.estado_pago === "PAGADO" ? "default" : "outline"
+                          }
+                          className="text-xs"
+                        >
+                          {i.estado_pago}
+                        </Badge>
+                      </div>
+                      <div className="text-xs text-muted-foreground space-y-0.5">
+                        {i.equipo_email && <div>📧 {i.equipo_email}</div>}
+                        <div>
+                          📅{" "}
+                          {new Date(i.created_at).toLocaleString("es-MX", {
+                            dateStyle: "short",
+                            timeStyle: "short",
+                          })}
+                        </div>
+                        <div>
+                          💳 {i.metodo_pago} ·{" "}
+                          <strong>
+                            $
+                            {(i.total / 100).toLocaleString("es-MX", {
+                              minimumFractionDigits: 2,
+                            })}
+                          </strong>
+                        </div>
+                        {i.referencia && (
+                          <div className="font-mono text-[10px] break-all">
+                            {i.referencia}
+                          </div>
+                        )}
+                      </div>
+                      {i.estado_pago === "PAGADO" &&
+                        i.metodo_pago === "stripe" &&
+                        i.referencia?.startsWith("pi_") && (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            className="w-full"
+                            onClick={() => setRefundTarget(i)}
+                          >
+                            Reembolsar este pago
+                          </Button>
+                        )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))
+          )}
+        </CardContent>
+      </Card>
+
+      {refundTarget && (
+        <RefundDialog
+          open={!!refundTarget}
+          onOpenChange={(o) => !o && setRefundTarget(null)}
+          paymentIntent={refundTarget.referencia!}
+          inscripcionId={refundTarget.id}
+          equipoNombre={refundTarget.equipo_nombre}
+          monto={refundTarget.total}
+          onSuccess={() => {
+            setRefundTarget(null);
+            fetchDuplicates();
+          }}
+        />
+      )}
+    </div>
   );
 }

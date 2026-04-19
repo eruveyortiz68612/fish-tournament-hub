@@ -18,6 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { ResumenEjecutivo } from "@/components/admin/ResumenEjecutivo";
 import { TestingPanel } from "@/components/admin/TestingPanel";
 import { StripeReconcilePanel } from "@/components/admin/StripeReconcilePanel";
+import { ReembolsosHistorial } from "@/components/admin/ReembolsosHistorial";
 import { PreciosEscalonadosManager } from "@/components/admin/PreciosEscalonadosManager";
 import { CreateStaffUserDialog } from "@/components/admin/CreateStaffUserDialog";
 import { ParticipantesHistorial } from "@/components/admin/ParticipantesHistorial";
@@ -604,9 +605,14 @@ const Admin = () => {
           <TestingPanel />
         </div>
 
-        {/* Reconciliación de Pagos Stripe */}
+        {/* Reconciliación de Pagos Stripe + Detección de duplicados */}
         <div className="mb-6">
           <StripeReconcilePanel />
+        </div>
+
+        {/* Historial de Reembolsos */}
+        <div className="mb-6">
+          <ReembolsosHistorial />
         </div>
 
         {/* Resumen Ejecutivo con IA y Alertas */}
