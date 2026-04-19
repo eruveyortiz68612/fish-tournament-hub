@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, History, Plus } from "lucide-react";
+import { Loader2, History, Plus, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { RefundDialog } from "./RefundDialog";
@@ -42,6 +42,7 @@ interface Reembolso {
   reason_stripe: string;
   procesado_por: string | null;
   created_at: string;
+  status: string;
 }
 
 const REASON_LABELS: Record<string, string> = {
@@ -57,6 +58,31 @@ export function ReembolsosHistorial() {
   const [manualOpen, setManualOpen] = useState(false);
   const [manualPi, setManualPi] = useState("");
   const [refundDialogOpen, setRefundDialogOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "stripe-refund-sync",
+        { body: {} },
+      );
+      if (error) throw error;
+      const updated = (data as any)?.updated ?? 0;
+      const checked = (data as any)?.checked ?? 0;
+      toast.success(
+        updated > 0
+          ? `Sincronizado: ${updated} de ${checked} reembolsos actualizados`
+          : `Sin cambios (${checked} revisados)`,
+      );
+      await fetchData();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Error sincronizando";
+      toast.error(msg);
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const fetchData = async () => {
     setLoading(true);
@@ -117,17 +143,28 @@ export function ReembolsosHistorial() {
               Registro auditable de todos los reembolsos procesados desde la app.
             </CardDescription>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setManualPi("");
-              setManualOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4 mr-1" />
-            Reembolsar por Payment Intent
-          </Button>
+          <div className="flex gap-2 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSync}
+              disabled={syncing || loading}
+            >
+              <RefreshCw className={`h-4 w-4 mr-1 ${syncing ? "animate-spin" : ""}`} />
+              Sincronizar con Stripe
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setManualPi("");
+                setManualOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              Reembolsar por Payment Intent
+            </Button>
+          </div>
         </div>
       </CardHeader>
       <CardContent>
