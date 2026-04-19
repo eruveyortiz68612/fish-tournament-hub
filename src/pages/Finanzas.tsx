@@ -731,10 +731,44 @@ const Finanzas = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {ingresos.slice(0, 20).map((ingreso) => (
-                      <TableRow key={ingreso.id}>
+                    {ingresos.slice(0, 20).map((ingreso) => {
+                      const refundInfo = ingreso.referencia ? reembolsosMap[ingreso.referencia] : undefined;
+                      const isRefunded = !!ingreso.reembolsado_at;
+                      const refundStatus = refundInfo?.status;
+                      const refundBadge = isRefunded ? (
+                        refundStatus === "succeeded" ? (
+                          <Badge variant="outline" className="ml-1 border-success text-success text-xs">
+                            Reembolsado
+                          </Badge>
+                        ) : refundStatus === "failed" ? (
+                          <Badge variant="destructive" className="ml-1 text-xs">
+                            Reembolso falló
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="ml-1 border-warning text-warning text-xs">
+                            Reembolso pendiente
+                          </Badge>
+                        )
+                      ) : null;
+                      return (
+                      <TableRow key={ingreso.id} className={isRefunded ? "opacity-70" : ""}>
                         <TableCell>{new Date(ingreso.fecha).toLocaleDateString('es-ES')}</TableCell>
-                        <TableCell><Badge variant="outline">{ingreso.tipo}</Badge></TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{ingreso.tipo}</Badge>
+                          {refundBadge && (
+                            <TooltipProvider>
+                              <UITooltip>
+                                <TooltipTrigger asChild><span>{refundBadge}</span></TooltipTrigger>
+                                <TooltipContent>
+                                  <p className="text-xs">
+                                    Reembolsado el {new Date(ingreso.reembolsado_at).toLocaleString("es-MX")}
+                                    {refundInfo?.refund_id && (<><br />Refund: <code>{refundInfo.refund_id}</code></>)}
+                                  </p>
+                                </TooltipContent>
+                              </UITooltip>
+                            </TooltipProvider>
+                          )}
+                        </TableCell>
                         <TableCell className="text-sm">
                           {ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
                             ? ingresoEquipoMap[ingreso.referencia]
@@ -755,7 +789,9 @@ const Finanzas = () => {
                             <span className="text-muted-foreground text-sm">N/A</span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right font-medium text-success">{formatCurrency(ingreso.monto)}</TableCell>
+                        <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : "text-success"}`}>
+                          {formatCurrency(ingreso.monto)}
+                        </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
                             {ingreso.tipo === "inscripcion" && ingreso.referencia && isUuid(ingreso.referencia) && (
@@ -778,7 +814,8 @@ const Finanzas = () => {
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))}
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </CardContent>
