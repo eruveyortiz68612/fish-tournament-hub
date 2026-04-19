@@ -523,6 +523,7 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
         
         toast.success("Redirigiendo a la página de pago...");
         setLoading(false);
+        submittingRef.current = false;
         
         setTimeout(() => {
           toast.info("Completa el pago en la ventana que se abrió");
@@ -534,8 +535,15 @@ const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))
       }
     } catch (error: any) {
       console.error("Error al crear inscripción:", error);
-      toast.error("Error al procesar la inscripción: " + (error.message || "Error desconocido"));
-      setLoading(false); // Solo desactivar loading si hay error
+      const msg = error?.message || "Error desconocido";
+      // Mensaje más amigable si chocó con el unique index
+      if (msg.includes("uniq_inscripcion_activa_por_equipo_torneo")) {
+        toast.error("Ya tienes una inscripción activa para este equipo. Revisa tu estado o espera la validación.");
+      } else {
+        toast.error("Error al procesar la inscripción: " + msg);
+      }
+      setLoading(false);
+      submittingRef.current = false;
     }
   };
 
