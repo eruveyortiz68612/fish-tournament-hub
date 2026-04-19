@@ -1,0 +1,163 @@
+import { useEffect, useState } from "react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { Loader2, History } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+
+interface Reembolso {
+  id: string;
+  payment_intent: string;
+  refund_id: string;
+  monto: number;
+  inscripcion_id: string | null;
+  equipo_nombre: string | null;
+  motivo: string;
+  reason_stripe: string;
+  procesado_por: string | null;
+  created_at: string;
+}
+
+const REASON_LABELS: Record<string, string> = {
+  duplicate: "Duplicado",
+  fraudulent: "Fraudulento",
+  requested_by_customer: "Solicitud cliente",
+};
+
+export function ReembolsosHistorial() {
+  const [items, setItems] = useState<Reembolso[]>([]);
+  const [profilesMap, setProfilesMap] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from("reembolsos_log")
+        .select("*")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      setItems(data || []);
+
+      const userIds = Array.from(
+        new Set((data || []).map((r) => r.procesado_por).filter(Boolean)),
+      ) as string[];
+      if (userIds.length > 0) {
+        const { data: profs } = await supabase
+          .from("profiles")
+          .select("user_id, nombre, email")
+          .in("user_id", userIds);
+        const map: Record<string, string> = {};
+        (profs || []).forEach((p: any) => {
+          map[p.user_id] = p.nombre || p.email || p.user_id;
+        });
+        setProfilesMap(map);
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Error cargando reembolsos";
+      toast.error(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <History className="h-5 w-5" />
+          Historial de Reembolsos
+        </CardTitle>
+        <CardDescription>
+          Registro auditable de todos los reembolsos procesados desde la app.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {loading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : items.length === 0 ? (
+          <p className="text-sm text-muted-foreground py-6 text-center">
+            No hay reembolsos registrados.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Fecha</TableHead>
+                  <TableHead>Equipo</TableHead>
+                  <TableHead className="text-right">Monto</TableHead>
+                  <TableHead>Razón</TableHead>
+                  <TableHead>Motivo interno</TableHead>
+                  <TableHead>Refund ID</TableHead>
+                  <TableHead>Procesado por</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell className="whitespace-nowrap text-xs">
+                      {new Date(r.created_at).toLocaleString("es-MX", {
+                        dateStyle: "short",
+                        timeStyle: "short",
+                      })}
+                    </TableCell>
+                    <TableCell className="font-medium">
+                      {r.equipo_nombre || "—"}
+                    </TableCell>
+                    <TableCell className="text-right font-mono">
+                      $
+                      {(r.monto / 100).toLocaleString("es-MX", {
+                        minimumFractionDigits: 2,
+                      })}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="text-xs">
+                        {REASON_LABELS[r.reason_stripe] || r.reason_stripe}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="max-w-xs">
+                      <span className="text-xs text-muted-foreground line-clamp-2">
+                        {r.motivo}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      <code className="text-xs bg-muted px-1 rounded">
+                        {r.refund_id}
+                      </code>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {r.procesado_por
+                        ? profilesMap[r.procesado_por] || "—"
+                        : "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
