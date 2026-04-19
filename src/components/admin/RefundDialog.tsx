@@ -32,6 +32,8 @@ interface RefundDialogProps {
   equipoNombre?: string;
   monto?: number; // en centavos
   onSuccess?: () => void;
+  /** Si true, indica que el PI no está vinculado a una inscripción en BD */
+  manualMode?: boolean;
 }
 
 const REASON_LABELS: Record<Reason, string> = {

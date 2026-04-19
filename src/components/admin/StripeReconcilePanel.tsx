@@ -318,62 +318,87 @@ export function StripeReconcilePanel() {
                   </Button>
                 </div>
                 <div className="grid md:grid-cols-2 gap-3">
-                  {g.inscripciones.map((i) => (
-                    <div
-                      key={i.id}
-                      className="border rounded-md p-3 space-y-2 bg-muted/30"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="font-medium text-sm">
-                          {i.equipo_nombre}
-                        </div>
-                        <Badge
-                          variant={
-                            i.estado_pago === "PAGADO" ? "default" : "outline"
-                          }
-                          className="text-xs"
-                        >
-                          {i.estado_pago}
-                        </Badge>
-                      </div>
-                      <div className="text-xs text-muted-foreground space-y-0.5">
-                        {i.equipo_email && <div>📧 {i.equipo_email}</div>}
-                        <div>
-                          📅{" "}
-                          {new Date(i.created_at).toLocaleString("es-MX", {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </div>
-                        <div>
-                          💳 {i.metodo_pago} ·{" "}
-                          <strong>
-                            $
-                            {(i.total / 100).toLocaleString("es-MX", {
-                              minimumFractionDigits: 2,
-                            })}
-                          </strong>
-                        </div>
-                        {i.referencia && (
-                          <div className="font-mono text-[10px] break-all">
-                            {i.referencia}
+                  {g.inscripciones.map((i, idx) => {
+                    const sorted = [...g.inscripciones].sort(
+                      (a, b) =>
+                        new Date(a.created_at).getTime() -
+                        new Date(b.created_at).getTime(),
+                    );
+                    const isOldest = sorted[0].id === i.id;
+                    const isNewest = sorted[sorted.length - 1].id === i.id;
+                    return (
+                      <div
+                        key={i.id}
+                        className="border rounded-md p-3 space-y-2 bg-muted/30"
+                      >
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="font-medium text-sm">
+                            {i.equipo_nombre}
                           </div>
-                        )}
+                          <div className="flex items-center gap-1">
+                            {isOldest && g.inscripciones.length > 1 && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                Más antiguo
+                              </Badge>
+                            )}
+                            {isNewest && g.inscripciones.length > 1 && !isOldest && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                Más reciente
+                              </Badge>
+                            )}
+                            <Badge
+                              variant={
+                                i.estado_pago === "PAGADO" ? "default" : "outline"
+                              }
+                              className="text-xs"
+                            >
+                              {i.estado_pago}
+                            </Badge>
+                          </div>
+                        </div>
+                        <div className="text-xs text-muted-foreground space-y-0.5">
+                          {i.equipo_email && <div>📧 {i.equipo_email}</div>}
+                          <div>
+                            📅{" "}
+                            {new Date(i.created_at).toLocaleString("es-MX", {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </div>
+                          <div>
+                            💳 {i.metodo_pago} ·{" "}
+                            <strong>
+                              $
+                              {(i.total / 100).toLocaleString("es-MX", {
+                                minimumFractionDigits: 2,
+                              })}
+                            </strong>
+                          </div>
+                          {i.referencia && (
+                            <div className="font-mono text-[10px] break-all">
+                              {i.referencia}
+                            </div>
+                          )}
+                        </div>
+                        {i.estado_pago === "PAGADO" &&
+                          i.metodo_pago === "stripe" &&
+                          i.referencia?.startsWith("pi_") && (
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              className="w-full"
+                              onClick={() => setRefundTarget(i)}
+                            >
+                              Reembolsar este pago ($
+                              {(i.total / 100).toLocaleString("es-MX", {
+                                minimumFractionDigits: 2,
+                              })}
+                              )
+                            </Button>
+                          )}
                       </div>
-                      {i.estado_pago === "PAGADO" &&
-                        i.metodo_pago === "stripe" &&
-                        i.referencia?.startsWith("pi_") && (
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            className="w-full"
-                            onClick={() => setRefundTarget(i)}
-                          >
-                            Reembolsar este pago
-                          </Button>
-                        )}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             ))
