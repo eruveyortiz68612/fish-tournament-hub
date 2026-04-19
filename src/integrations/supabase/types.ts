@@ -1095,6 +1095,7 @@ export type Database = {
           procesado_por: string | null
           reason_stripe: string
           refund_id: string
+          status: string
         }
         Insert: {
           created_at?: string
@@ -1107,6 +1108,7 @@ export type Database = {
           procesado_por?: string | null
           reason_stripe: string
           refund_id: string
+          status?: string
         }
         Update: {
           created_at?: string
@@ -1119,6 +1121,7 @@ export type Database = {
           procesado_por?: string | null
           reason_stripe?: string
           refund_id?: string
+          status?: string
         }
         Relationships: [
           {

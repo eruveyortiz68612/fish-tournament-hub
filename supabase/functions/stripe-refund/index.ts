@@ -171,6 +171,7 @@ serve(async (req) => {
         motivo: body.motivo_interno,
         reason_stripe: body.reason,
         procesado_por: userId,
+        status: refund.status ?? "pending",
       })
       .select()
       .single();

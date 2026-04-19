@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, History, Plus } from "lucide-react";
+import { Loader2, History, Plus, RefreshCw } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { RefundDialog } from "./RefundDialog";
@@ -42,6 +42,7 @@ interface Reembolso {
   reason_stripe: string;
   procesado_por: string | null;
   created_at: string;
+  status: string;
 }
 
 const REASON_LABELS: Record<string, string> = {
@@ -57,6 +58,31 @@ export function ReembolsosHistorial() {
   const [manualOpen, setManualOpen] = useState(false);
   const [manualPi, setManualPi] = useState("");
   const [refundDialogOpen, setRefundDialogOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSync = async () => {
+    setSyncing(true);
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        "stripe-refund-sync",
+        { body: {} },
+      );
+      if (error) throw error;
+      const updated = (data as any)?.updated ?? 0;
+      const checked = (data as any)?.checked ?? 0;
+      toast.success(
+        updated > 0
+          ? `Sincronizado: ${updated} de ${checked} reembolsos actualizados`
+          : `Sin cambios (${checked} revisados)`,
+      );
+      await fetchData();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Error sincronizando";
+      toast.error(msg);
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const fetchData = async () => {
     setLoading(true);
@@ -117,17 +143,28 @@ export function ReembolsosHistorial() {
               Registro auditable de todos los reembolsos procesados desde la app.
             </CardDescription>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setManualPi("");
-              setManualOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4 mr-1" />
-            Reembolsar por Payment Intent
-          </Button>
+          <div className="flex gap-2 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSync}
+              disabled={syncing || loading}
+            >
+              <RefreshCw className={`h-4 w-4 mr-1 ${syncing ? "animate-spin" : ""}`} />
+              Sincronizar con Stripe
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setManualPi("");
+                setManualOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4 mr-1" />
+              Reembolsar por Payment Intent
+            </Button>
+          </div>
         </div>
       </CardHeader>
       <CardContent>
@@ -147,6 +184,7 @@ export function ReembolsosHistorial() {
                   <TableHead>Fecha</TableHead>
                   <TableHead>Equipo</TableHead>
                   <TableHead className="text-right">Monto</TableHead>
+                  <TableHead>Estado</TableHead>
                   <TableHead>Razón</TableHead>
                   <TableHead>Motivo interno</TableHead>
                   <TableHead>Refund ID</TableHead>
@@ -170,6 +208,25 @@ export function ReembolsosHistorial() {
                       {(r.monto / 100).toLocaleString("es-MX", {
                         minimumFractionDigits: 2,
                       })}
+                    </TableCell>
+                    <TableCell>
+                      {r.status === "succeeded" ? (
+                        <Badge className="bg-success text-success-foreground text-xs">
+                          Completado
+                        </Badge>
+                      ) : r.status === "failed" ? (
+                        <Badge variant="destructive" className="text-xs">
+                          Falló
+                        </Badge>
+                      ) : r.status === "canceled" ? (
+                        <Badge variant="outline" className="text-xs">
+                          Cancelado
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="border-warning text-warning text-xs">
+                          Pendiente
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="text-xs">

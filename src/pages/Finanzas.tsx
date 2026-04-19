@@ -7,7 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer, RotateCcw } from "lucide-react";
+import { Tooltip as UITooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
 import { IngresoForm } from "@/components/finanzas/IngresoForm";
@@ -167,6 +168,7 @@ const Finanzas = () => {
 
   const [ingresoEquipoMap, setIngresoEquipoMap] = useState<Record<string, string>>({});
   const [ingresoComprobanteMap, setIngresoComprobanteMap] = useState<Record<string, boolean>>({});
+  const [reembolsosMap, setReembolsosMap] = useState<Record<string, { refund_id: string; status: string; created_at: string }>>({});
 
   const fetchData = async () => {
     setLoading(true);
@@ -204,6 +206,24 @@ const Finanzas = () => {
       setConciliaciones(conciliacionesData.data || []);
       setPagos(pagosData.data || []);
       setCuentasPorCobrar(cuentasPorCobrarData.data || []);
+
+      // Cargar reembolsos por payment_intent (referencia de los ingresos Stripe)
+      const piRefs = (ingresosData.data || [])
+        .map((i: any) => i.referencia)
+        .filter((r: string) => typeof r === "string" && r.startsWith("pi_"));
+      if (piRefs.length > 0) {
+        const { data: refunds } = await supabase
+          .from("reembolsos_log")
+          .select("payment_intent, refund_id, status, created_at")
+          .in("payment_intent", piRefs);
+        const rmap: Record<string, { refund_id: string; status: string; created_at: string }> = {};
+        (refunds || []).forEach((r: any) => {
+          rmap[r.payment_intent] = { refund_id: r.refund_id, status: r.status, created_at: r.created_at };
+        });
+        setReembolsosMap(rmap);
+      } else {
+        setReembolsosMap({});
+      }
 
       const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
       const inscripcionIngresos = (ingresosData.data || []).filter((i: any) => i.tipo === "inscripcion" && i.referencia);
@@ -282,13 +302,14 @@ const Finanzas = () => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
   };
 
-  // Calcular totales
-  const totalIngresos = ingresos.reduce((sum, i) => sum + i.monto, 0);
+  // Calcular totales (excluyendo ingresos reembolsados)
+  const ingresosNoReembolsados = ingresos.filter((i) => !i.reembolsado_at);
+  const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + i.monto, 0);
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
 
-  // Agrupar ingresos por tipo
-  const ingresosPorTipo = ingresos.reduce((acc, ing) => {
+  // Agrupar ingresos por tipo (solo no reembolsados)
+  const ingresosPorTipo = ingresosNoReembolsados.reduce((acc, ing) => {
     const tipo = ing.tipo || "Otro";
     acc[tipo] = (acc[tipo] || 0) + ing.monto;
     return acc;
@@ -317,7 +338,7 @@ const Finanzas = () => {
       // Monthly breakdown for single tournament
       const porMes: Record<string, { mes: string, ingresos: number, gastos: number }> = {};
       
-      ingresos.forEach(ing => {
+      ingresosNoReembolsados.forEach(ing => {
         const fecha = new Date(ing.fecha);
         const key = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
         const label = fecha.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' });
@@ -349,7 +370,7 @@ const Finanzas = () => {
       };
     });
     
-    ingresos.forEach(ing => {
+    ingresosNoReembolsados.forEach(ing => {
       if (porTorneo[ing.torneo_id]) {
         porTorneo[ing.torneo_id].ingresos += ing.monto;
       }
@@ -710,10 +731,44 @@ const Finanzas = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {ingresos.slice(0, 20).map((ingreso) => (
-                      <TableRow key={ingreso.id}>
+                    {ingresos.slice(0, 20).map((ingreso) => {
+                      const refundInfo = ingreso.referencia ? reembolsosMap[ingreso.referencia] : undefined;
+                      const isRefunded = !!ingreso.reembolsado_at;
+                      const refundStatus = refundInfo?.status;
+                      const refundBadge = isRefunded ? (
+                        refundStatus === "succeeded" ? (
+                          <Badge variant="outline" className="ml-1 border-success text-success text-xs">
+                            Reembolsado
+                          </Badge>
+                        ) : refundStatus === "failed" ? (
+                          <Badge variant="destructive" className="ml-1 text-xs">
+                            Reembolso falló
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="ml-1 border-warning text-warning text-xs">
+                            Reembolso pendiente
+                          </Badge>
+                        )
+                      ) : null;
+                      return (
+                      <TableRow key={ingreso.id} className={isRefunded ? "opacity-70" : ""}>
                         <TableCell>{new Date(ingreso.fecha).toLocaleDateString('es-ES')}</TableCell>
-                        <TableCell><Badge variant="outline">{ingreso.tipo}</Badge></TableCell>
+                        <TableCell>
+                          <Badge variant="outline">{ingreso.tipo}</Badge>
+                          {refundBadge && (
+                            <TooltipProvider>
+                              <UITooltip>
+                                <TooltipTrigger asChild><span>{refundBadge}</span></TooltipTrigger>
+                                <TooltipContent>
+                                  <p className="text-xs">
+                                    Reembolsado el {new Date(ingreso.reembolsado_at).toLocaleString("es-MX")}
+                                    {refundInfo?.refund_id && (<><br />Refund: <code>{refundInfo.refund_id}</code></>)}
+                                  </p>
+                                </TooltipContent>
+                              </UITooltip>
+                            </TooltipProvider>
+                          )}
+                        </TableCell>
                         <TableCell className="text-sm">
                           {ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
                             ? ingresoEquipoMap[ingreso.referencia]
@@ -734,7 +789,9 @@ const Finanzas = () => {
                             <span className="text-muted-foreground text-sm">N/A</span>
                           )}
                         </TableCell>
-                        <TableCell className="text-right font-medium text-success">{formatCurrency(ingreso.monto)}</TableCell>
+                        <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : "text-success"}`}>
+                          {formatCurrency(ingreso.monto)}
+                        </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
                             {ingreso.tipo === "inscripcion" && ingreso.referencia && isUuid(ingreso.referencia) && (
@@ -757,7 +814,8 @@ const Finanzas = () => {
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))}
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </CardContent>
