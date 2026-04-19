@@ -184,6 +184,7 @@ export function ReembolsosHistorial() {
                   <TableHead>Fecha</TableHead>
                   <TableHead>Equipo</TableHead>
                   <TableHead className="text-right">Monto</TableHead>
+                  <TableHead>Estado</TableHead>
                   <TableHead>Razón</TableHead>
                   <TableHead>Motivo interno</TableHead>
                   <TableHead>Refund ID</TableHead>
@@ -207,6 +208,25 @@ export function ReembolsosHistorial() {
                       {(r.monto / 100).toLocaleString("es-MX", {
                         minimumFractionDigits: 2,
                       })}
+                    </TableCell>
+                    <TableCell>
+                      {r.status === "succeeded" ? (
+                        <Badge className="bg-success text-success-foreground text-xs">
+                          Completado
+                        </Badge>
+                      ) : r.status === "failed" ? (
+                        <Badge variant="destructive" className="text-xs">
+                          Falló
+                        </Badge>
+                      ) : r.status === "canceled" ? (
+                        <Badge variant="outline" className="text-xs">
+                          Cancelado
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="border-warning text-warning text-xs">
+                          Pendiente
+                        </Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       <Badge variant="outline" className="text-xs">
