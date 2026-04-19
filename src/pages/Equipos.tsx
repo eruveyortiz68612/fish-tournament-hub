@@ -9,9 +9,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight } from "lucide-react";
+import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { SignedImage } from "@/components/SignedImage";
+import { Button } from "@/components/ui/button";
+import { RefundDialog } from "@/components/admin/RefundDialog";
 
 const Equipos = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
@@ -22,6 +24,8 @@ const Equipos = () => {
   const [selectedImage, setSelectedImage] = useState<{ url: string; bucket: string; title: string } | null>(null);
   const [selectedEquipo, setSelectedEquipo] = useState<any | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [canRefund, setCanRefund] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -49,6 +53,8 @@ const Equipos = () => {
         navigate("/");
         return;
       }
+
+      setCanRefund(!!roles?.some(r => ["ADMIN", "FINANZAS"].includes(r.role)));
 
       await fetchTorneos();
       fetchEquipos("todos");
@@ -466,6 +472,26 @@ const Equipos = () => {
                           </p>
                         </div>
                       )}
+
+                      {/* Acciones admin: Reembolsar Stripe */}
+                      {canRefund &&
+                        selectedInscripcion.estado_pago === "PAGADO" &&
+                        selectedInscripcion.metodo_pago === "stripe" &&
+                        selectedInscripcion.referencia?.startsWith("pi_") && (
+                          <div className="mt-6 pt-4 border-t border-destructive/20">
+                            <p className="text-xs text-muted-foreground mb-2 font-medium">
+                              Acciones de administrador
+                            </p>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => setRefundOpen(true)}
+                            >
+                              <RotateCcw className="h-4 w-4 mr-2" />
+                              Reembolsar pago en Stripe
+                            </Button>
+                          </div>
+                        )}
                     </div>
                   </>
                 )}
@@ -519,6 +545,23 @@ const Equipos = () => {
             )}
           </DialogContent>
         </Dialog>
+
+        {/* Dialog de reembolso Stripe */}
+        {selectedInscripcion?.referencia && (
+          <RefundDialog
+            open={refundOpen}
+            onOpenChange={setRefundOpen}
+            paymentIntent={selectedInscripcion.referencia}
+            inscripcionId={selectedInscripcion.id}
+            equipoNombre={selectedEquipo?.nombre}
+            monto={selectedInscripcion.total}
+            onSuccess={() => {
+              setRefundOpen(false);
+              setSelectedEquipo(null);
+              fetchEquipos(selectedTorneoId);
+            }}
+          />
+        )}
 
         {/* Dialog para ver la imagen en tamaño completo */}
         <Dialog open={!!selectedImage} onOpenChange={() => setSelectedImage(null)}>

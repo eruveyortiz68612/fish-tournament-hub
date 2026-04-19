@@ -457,6 +457,7 @@ export type Database = {
           id: string
           monto: number
           origen: string
+          reembolsado_at: string | null
           referencia: string | null
           tipo: string
           torneo_id: string
@@ -468,6 +469,7 @@ export type Database = {
           id?: string
           monto: number
           origen: string
+          reembolsado_at?: string | null
           referencia?: string | null
           tipo: string
           torneo_id: string
@@ -479,6 +481,7 @@ export type Database = {
           id?: string
           monto?: number
           origen?: string
+          reembolsado_at?: string | null
           referencia?: string | null
           tipo?: string
           torneo_id?: string
@@ -1079,6 +1082,53 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      reembolsos_log: {
+        Row: {
+          created_at: string
+          equipo_nombre: string | null
+          id: string
+          inscripcion_id: string | null
+          monto: number
+          motivo: string
+          payment_intent: string
+          procesado_por: string | null
+          reason_stripe: string
+          refund_id: string
+        }
+        Insert: {
+          created_at?: string
+          equipo_nombre?: string | null
+          id?: string
+          inscripcion_id?: string | null
+          monto: number
+          motivo: string
+          payment_intent: string
+          procesado_por?: string | null
+          reason_stripe: string
+          refund_id: string
+        }
+        Update: {
+          created_at?: string
+          equipo_nombre?: string | null
+          id?: string
+          inscripcion_id?: string | null
+          monto?: number
+          motivo?: string
+          payment_intent?: string
+          procesado_por?: string | null
+          reason_stripe?: string
+          refund_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reembolsos_log_inscripcion_id_fkey"
+            columns: ["inscripcion_id"]
+            isOneToOne: false
+            referencedRelation: "inscripciones"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       social_accounts: {
         Row: {
