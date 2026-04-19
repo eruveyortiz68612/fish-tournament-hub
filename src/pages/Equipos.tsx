@@ -9,9 +9,11 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight } from "lucide-react";
+import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { SignedImage } from "@/components/SignedImage";
+import { Button } from "@/components/ui/button";
+import { RefundDialog } from "@/components/admin/RefundDialog";
 
 const Equipos = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
@@ -22,6 +24,8 @@ const Equipos = () => {
   const [selectedImage, setSelectedImage] = useState<{ url: string; bucket: string; title: string } | null>(null);
   const [selectedEquipo, setSelectedEquipo] = useState<any | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
+  const [canRefund, setCanRefund] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -49,6 +53,8 @@ const Equipos = () => {
         navigate("/");
         return;
       }
+
+      setCanRefund(!!roles?.some(r => ["ADMIN", "FINANZAS"].includes(r.role)));
 
       await fetchTorneos();
       fetchEquipos("todos");
