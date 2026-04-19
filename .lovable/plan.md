@@ -1,81 +1,59 @@
 
 
-## Plan: Panel de reembolsos Stripe en Admin
+## Plan: Permitir reembolso de pagos huérfanos + corregir caso Nicolás
 
-Caso de uso real: Nicolás Pérez Zepeda pagó dos veces con cuentas distintas. Necesitamos detectar y reembolsar duplicados directamente desde la app sin salir a Stripe Dashboard.
+### Problema detectado
 
-### 1. Edge function `stripe-refund` (nueva)
+El reembolso que **DEBE** procesarse es `pi_3TLAXkRtPVjPGUwK1dJyV6Wv` ($1,305.68, perez.zepeda15), pero:
+- En BD esa inscripción está como `PENDIENTE_PAGO` con `referencia: NULL` (nunca se vinculó porque el webhook no existía en abril 11).
+- El panel de duplicados solo muestra el botón "Reembolsar" en la inscripción que tiene `referencia` → muestra el botón en el lado equivocado ($1,308.11 pagado correctamente).
 
-- `verify_jwt = true`, solo usuarios con rol `admin` o `tesorero`.
-- Recibe: `{ payment_intent: string, reason: 'duplicate' | 'fraudulent' | 'requested_by_customer', inscripcion_id?: string, motivo_interno: string }`.
-- Acciones:
-  1. Valida rol del usuario (RLS check con `has_role`).
-  2. Llama `stripe.refunds.create({ payment_intent, reason })` (reembolso total).
-  3. Si `inscripcion_id` viene → marca inscripción como `RECHAZADO` con `motivo_rechazo` que incluye el refund_id y `motivo_interno`.
-  4. Si existía registro en `ingresos` con esa `referencia` → lo elimina (o marca con flag `reembolsado`, ver decisión técnica abajo).
-  5. Inserta registro de auditoría en nueva tabla `reembolsos_log`.
-- Devuelve `{ success, refund_id, amount }`.
+### Cambios
 
-### 2. Migración SQL
+**1. Reconciliar el caso Nicolás (migración SQL)**
 
-Nueva tabla `reembolsos_log`:
-- `id uuid pk`
-- `payment_intent text not null`
-- `refund_id text not null`
-- `monto integer` (cents)
-- `inscripcion_id uuid nullable references inscripciones(id)`
-- `motivo text` (interno, para auditoría)
-- `reason_stripe text` (duplicate / fraudulent / requested_by_customer)
-- `procesado_por uuid references auth.users`
-- `created_at timestamptz default now()`
-- RLS: solo admin/tesorero pueden SELECT/INSERT.
+Vincular el PI huérfano a su inscripción:
+```sql
+UPDATE inscripciones
+SET referencia = 'pi_3TLAXkRtPVjPGUwK1dJyV6Wv',
+    estado_pago = 'PAGADO',
+    updated_at = now()
+WHERE id = '6b478bc3-f6b3-416b-b6e2-07c8c0d61843';
 
-### 3. UI: Detección de duplicados en `StripeReconcilePanel`
+INSERT INTO ingresos (torneo_id, tipo, origen, monto, referencia, fecha, metodo_pago, ...)
+SELECT torneo_id, 'inscripcion', 'Inscripción Stripe - Nicolas perez zepeda',
+       130568, 'pi_3TLAXkRtPVjPGUwK1dJyV6Wv', '2026-04-11 23:02:24+00', 'stripe', ...
+FROM inscripciones WHERE id = '6b478bc3-f6b3-416b-b6e2-07c8c0d61843'
+AND NOT EXISTS (SELECT 1 FROM ingresos WHERE referencia = 'pi_3TLAXkRtPVjPGUwK1dJyV6Wv');
+```
 
-Extender el panel actual para que después de reconciliar muestre una sección **"Posibles pagos duplicados detectados"**:
+Ahora ambas aparecen como PAGADO con su PI, y el detector de duplicados muestra el botón "Reembolsar" en cada una. El usuario podrá click en el de $1,305.68.
 
-- Query: agrupar `inscripciones` PAGADAS del torneo activo por nombre de equipo normalizado (sin tildes, lowercase) y detectar grupos con >1 registro.
-- También detectar inscripciones `PENDIENTE_PAGO` cuyo equipo tenga nombre similar a otra ya `PAGADO`.
-- Por cada duplicado mostrar tarjeta con:
-  - Ambos equipos lado a lado (nombre, email, fecha, monto, estado, payment_intent).
-  - Botón **"Reembolsar este pago"** en cada uno con confirmación modal.
-  - Botón **"Marcar como no duplicado"** (oculta la sugerencia, guarda en localStorage o tabla).
+**2. Mejorar `StripeReconcilePanel` — detector de duplicados**
 
-### 4. UI: Botón manual de reembolso por inscripción
+Mostrar **dos botones** por tarjeta cuando ambas son PAGADO:
+- "Reembolsar este pago ($1,305.68)" — sobre el lado del 11 abr.
+- "Reembolsar este pago ($1,308.11)" — sobre el lado del 13 abr.
 
-En `/equipos` (vista admin) y en el detalle de cualquier inscripción `PAGADO` con `metodo_pago = 'stripe'`, agregar menú "Acciones admin" con:
-- **"Reembolsar pago"** → modal pidiendo: razón Stripe (dropdown), motivo interno (textarea obligatorio), confirmación.
-- Llama `stripe-refund` edge function.
-- Muestra toast con resultado y refresca lista.
+Actualmente solo muestra uno. Además mostrar visualmente cuál fue primero (más antiguo = sugerido para conservar) con badge "Más reciente / Más antiguo".
 
-### 5. Historial de reembolsos
+**3. Reembolso manual por Payment Intent (bonus)**
 
-Nueva pestaña en Admin → "Reembolsos" mostrando `reembolsos_log` con:
-- Fecha, equipo, monto, payment_intent, refund_id, motivo, quién procesó.
-- Solo lectura, ordenado por fecha desc.
+Agregar en la pestaña "Reembolsos" del Admin un botón **"Reembolsar por Payment Intent"** que abre un dialog donde el admin pega cualquier `pi_xxx` + razón + motivo, sin necesidad de tener inscripción vinculada. Esto cubre futuros casos de pagos huérfanos detectados directamente en Stripe.
 
-### Decisiones técnicas
+### Acción inmediata para el usuario
 
-- **Ingresos**: cuando se reembolsa, eliminar el registro de `ingresos` (no soft-delete) porque el reporte financiero usa SUM directo. El `reembolsos_log` queda como evidencia auditable. Alternativa más segura: agregar columna `ingresos.reembolsado_at timestamptz` y excluir en queries — esto es más limpio para auditoría. **Recomiendo esta segunda opción.**
-- **Reembolsos parciales**: por ahora solo total (cubre el 99% de casos). Parcial se puede agregar después.
-- **No notificar al cliente automáticamente**: el reembolso de Stripe ya envía email automático del banco/Stripe; agregar email custom queda para iteración futura.
-
-### Caso inmediato (Nicolás Pérez Zepeda)
-
-Una vez implementado, desde el panel:
-1. El detector de duplicados mostrará el grupo "Nicolas perez zepeda" / "Nicolás Pérez Zepeda".
-2. Click en "Reembolsar" sobre el de `perez.zepeda15@gmail.com` (PI `pi_3TLAXkRtPVjPGUwK1dJyV6Wv`).
-3. Razón: `duplicate`, motivo interno: "Inscripción duplicada — equipo se re-inscribió 13/abr con perez.zepedaq5".
-4. Sistema reembolsa $1,305.68, marca inscripción como RECHAZADO, registra en log.
+Después del paso 1+2, el usuario va a `/admin` → "Conciliación Stripe" → sección "Posibles pagos duplicados", y ahí podrá clickar "Reembolsar este pago" sobre **el de $1,305.68 del 11 abr** con razón `duplicate` y motivo "Inscripción duplicada — equipo se re-inscribió 13/abr con perez.zepedaq5".
 
 ### Archivos a tocar
 
-- `supabase/migrations/<nuevo>.sql` — tabla `reembolsos_log` + columna `ingresos.reembolsado_at` + RLS.
-- `supabase/config.toml` — registrar `stripe-refund` con `verify_jwt = true`.
-- `supabase/functions/stripe-refund/index.ts` — nueva.
-- `src/components/admin/StripeReconcilePanel.tsx` — agregar sección de duplicados detectados.
-- `src/components/admin/RefundDialog.tsx` — nuevo modal reutilizable.
-- `src/components/admin/ReembolsosHistorial.tsx` — nueva pestaña.
-- `src/pages/Admin.tsx` — agregar pestaña "Reembolsos".
-- `src/pages/Equipos.tsx` — botón "Reembolsar" en menú admin de inscripciones pagadas Stripe.
+- `supabase/migrations/<nuevo>.sql` — UPDATE inscripción + INSERT ingreso para reconciliar el PI huérfano de Nicolás.
+- `src/components/admin/StripeReconcilePanel.tsx` — mostrar botón "Reembolsar" en cada inscripción PAGADO del grupo duplicado, con badge de antigüedad.
+- `src/components/admin/ReembolsosHistorial.tsx` — agregar botón "Reembolso por Payment Intent" arriba del historial.
+- `src/components/admin/RefundDialog.tsx` — soportar uso sin `inscripcion_id` (solo PI manual).
+
+### Lo que NO se hará
+
+- No se reembolsa automáticamente — el usuario hace el click final desde la UI.
+- No se modifica el edge function `stripe-refund` (ya soporta `inscripcion_id` opcional).
 
