@@ -170,10 +170,23 @@ const Equipos = () => {
     return insc.estado_pago;
   };
 
-  const pagoBadge = (estado: string | null) => {
+  const getMetodoPago = (equipoId: string) => {
+    const insc = getEquipoInscripcion(equipoId);
+    return insc?.metodo_pago || null;
+  };
+
+  const pagoBadge = (estado: string | null, metodo?: string | null) => {
     if (!estado) return <span className="text-muted-foreground text-xs">Sin inscripción</span>;
     if (estado === "PAGADO") return <Badge variant="default" className="text-xs">Pagado</Badge>;
     if (estado === "RECHAZADO") return <Badge variant="destructive" className="text-xs">Rechazado</Badge>;
+    if (estado === "PENDIENTE_PAGO") {
+      return (
+        <Badge variant="outline" className="text-xs border-amber-500 text-amber-600">
+          {metodo === "stripe" ? "Stripe sin confirmar" : "Pendiente de pago"}
+        </Badge>
+      );
+    }
+    // EN_REVISION (transferencia)
     return <Badge variant="outline" className="text-xs">En revisión</Badge>;
   };
 
