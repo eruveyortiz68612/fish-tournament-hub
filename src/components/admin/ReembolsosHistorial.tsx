@@ -198,6 +198,48 @@ export function ReembolsosHistorial() {
           </div>
         )}
       </CardContent>
+
+      <Dialog open={manualOpen} onOpenChange={setManualOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reembolsar por Payment Intent</DialogTitle>
+            <DialogDescription>
+              Ingresa el ID del Payment Intent de Stripe (formato{" "}
+              <code className="text-xs">pi_xxx</code>). Útil para pagos
+              huérfanos no vinculados a una inscripción.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="pi-input">Payment Intent ID</Label>
+            <Input
+              id="pi-input"
+              placeholder="pi_3TLAXk..."
+              value={manualPi}
+              onChange={(e) => setManualPi(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setManualOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleStartManual}>Continuar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {refundDialogOpen && (
+        <RefundDialog
+          open={refundDialogOpen}
+          onOpenChange={setRefundDialogOpen}
+          paymentIntent={manualPi.trim()}
+          manualMode
+          onSuccess={() => {
+            setRefundDialogOpen(false);
+            fetchData();
+          }}
+        />
+      )}
     </Card>
   );
 }
