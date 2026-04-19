@@ -1,55 +1,81 @@
 
 
-## Diagnóstico: ¿por qué hay pagos de Stripe en estado pendiente?
+## Plan: Panel de reembolsos Stripe en Admin
 
-### Datos reales en BD
+Caso de uso real: Nicolás Pérez Zepeda pagó dos veces con cuentas distintas. Necesitamos detectar y reembolsar duplicados directamente desde la app sin salir a Stripe Dashboard.
 
-Solo **1** inscripción está en `EN_REVISION` y es de **transferencia bancaria** (Julián), lo cual es correcto: las transferencias requieren validación manual del comprobante.
+### 1. Edge function `stripe-refund` (nueva)
 
-Lo que el usuario probablemente está viendo en `/equipos` como "en revisión" son **2 inscripciones de Stripe en estado `PENDIENTE_PAGO`**:
-- Mía Uribesalgo Capellini (13 abr)
-- Nicolás Pérez Zepeda (11 abr)
+- `verify_jwt = true`, solo usuarios con rol `admin` o `tesorero`.
+- Recibe: `{ payment_intent: string, reason: 'duplicate' | 'fraudulent' | 'requested_by_customer', inscripcion_id?: string, motivo_interno: string }`.
+- Acciones:
+  1. Valida rol del usuario (RLS check con `has_role`).
+  2. Llama `stripe.refunds.create({ payment_intent, reason })` (reembolso total).
+  3. Si `inscripcion_id` viene → marca inscripción como `RECHAZADO` con `motivo_rechazo` que incluye el refund_id y `motivo_interno`.
+  4. Si existía registro en `ingresos` con esa `referencia` → lo elimina (o marca con flag `reembolsado`, ver decisión técnica abajo).
+  5. Inserta registro de auditoría en nueva tabla `reembolsos_log`.
+- Devuelve `{ success, refund_id, amount }`.
 
-### Causa raíz
+### 2. Migración SQL
 
-**No existe webhook de Stripe**. La confirmación del pago depende exclusivamente de que el usuario regrese al navegador a `/inscripcion/success`, momento en el que se ejecuta `verificar-pago` y se marca como `PAGADO`.
+Nueva tabla `reembolsos_log`:
+- `id uuid pk`
+- `payment_intent text not null`
+- `refund_id text not null`
+- `monto integer` (cents)
+- `inscripcion_id uuid nullable references inscripciones(id)`
+- `motivo text` (interno, para auditoría)
+- `reason_stripe text` (duplicate / fraudulent / requested_by_customer)
+- `procesado_por uuid references auth.users`
+- `created_at timestamptz default now()`
+- RLS: solo admin/tesorero pueden SELECT/INSERT.
 
-Si el usuario:
-- Cierra la pestaña de Stripe Checkout antes de regresar
-- Pierde conexión durante el redirect
-- Cancela en Stripe pero el cargo sí se procesó (raro pero posible)
+### 3. UI: Detección de duplicados en `StripeReconcilePanel`
 
-…la inscripción se queda eternamente en `PENDIENTE_PAGO` aunque Stripe haya cobrado. **No es producto del bug de recursión** que arreglamos antes; es una limitación de diseño previa.
+Extender el panel actual para que después de reconciliar muestre una sección **"Posibles pagos duplicados detectados"**:
 
-### Plan de solución
+- Query: agrupar `inscripciones` PAGADAS del torneo activo por nombre de equipo normalizado (sin tildes, lowercase) y detectar grupos con >1 registro.
+- También detectar inscripciones `PENDIENTE_PAGO` cuyo equipo tenga nombre similar a otra ya `PAGADO`.
+- Por cada duplicado mostrar tarjeta con:
+  - Ambos equipos lado a lado (nombre, email, fecha, monto, estado, payment_intent).
+  - Botón **"Reembolsar este pago"** en cada uno con confirmación modal.
+  - Botón **"Marcar como no duplicado"** (oculta la sugerencia, guarda en localStorage o tabla).
 
-**1. Reconciliación retroactiva (datos actuales)**
-Crear edge function `stripe-reconciliar-pendientes` (admin-only) que:
-- Busca todas las inscripciones `metodo_pago = 'stripe'` y `estado_pago = 'PENDIENTE_PAGO'`.
-- Por cada una, busca en Stripe la última Checkout Session del cliente (por email) creada en torno a `created_at`.
-- Si encuentra una `paid` con metadata `inscripcion_id` igual, la marca como `PAGADO` (mismo flujo que `verificar-pago`: actualiza inscripción, registra ingreso con upsert).
-- Devuelve resumen `{reconciliadas, no_encontradas, errores}`.
+### 4. UI: Botón manual de reembolso por inscripción
 
-Disparar manualmente desde el panel de Admin con un botón **"Reconciliar pagos Stripe pendientes"**.
+En `/equipos` (vista admin) y en el detalle de cualquier inscripción `PAGADO` con `metodo_pago = 'stripe'`, agregar menú "Acciones admin" con:
+- **"Reembolsar pago"** → modal pidiendo: razón Stripe (dropdown), motivo interno (textarea obligatorio), confirmación.
+- Llama `stripe-refund` edge function.
+- Muestra toast con resultado y refresca lista.
 
-**2. Webhook de Stripe (prevención futura)** — nueva edge function `stripe-webhook`:
-- `verify_jwt = false` en `supabase/config.toml`.
-- Verifica firma con `STRIPE_WEBHOOK_SECRET` (nuevo secret a configurar).
-- Escucha `checkout.session.completed` → marca inscripción como `PAGADO` y registra ingreso, idempotente con upsert por `referencia` (payment_intent).
-- Esto garantiza que aunque el usuario cierre el navegador, el pago se confirme.
+### 5. Historial de reembolsos
 
-**3. UI: distinguir estados claramente** en `/equipos` y dashboards:
-- `PENDIENTE_PAGO` (Stripe sin confirmar) vs `EN_REVISION` (transferencia esperando validación) hoy se ven igual al usuario. Etiquetar `PENDIENTE_PAGO` como "Pago Stripe sin confirmar" con un botón "Reanudar pago" para el equipo, o "Verificar en Stripe" para staff.
+Nueva pestaña en Admin → "Reembolsos" mostrando `reembolsos_log` con:
+- Fecha, equipo, monto, payment_intent, refund_id, motivo, quién procesó.
+- Solo lectura, ordenado por fecha desc.
 
-### Detalles técnicos
+### Decisiones técnicas
 
-- **Reconciliación por email**: `stripe.checkout.sessions.list({ limit: 100, expand: ['data.payment_intent'] })` filtrado por `customer_email` o `metadata.inscripcion_id` (mejor opción ya que `create-checkout` lo guarda en metadata).
-- **Webhook**: para verificar firma en Deno usar `stripe.webhooks.constructEventAsync` (compatible con Deno runtime, no la versión sync que requiere Node crypto).
-- **Idempotencia**: `inscripciones.referencia` ya guarda `payment_intent_id`; aplicar `update ... where id = X and estado_pago != 'PAGADO'` para no sobreescribir, y reusar el `upsert(referencia, tipo)` de `ingresos`.
-- **Secret nuevo**: `STRIPE_WEBHOOK_SECRET` (lo da Stripe al crear el endpoint en el dashboard).
+- **Ingresos**: cuando se reembolsa, eliminar el registro de `ingresos` (no soft-delete) porque el reporte financiero usa SUM directo. El `reembolsos_log` queda como evidencia auditable. Alternativa más segura: agregar columna `ingresos.reembolsado_at timestamptz` y excluir en queries — esto es más limpio para auditoría. **Recomiendo esta segunda opción.**
+- **Reembolsos parciales**: por ahora solo total (cubre el 99% de casos). Parcial se puede agregar después.
+- **No notificar al cliente automáticamente**: el reembolso de Stripe ya envía email automático del banco/Stripe; agregar email custom queda para iteración futura.
 
-### Resultado esperado
+### Caso inmediato (Nicolás Pérez Zepeda)
 
-- Las 2 inscripciones de Mía y Nicolás se reconciliarán automáticamente si Stripe efectivamente cobró (o quedarán claramente identificadas como "no pagadas en Stripe" si el usuario abandonó el checkout).
-- A futuro, ningún pago de Stripe quedará "colgado" aunque el usuario cierre el navegador.
+Una vez implementado, desde el panel:
+1. El detector de duplicados mostrará el grupo "Nicolas perez zepeda" / "Nicolás Pérez Zepeda".
+2. Click en "Reembolsar" sobre el de `perez.zepeda15@gmail.com` (PI `pi_3TLAXkRtPVjPGUwK1dJyV6Wv`).
+3. Razón: `duplicate`, motivo interno: "Inscripción duplicada — equipo se re-inscribió 13/abr con perez.zepedaq5".
+4. Sistema reembolsa $1,305.68, marca inscripción como RECHAZADO, registra en log.
+
+### Archivos a tocar
+
+- `supabase/migrations/<nuevo>.sql` — tabla `reembolsos_log` + columna `ingresos.reembolsado_at` + RLS.
+- `supabase/config.toml` — registrar `stripe-refund` con `verify_jwt = true`.
+- `supabase/functions/stripe-refund/index.ts` — nueva.
+- `src/components/admin/StripeReconcilePanel.tsx` — agregar sección de duplicados detectados.
+- `src/components/admin/RefundDialog.tsx` — nuevo modal reutilizable.
+- `src/components/admin/ReembolsosHistorial.tsx` — nueva pestaña.
+- `src/pages/Admin.tsx` — agregar pestaña "Reembolsos".
+- `src/pages/Equipos.tsx` — botón "Reembolsar" en menú admin de inscripciones pagadas Stripe.
 
