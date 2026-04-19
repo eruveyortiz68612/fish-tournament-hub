@@ -168,6 +168,7 @@ const Finanzas = () => {
 
   const [ingresoEquipoMap, setIngresoEquipoMap] = useState<Record<string, string>>({});
   const [ingresoComprobanteMap, setIngresoComprobanteMap] = useState<Record<string, boolean>>({});
+  const [reembolsosMap, setReembolsosMap] = useState<Record<string, { refund_id: string; status: string; created_at: string }>>({});
 
   const fetchData = async () => {
     setLoading(true);
@@ -205,6 +206,24 @@ const Finanzas = () => {
       setConciliaciones(conciliacionesData.data || []);
       setPagos(pagosData.data || []);
       setCuentasPorCobrar(cuentasPorCobrarData.data || []);
+
+      // Cargar reembolsos por payment_intent (referencia de los ingresos Stripe)
+      const piRefs = (ingresosData.data || [])
+        .map((i: any) => i.referencia)
+        .filter((r: string) => typeof r === "string" && r.startsWith("pi_"));
+      if (piRefs.length > 0) {
+        const { data: refunds } = await supabase
+          .from("reembolsos_log")
+          .select("payment_intent, refund_id, status, created_at")
+          .in("payment_intent", piRefs);
+        const rmap: Record<string, { refund_id: string; status: string; created_at: string }> = {};
+        (refunds || []).forEach((r: any) => {
+          rmap[r.payment_intent] = { refund_id: r.refund_id, status: r.status, created_at: r.created_at };
+        });
+        setReembolsosMap(rmap);
+      } else {
+        setReembolsosMap({});
+      }
 
       const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
       const inscripcionIngresos = (ingresosData.data || []).filter((i: any) => i.tipo === "inscripcion" && i.referencia);
@@ -283,13 +302,14 @@ const Finanzas = () => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
   };
 
-  // Calcular totales
-  const totalIngresos = ingresos.reduce((sum, i) => sum + i.monto, 0);
+  // Calcular totales (excluyendo ingresos reembolsados)
+  const ingresosNoReembolsados = ingresos.filter((i) => !i.reembolsado_at);
+  const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + i.monto, 0);
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
 
-  // Agrupar ingresos por tipo
-  const ingresosPorTipo = ingresos.reduce((acc, ing) => {
+  // Agrupar ingresos por tipo (solo no reembolsados)
+  const ingresosPorTipo = ingresosNoReembolsados.reduce((acc, ing) => {
     const tipo = ing.tipo || "Otro";
     acc[tipo] = (acc[tipo] || 0) + ing.monto;
     return acc;
@@ -318,7 +338,7 @@ const Finanzas = () => {
       // Monthly breakdown for single tournament
       const porMes: Record<string, { mes: string, ingresos: number, gastos: number }> = {};
       
-      ingresos.forEach(ing => {
+      ingresosNoReembolsados.forEach(ing => {
         const fecha = new Date(ing.fecha);
         const key = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
         const label = fecha.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' });
@@ -350,7 +370,7 @@ const Finanzas = () => {
       };
     });
     
-    ingresos.forEach(ing => {
+    ingresosNoReembolsados.forEach(ing => {
       if (porTorneo[ing.torneo_id]) {
         porTorneo[ing.torneo_id].ingresos += ing.monto;
       }
