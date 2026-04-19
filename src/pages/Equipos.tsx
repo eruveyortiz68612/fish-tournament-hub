@@ -546,6 +546,23 @@ const Equipos = () => {
           </DialogContent>
         </Dialog>
 
+        {/* Dialog de reembolso Stripe */}
+        {selectedInscripcion?.referencia && (
+          <RefundDialog
+            open={refundOpen}
+            onOpenChange={setRefundOpen}
+            paymentIntent={selectedInscripcion.referencia}
+            inscripcionId={selectedInscripcion.id}
+            equipoNombre={selectedEquipo?.nombre}
+            monto={selectedInscripcion.total}
+            onSuccess={() => {
+              setRefundOpen(false);
+              setSelectedEquipo(null);
+              fetchEquipos(selectedTorneoId);
+            }}
+          />
+        )}
+
         {/* Dialog para ver la imagen en tamaño completo */}
         <Dialog open={!!selectedImage} onOpenChange={() => setSelectedImage(null)}>
           <DialogContent className="max-w-4xl">
