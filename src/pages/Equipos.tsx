@@ -472,6 +472,26 @@ const Equipos = () => {
                           </p>
                         </div>
                       )}
+
+                      {/* Acciones admin: Reembolsar Stripe */}
+                      {canRefund &&
+                        selectedInscripcion.estado_pago === "PAGADO" &&
+                        selectedInscripcion.metodo_pago === "stripe" &&
+                        selectedInscripcion.referencia?.startsWith("pi_") && (
+                          <div className="mt-6 pt-4 border-t border-destructive/20">
+                            <p className="text-xs text-muted-foreground mb-2 font-medium">
+                              Acciones de administrador
+                            </p>
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={() => setRefundOpen(true)}
+                            >
+                              <RotateCcw className="h-4 w-4 mr-2" />
+                              Reembolsar pago en Stripe
+                            </Button>
+                          </div>
+                        )}
                     </div>
                   </>
                 )}
