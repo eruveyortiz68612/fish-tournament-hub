@@ -37,6 +37,7 @@ export default function Inscripcion() {
   const [pendingPaymentInscripcion, setPendingPaymentInscripcion] = useState<any>(null);
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
   const [precioVigente, setPrecioVigente] = useState<PrecioEscalonado | null>(null);
+  const submittingRef = useRef(false);
   // Datos del formulario
   const [equipoData, setEquipoData] = useState({
     nombre: "",
@@ -267,6 +268,12 @@ export default function Inscripcion() {
   const handleMetodoPagoSubmit = async (metodo: "stripe" | "transferencia", comprobanteFile?: File) => {
     if (!torneoActivo || !user) return;
 
+    // Guard inmediato contra doble-submit (más rápido que el state de loading)
+    if (submittingRef.current) {
+      console.log("Submit ya en progreso, ignorando clic duplicado");
+      return;
+    }
+    submittingRef.current = true;
     setLoading(true);
     try {
       // 1. Subir foto del permiso si existe
@@ -311,24 +318,41 @@ export default function Inscripcion() {
         comprobanteUrl = fileName;
       }
 
-      // 3. Crear equipo
-      const equipoId = crypto.randomUUID();
+      // 3. Crear o reutilizar equipo (reusa si ya hay uno reciente del mismo usuario con el mismo nombre)
       const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+      let equipoId: string;
 
-      const { error: equipoError } = await supabase
-        .from("equipos")
-        .insert({
-          id: equipoId,
-          nombre: equipoData.nombre,
-          capitan: equipoData.capitan,
-          email: equipoData.email,
-          contacto: equipoData.contacto,
-          permiso_num: equipoData.permisoNum || 'N/A',
-          permiso_vigencia: equipoData.permisoVigencia || new Date().toISOString().split('T')[0],
-          permiso_foto_url: permisoFotoUrl,
-        });
+      const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString();
+      const { data: recentTeams } = await supabase
+        .from("participantes")
+        .select("equipo_id, equipos!inner(id, nombre, created_at)")
+        .eq("user_id", user.id)
+        .gte("equipos.created_at", oneMinuteAgo);
 
-      if (equipoError) throw equipoError;
+      const reusable = (recentTeams || []).find(
+        (p: any) => p.equipos?.nombre === equipoData.nombre
+      );
+
+      if (reusable) {
+        equipoId = reusable.equipo_id;
+        console.log("Reutilizando equipo reciente:", equipoId);
+      } else {
+        equipoId = crypto.randomUUID();
+        const { error: equipoError } = await supabase
+          .from("equipos")
+          .insert({
+            id: equipoId,
+            nombre: equipoData.nombre,
+            capitan: equipoData.capitan,
+            email: equipoData.email,
+            contacto: equipoData.contacto,
+            permiso_num: equipoData.permisoNum || 'N/A',
+            permiso_vigencia: equipoData.permisoVigencia || new Date().toISOString().split('T')[0],
+            permiso_foto_url: permisoFotoUrl,
+          });
+
+        if (equipoError) throw equipoError;
+      }
 
       // 4. Crear participantes
       if (isJunior) {
