@@ -50,6 +50,7 @@ export function RefundDialog({
   equipoNombre,
   monto,
   onSuccess,
+  manualMode,
 }: RefundDialogProps) {
   const [reason, setReason] = useState<Reason>("duplicate");
   const [motivo, setMotivo] = useState("");
@@ -92,7 +93,9 @@ export function RefundDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Reembolsar pago en Stripe</AlertDialogTitle>
+          <AlertDialogTitle>
+            {manualMode ? "Reembolso manual por Payment Intent" : "Reembolsar pago en Stripe"}
+          </AlertDialogTitle>
           <AlertDialogDescription asChild>
             <div className="space-y-2">
               <p>
@@ -100,7 +103,7 @@ export function RefundDialog({
                 <code className="text-xs bg-muted px-1 rounded">
                   {paymentIntent}
                 </code>
-                {monto != null && (
+                {monto != null && monto > 0 && (
                   <>
                     {" "}por{" "}
                     <strong>
@@ -115,6 +118,12 @@ export function RefundDialog({
                 )}
                 .
               </p>
+              {manualMode && (
+                <p className="text-muted-foreground text-xs">
+                  Este pago no está vinculado a una inscripción en la base de datos.
+                  El reembolso quedará registrado solo en el log de auditoría.
+                </p>
+              )}
               <p className="text-warning text-xs">
                 ⚠️ Esta acción es irreversible. El cliente recibirá el reembolso
                 en 5-10 días hábiles.
