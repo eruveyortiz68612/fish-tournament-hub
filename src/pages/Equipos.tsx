@@ -289,7 +289,7 @@ const Equipos = () => {
                               <TableCell className="font-medium">{equipo.nombre}</TableCell>
                               <TableCell className="text-muted-foreground">{equipo.capitan}</TableCell>
                               <TableCell className="text-center">{equipo.participantes?.length || 0}</TableCell>
-                              <TableCell>{pagoBadge(getEstadoPago(equipo.id))}</TableCell>
+                              <TableCell>{pagoBadge(getEstadoPago(equipo.id), getMetodoPago(equipo.id))}</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -311,7 +311,7 @@ const Equipos = () => {
                 <Badge variant={selectedEquipo?.estado === "activo" ? "default" : "secondary"}>
                   {selectedEquipo?.estado}
                 </Badge>
-                {selectedInscripcion && pagoBadge(selectedInscripcion.estado_pago)}
+                {selectedInscripcion && pagoBadge(selectedInscripcion.estado_pago, selectedInscripcion.metodo_pago)}
               </DialogDescription>
             </DialogHeader>
 
