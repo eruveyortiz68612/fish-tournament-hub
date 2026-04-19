@@ -71,3 +71,6 @@ verify_jwt = true
 
 [functions.stripe-refund]
 verify_jwt = true
+
+[functions.stripe-refund-sync]
+verify_jwt = true
