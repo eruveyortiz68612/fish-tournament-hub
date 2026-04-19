@@ -62,3 +62,9 @@ verify_jwt = false
 
 [functions.stp-consulta-movimientos]
 verify_jwt = false
+
+[functions.stripe-webhook]
+verify_jwt = false
+
+[functions.stripe-reconciliar-pendientes]
+verify_jwt = true
