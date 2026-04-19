@@ -1,59 +1,88 @@
 
 
-## Plan: Permitir reembolso de pagos huérfanos + corregir caso Nicolás
+## Plan: Mostrar reembolsos en el dashboard de Finanzas
 
-### Problema detectado
+### Estado actual confirmado en BD
 
-El reembolso que **DEBE** procesarse es `pi_3TLAXkRtPVjPGUwK1dJyV6Wv` ($1,305.68, perez.zepeda15), pero:
-- En BD esa inscripción está como `PENDIENTE_PAGO` con `referencia: NULL` (nunca se vinculó porque el webhook no existía en abril 11).
-- El panel de duplicados solo muestra el botón "Reembolsar" en la inscripción que tiene `referencia` → muestra el botón en el lado equivocado ($1,308.11 pagado correctamente).
+- El reembolso de Nicolás SÍ se procesó: `ingreso.reembolsado_at = 2026-04-19 23:36:29`, `refund_id: re_3TLAXkRtPVjPGUwK1AbTuBs8` registrado en `reembolsos_log`.
+- Stripe ya tiene el refund creado (status `succeeded` o `pending` según banco).
+- **Bug**: `src/pages/Finanzas.tsx` no usa la columna `reembolsado_at` para nada — por eso el ingreso sigue contando en totales y aparece sin marca visual.
 
 ### Cambios
 
-**1. Reconciliar el caso Nicolás (migración SQL)**
+**1. Excluir ingresos reembolsados de los totales (KPIs y gráficos)**
 
-Vincular el PI huérfano a su inscripción:
+En `Finanzas.tsx`:
+- `totalIngresos`, `ingresosPorTipo`, `ingresosVsGastosChart` → filtrar `i.reembolsado_at == null` antes de sumar.
+- El balance mostrado deja de incluir el dinero reembolsado (es lo correcto contable).
+
+**2. Mostrar el ingreso reembolsado en la tabla con badge "Reembolsado"**
+
+- Mantener el ingreso visible en la tabla "Historial de Ingresos" (no ocultarlo — auditoría).
+- Si `reembolsado_at != null`:
+  - Agregar columna/badge "**Reembolsado**" (color destructive/warning) junto al tipo.
+  - Tachar el monto (`line-through`) en gris para mostrar visualmente que ya no cuenta.
+  - Tooltip: "Reembolsado el {fecha} — refund {refund_id}".
+- Para enriquecer con `refund_id`, hacer un JOIN ligero: traer `reembolsos_log` por `payment_intent` y mapear.
+
+**3. Sincronización con Stripe (estado real del refund)**
+
+Stripe puede devolver:
+- `succeeded` — reembolso completado.
+- `pending` — esperando confirmación bancaria (1-10 días).
+- `failed` — falló.
+
+Actualmente solo guardamos el snapshot inicial. Para que el dashboard refleje el estado real:
+- **Opción A (simple, recomendada)**: agregar columna `reembolsos_log.status text` (default `'pending'`), y un botón "Sincronizar estado" en la pestaña Reembolsos que consulta `stripe.refunds.retrieve(refund_id)` por cada log y actualiza el status. El badge en Ingresos muestra "Reembolso pendiente" vs "Reembolsado".
+- **Opción B (automática)**: extender `stripe-webhook` para escuchar eventos `charge.refund.updated` / `refund.updated` y actualizar `reembolsos_log.status` automáticamente. Más limpio pero requiere configurar el evento en Stripe.
+
+**Recomiendo Opción A ahora** (ya tienes el botón manual en la UI) y dejar la B como mejora futura.
+
+**4. Migración SQL**
+
 ```sql
-UPDATE inscripciones
-SET referencia = 'pi_3TLAXkRtPVjPGUwK1dJyV6Wv',
-    estado_pago = 'PAGADO',
-    updated_at = now()
-WHERE id = '6b478bc3-f6b3-416b-b6e2-07c8c0d61843';
+ALTER TABLE public.reembolsos_log 
+  ADD COLUMN status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending','succeeded','failed','canceled'));
 
-INSERT INTO ingresos (torneo_id, tipo, origen, monto, referencia, fecha, metodo_pago, ...)
-SELECT torneo_id, 'inscripcion', 'Inscripción Stripe - Nicolas perez zepeda',
-       130568, 'pi_3TLAXkRtPVjPGUwK1dJyV6Wv', '2026-04-11 23:02:24+00', 'stripe', ...
-FROM inscripciones WHERE id = '6b478bc3-f6b3-416b-b6e2-07c8c0d61843'
-AND NOT EXISTS (SELECT 1 FROM ingresos WHERE referencia = 'pi_3TLAXkRtPVjPGUwK1dJyV6Wv');
+-- Marcar el de Nicolás como succeeded ya que Stripe lo confirmó
+UPDATE public.reembolsos_log 
+SET status = 'succeeded' 
+WHERE refund_id = 're_3TLAXkRtPVjPGUwK1AbTuBs8';
 ```
 
-Ahora ambas aparecen como PAGADO con su PI, y el detector de duplicados muestra el botón "Reembolsar" en cada una. El usuario podrá click en el de $1,305.68.
+**5. Edge function nueva: `stripe-refund-sync`**
 
-**2. Mejorar `StripeReconcilePanel` — detector de duplicados**
+- Solo admin/finanzas.
+- Recibe `{ refund_id?: string }` opcional. Si viene → sincroniza ese; si no → todos los `pending`.
+- Por cada log: `stripe.refunds.retrieve(refund_id)` → `update reembolsos_log set status = refund.status`.
+- Devuelve `{ updated: n }`.
 
-Mostrar **dos botones** por tarjeta cuando ambas son PAGADO:
-- "Reembolsar este pago ($1,305.68)" — sobre el lado del 11 abr.
-- "Reembolsar este pago ($1,308.11)" — sobre el lado del 13 abr.
+**6. UI: botón "Sincronizar con Stripe" en `ReembolsosHistorial`**
 
-Actualmente solo muestra uno. Además mostrar visualmente cuál fue primero (más antiguo = sugerido para conservar) con badge "Más reciente / Más antiguo".
+- Junto al botón "Reembolsar por Payment Intent".
+- Al hacer click llama `stripe-refund-sync` y refresca la lista.
+- Cada fila muestra badge de status: `pending` (amarillo), `succeeded` (verde), `failed` (rojo).
 
-**3. Reembolso manual por Payment Intent (bonus)**
+### Resultado esperado
 
-Agregar en la pestaña "Reembolsos" del Admin un botón **"Reembolsar por Payment Intent"** que abre un dialog donde el admin pega cualquier `pi_xxx` + razón + motivo, sin necesidad de tener inscripción vinculada. Esto cubre futuros casos de pagos huérfanos detectados directamente en Stripe.
-
-### Acción inmediata para el usuario
-
-Después del paso 1+2, el usuario va a `/admin` → "Conciliación Stripe" → sección "Posibles pagos duplicados", y ahí podrá clickar "Reembolsar este pago" sobre **el de $1,305.68 del 11 abr** con razón `duplicate` y motivo "Inscripción duplicada — equipo se re-inscribió 13/abr con perez.zepedaq5".
+Después de esto, en `/finanzas`:
+- Total de ingresos baja $1,305.68 (deja de contar el reembolsado).
+- En "Historial de Ingresos" verás la fila de Nicolas perez zepeda con monto tachado y badge naranja "Reembolso pendiente" (o verde "Reembolsado" tras sincronizar).
+- En la pestaña "Reembolsos" del Admin podrás clickar "Sincronizar con Stripe" para actualizar estados.
 
 ### Archivos a tocar
 
-- `supabase/migrations/<nuevo>.sql` — UPDATE inscripción + INSERT ingreso para reconciliar el PI huérfano de Nicolás.
-- `src/components/admin/StripeReconcilePanel.tsx` — mostrar botón "Reembolsar" en cada inscripción PAGADO del grupo duplicado, con badge de antigüedad.
-- `src/components/admin/ReembolsosHistorial.tsx` — agregar botón "Reembolso por Payment Intent" arriba del historial.
-- `src/components/admin/RefundDialog.tsx` — soportar uso sin `inscripcion_id` (solo PI manual).
+- `supabase/migrations/<nuevo>.sql` — agregar `reembolsos_log.status` + UPDATE inicial.
+- `supabase/functions/stripe-refund-sync/index.ts` — nuevo.
+- `supabase/config.toml` — registrar la nueva función.
+- `supabase/functions/stripe-refund/index.ts` — guardar `status: refund.status` al crear el log inicial.
+- `src/pages/Finanzas.tsx` — filtrar reembolsados de totales/gráficos + badge + tachado en tabla + cargar `reembolsos_log` por `payment_intent`.
+- `src/components/admin/ReembolsosHistorial.tsx` — botón "Sincronizar con Stripe" + columna status con badge.
 
 ### Lo que NO se hará
 
-- No se reembolsa automáticamente — el usuario hace el click final desde la UI.
-- No se modifica el edge function `stripe-refund` (ya soporta `inscripcion_id` opcional).
+- No se elimina el ingreso (queda visible para auditoría).
+- No se implementa webhook automático de refund (queda como mejora futura — Opción B).
+- No se modifica `DashboardStats` ni `ResumenEjecutivo` (a menos que también lean `ingresos` directamente — lo verificaré al implementar).
 
