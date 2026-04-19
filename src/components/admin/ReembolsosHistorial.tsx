@@ -15,9 +15,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, History } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Loader2, History, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { RefundDialog } from "./RefundDialog";
 
 interface Reembolso {
   id: string;
@@ -42,6 +54,9 @@ export function ReembolsosHistorial() {
   const [items, setItems] = useState<Reembolso[]>([]);
   const [profilesMap, setProfilesMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualPi, setManualPi] = useState("");
+  const [refundDialogOpen, setRefundDialogOpen] = useState(false);
 
   const fetchData = async () => {
     setLoading(true);
@@ -79,16 +94,41 @@ export function ReembolsosHistorial() {
     fetchData();
   }, []);
 
+  const handleStartManual = () => {
+    const pi = manualPi.trim();
+    if (!pi.startsWith("pi_")) {
+      toast.error("El Payment Intent debe comenzar con 'pi_'");
+      return;
+    }
+    setManualOpen(false);
+    setRefundDialogOpen(true);
+  };
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <History className="h-5 w-5" />
-          Historial de Reembolsos
-        </CardTitle>
-        <CardDescription>
-          Registro auditable de todos los reembolsos procesados desde la app.
-        </CardDescription>
+        <div className="flex items-start justify-between gap-2 flex-wrap">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <History className="h-5 w-5" />
+              Historial de Reembolsos
+            </CardTitle>
+            <CardDescription>
+              Registro auditable de todos los reembolsos procesados desde la app.
+            </CardDescription>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setManualPi("");
+              setManualOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4 mr-1" />
+            Reembolsar por Payment Intent
+          </Button>
+        </div>
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -158,6 +198,48 @@ export function ReembolsosHistorial() {
           </div>
         )}
       </CardContent>
+
+      <Dialog open={manualOpen} onOpenChange={setManualOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reembolsar por Payment Intent</DialogTitle>
+            <DialogDescription>
+              Ingresa el ID del Payment Intent de Stripe (formato{" "}
+              <code className="text-xs">pi_xxx</code>). Útil para pagos
+              huérfanos no vinculados a una inscripción.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <Label htmlFor="pi-input">Payment Intent ID</Label>
+            <Input
+              id="pi-input"
+              placeholder="pi_3TLAXk..."
+              value={manualPi}
+              onChange={(e) => setManualPi(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setManualOpen(false)}>
+              Cancelar
+            </Button>
+            <Button onClick={handleStartManual}>Continuar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {refundDialogOpen && (
+        <RefundDialog
+          open={refundDialogOpen}
+          onOpenChange={setRefundDialogOpen}
+          paymentIntent={manualPi.trim()}
+          manualMode
+          onSuccess={() => {
+            setRefundDialogOpen(false);
+            fetchData();
+          }}
+        />
+      )}
     </Card>
   );
 }
