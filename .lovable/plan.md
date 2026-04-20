@@ -1,88 +1,55 @@
 
 
-## Plan: Mostrar reembolsos en el dashboard de Finanzas
+## Respuesta y plan: caso Mía Uribesalgo Capellini
 
 ### Estado actual confirmado en BD
 
-- El reembolso de Nicolás SÍ se procesó: `ingreso.reembolsado_at = 2026-04-19 23:36:29`, `refund_id: re_3TLAXkRtPVjPGUwK1AbTuBs8` registrado en `reembolsos_log`.
-- Stripe ya tiene el refund creado (status `succeeded` o `pending` según banco).
-- **Bug**: `src/pages/Finanzas.tsx` no usa la columna `reembolsado_at` para nada — por eso el ingreso sigue contando en totales y aparece sin marca visual.
+- **Equipo**: Mía Uribesalgo Capellini (Torneo MDG Jr 2026)
+- **Capitán**: José Gabriel Uribesalgo · `gabrieluribesalgo@gmail.com`
+- **Inscripción**: `2a8c8a03-9774-4725-9cf9-7b8bfa900325`
+- **Estado**: `PENDIENTE_PAGO`, método `stripe`, total $1,308.11
+- **Creada**: 13 abr 2026
+- **Cierre de inscripciones del torneo**: 25 abr 2026 06:00 UTC (todavía hay tiempo)
+- **No hay Payment Intent en Stripe** asociado a esta inscripción (verificado con búsqueda en logs y referencia NULL).
 
-### Cambios
+### Respuesta a tu pregunta
 
-**1. Excluir ingresos reembolsados de los totales (KPIs y gráficos)**
+**Sí, hay que dejar vivo el registro.** El flujo actual ya soporta exactamente lo que describes:
 
-En `Finanzas.tsx`:
-- `totalIngresos`, `ingresosPorTipo`, `ingresosVsGastosChart` → filtrar `i.reembolsado_at == null` antes de sumar.
-- El balance mostrado deja de incluir el dinero reembolsado (es lo correcto contable).
+1. El equipo está creado y la inscripción registrada como `PENDIENTE_PAGO`.
+2. Cuando José Gabriel (o cualquier participante registrado del equipo) inicie sesión, en `/mi-equipo` o `/inscripcion-pendiente` verá un botón **"Pagar ahora"** que abre Stripe Checkout reusando la misma inscripción.
+3. Al completar el pago, el webhook `stripe-webhook` (ahora sí está activo) cambia `estado_pago → PAGADO`, vincula el `payment_intent` y registra el ingreso automáticamente.
+4. Si por alguna razón el webhook fallara, tienes el botón **"Reconciliar Stripe"** en Admin que rescata cualquier pago huérfano.
 
-**2. Mostrar el ingreso reembolsado en la tabla con badge "Reembolsado"**
+### Acción recomendada (sin cambios de código)
 
-- Mantener el ingreso visible en la tabla "Historial de Ingresos" (no ocultarlo — auditoría).
-- Si `reembolsado_at != null`:
-  - Agregar columna/badge "**Reembolsado**" (color destructive/warning) junto al tipo.
-  - Tachar el monto (`line-through`) en gris para mostrar visualmente que ya no cuenta.
-  - Tooltip: "Reembolsado el {fecha} — refund {refund_id}".
-- Para enriquecer con `refund_id`, hacer un JOIN ligero: traer `reembolsos_log` por `payment_intent` y mapear.
+**No reembolsar, no eliminar, no rechazar.** Solo notificar al capitán por WhatsApp/email con el link para completar pago antes del 25 abr.
 
-**3. Sincronización con Stripe (estado real del refund)**
+### Verificación que voy a hacer al pasar a default mode
 
-Stripe puede devolver:
-- `succeeded` — reembolso completado.
-- `pending` — esperando confirmación bancaria (1-10 días).
-- `failed` — falló.
+Quiero confirmar 3 cosas en código antes de cerrar esto, por si hay algo que ajustar:
 
-Actualmente solo guardamos el snapshot inicial. Para que el dashboard refleje el estado real:
-- **Opción A (simple, recomendada)**: agregar columna `reembolsos_log.status text` (default `'pending'`), y un botón "Sincronizar estado" en la pestaña Reembolsos que consulta `stripe.refunds.retrieve(refund_id)` por cada log y actualiza el status. El badge en Ingresos muestra "Reembolso pendiente" vs "Reembolsado".
-- **Opción B (automática)**: extender `stripe-webhook` para escuchar eventos `charge.refund.updated` / `refund.updated` y actualizar `reembolsos_log.status` automáticamente. Más limpio pero requiere configurar el evento en Stripe.
+1. **`InscripcionPendiente.tsx` / `MiEquipo.tsx`** — confirmar que el botón "Pagar ahora" para inscripciones Stripe pendientes funciona y reusa la misma `inscripcion_id` (no crea una nueva, lo que generaría duplicado como pasó con Nicolás).
+2. **`create-checkout/index.ts`** — confirmar que detecta inscripciones existentes en `PENDIENTE_PAGO` del mismo equipo+torneo y reusa en vez de crear nueva.
+3. **Email/WhatsApp recordatorio** — verificar si existe función para reenviar el link de pago al capitán; si no, exponer botón en Admin "Reenviar link de pago" sobre inscripciones `PENDIENTE_PAGO` Stripe.
 
-**Recomiendo Opción A ahora** (ya tienes el botón manual en la UI) y dejar la B como mejora futura.
+### Mejora propuesta (opcional, pequeña)
 
-**4. Migración SQL**
+Agregar en el panel admin de `/equipos`, sobre cada inscripción `PENDIENTE_PAGO` con `metodo_pago = 'stripe'`:
+- Botón **"Reenviar link de pago"** → genera un nuevo Stripe Checkout sobre la misma `inscripcion_id` y manda email + WhatsApp al capitán con el link.
+- Mostrar **"Cierre en X días"** como alerta si faltan ≤3 días para el cierre del torneo y sigue sin pagar.
 
-```sql
-ALTER TABLE public.reembolsos_log 
-  ADD COLUMN status text NOT NULL DEFAULT 'pending'
-    CHECK (status IN ('pending','succeeded','failed','canceled'));
+Esto cierra el loop sin que el equipo tenga que adivinar dónde retomar el pago.
 
--- Marcar el de Nicolás como succeeded ya que Stripe lo confirmó
-UPDATE public.reembolsos_log 
-SET status = 'succeeded' 
-WHERE refund_id = 're_3TLAXkRtPVjPGUwK1AbTuBs8';
-```
+### Archivos a tocar (si apruebas la mejora opcional)
 
-**5. Edge function nueva: `stripe-refund-sync`**
+- `src/pages/Equipos.tsx` — botón "Reenviar link de pago" en menú admin sobre Stripe pendientes.
+- `supabase/functions/create-checkout/index.ts` — aceptar param `inscripcion_id` para reusar en vez de crear nueva (verificar si ya lo hace).
+- Reusar `enviar-confirmacion-inscripcion` o crear `enviar-link-pago` para email + WhatsApp con el link.
 
-- Solo admin/finanzas.
-- Recibe `{ refund_id?: string }` opcional. Si viene → sincroniza ese; si no → todos los `pending`.
-- Por cada log: `stripe.refunds.retrieve(refund_id)` → `update reembolsos_log set status = refund.status`.
-- Devuelve `{ updated: n }`.
+### Lo que NO se va a hacer
 
-**6. UI: botón "Sincronizar con Stripe" en `ReembolsosHistorial`**
-
-- Junto al botón "Reembolsar por Payment Intent".
-- Al hacer click llama `stripe-refund-sync` y refresca la lista.
-- Cada fila muestra badge de status: `pending` (amarillo), `succeeded` (verde), `failed` (rojo).
-
-### Resultado esperado
-
-Después de esto, en `/finanzas`:
-- Total de ingresos baja $1,305.68 (deja de contar el reembolsado).
-- En "Historial de Ingresos" verás la fila de Nicolas perez zepeda con monto tachado y badge naranja "Reembolso pendiente" (o verde "Reembolsado" tras sincronizar).
-- En la pestaña "Reembolsos" del Admin podrás clickar "Sincronizar con Stripe" para actualizar estados.
-
-### Archivos a tocar
-
-- `supabase/migrations/<nuevo>.sql` — agregar `reembolsos_log.status` + UPDATE inicial.
-- `supabase/functions/stripe-refund-sync/index.ts` — nuevo.
-- `supabase/config.toml` — registrar la nueva función.
-- `supabase/functions/stripe-refund/index.ts` — guardar `status: refund.status` al crear el log inicial.
-- `src/pages/Finanzas.tsx` — filtrar reembolsados de totales/gráficos + badge + tachado en tabla + cargar `reembolsos_log` por `payment_intent`.
-- `src/components/admin/ReembolsosHistorial.tsx` — botón "Sincronizar con Stripe" + columna status con badge.
-
-### Lo que NO se hará
-
-- No se elimina el ingreso (queda visible para auditoría).
-- No se implementa webhook automático de refund (queda como mejora futura — Opción B).
-- No se modifica `DashboardStats` ni `ResumenEjecutivo` (a menos que también lean `ingresos` directamente — lo verificaré al implementar).
+- No se reembolsa nada (no hay nada que reembolsar — no hubo cobro).
+- No se elimina el equipo ni la inscripción.
+- No se cambia el estado manualmente.
 
