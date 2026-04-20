@@ -529,7 +529,26 @@ const Finanzas = () => {
           <div>
             <h1 className="text-4xl font-bold mb-2">Panel Financiero</h1>
             <p className="text-muted-foreground">Gestión completa de ingresos, gastos y presupuestos</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Última actualización: {formatLastUpdated()}
+            </p>
           </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+            <Button
+              onClick={() => fetchData()}
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              className="w-full sm:w-auto"
+            >
+              <RotateCcw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+              Refrescar
+            </Button>
+          </div>
+        </div>
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-4 -mt-2">
+          <div className="w-full sm:w-72">RESERVED_SELECT</div>
+        </div>
           <div className="w-full sm:w-72">
             <Select value={selectedTorneoId} onValueChange={setSelectedTorneoId}>
               <SelectTrigger>
