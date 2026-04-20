@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'fish-tournament-offline';
-const DB_VERSION = 2; // Bumped for new stores
+const DB_VERSION = 3; // v3: participante_id en capturas (JUNIOR multi-participante)
 
 export interface OfflineCaptura {
   id: string;
@@ -14,6 +14,7 @@ export interface OfflineCaptura {
   tag: boolean;
   tipo: 'PESAJE' | 'LIBERACION';
   estado: string;
+  participante_id?: string | null;
   media_blob?: Blob;
   media_filename?: string;
   media_blobs?: Blob[];

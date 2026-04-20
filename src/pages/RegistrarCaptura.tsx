@@ -22,6 +22,7 @@ export default function RegistrarCaptura() {
   const [equipoId, setEquipoId] = useState<string | null>(null);
   const [offlineCapturas, setOfflineCapturas] = useState<any[]>([]);
   const [loadingEquipo, setLoadingEquipo] = useState(true);
+  const [participantesEquipo, setParticipantesEquipo] = useState<Array<{ id: string; nombre: string }>>([]);
 
   const {
     user,
@@ -45,6 +46,7 @@ export default function RegistrarCaptura() {
     tag: false,
     tipo: "PESAJE" as "PESAJE" | "LIBERACION",
     longitud_in: "",
+    participante_id: "" as string,
   });
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -136,6 +138,23 @@ export default function RegistrarCaptura() {
           const eqId = participantesConPago[0].equipo_id;
           setEquipoId(eqId);
           await cacheUserEquipo(userId, eqId);
+
+          // For JUNIOR tournaments, load all PAID participants of the team
+          if ((torneoActivo as any)?.modalidad === 'JUNIOR') {
+            const { data: teamParts } = await supabase
+              .from("participantes")
+              .select("id, nombre, estado_pago, es_responsable")
+              .eq("equipo_id", eqId);
+            const elegibles = (teamParts || []).filter((p: any) =>
+              p.estado_pago === 'PAGADO' && p.es_responsable === false
+            );
+            setParticipantesEquipo(elegibles.map((p: any) => ({ id: p.id, nombre: p.nombre })));
+            // Auto-asignar si solo hay uno
+            if (elegibles.length === 1) {
+              setFormData((prev) => ({ ...prev, participante_id: elegibles[0].id }));
+            }
+          }
+
           setLoadingEquipo(false);
           return;
         }
@@ -176,6 +195,15 @@ export default function RegistrarCaptura() {
       return;
     }
 
+    const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+    if (isJunior && participantesEquipo.length > 1 && !formData.participante_id) {
+      toast.error("Selecciona quién pescó esta captura");
+      return;
+    }
+    const participanteIdFinal = isJunior
+      ? (formData.participante_id || (participantesEquipo[0]?.id ?? null))
+      : null;
+
     setLoading(true);
     let insertedCapturaId: string | null = null;
     
@@ -189,6 +217,7 @@ export default function RegistrarCaptura() {
             tag: formData.tag,
             tipo: formData.tipo,
             estado: "REPORTADO",
+            participante_id: participanteIdFinal,
           },
           mediaFiles.map(f => f.file)
         );
@@ -214,7 +243,8 @@ export default function RegistrarCaptura() {
           longitud_in: null,
           estado: "REPORTADO",
           media_url: null,
-        })
+          participante_id: participanteIdFinal,
+        } as any)
         .select()
         .single();
 
@@ -293,6 +323,7 @@ export default function RegistrarCaptura() {
               tag: formData.tag,
               tipo: formData.tipo,
               estado: "REPORTADO",
+              participante_id: participanteIdFinal,
             },
             mediaFiles.map(f => f.file)
           );
@@ -314,6 +345,7 @@ export default function RegistrarCaptura() {
       tag: false,
       tipo: "PESAJE",
       longitud_in: "",
+      participante_id: participantesEquipo.length === 1 ? participantesEquipo[0].id : "",
     });
     mediaFiles.forEach(f => URL.revokeObjectURL(f.preview));
     setMediaFiles([]);
@@ -437,6 +469,33 @@ export default function RegistrarCaptura() {
                   if (isJunior) {
                     return (
                       <>
+                        {participantesEquipo.length > 1 && (
+                          <div className="space-y-2">
+                            <Label htmlFor="participante">¿Quién pescó? *</Label>
+                            <Select
+                              value={formData.participante_id}
+                              onValueChange={(value) => setFormData({ ...formData, participante_id: value })}
+                            >
+                              <SelectTrigger id="participante">
+                                <SelectValue placeholder="Selecciona el participante" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {participantesEquipo.map((p) => (
+                                  <SelectItem key={p.id} value={p.id}>
+                                    {p.nombre}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                        {participantesEquipo.length === 1 && (
+                          <div className="p-3 bg-muted rounded-lg">
+                            <p className="text-sm">
+                              Capturador: <strong>{participantesEquipo[0].nombre}</strong>
+                            </p>
+                          </div>
+                        )}
                         <div className="space-y-2">
                           <Label htmlFor="especie">Especie *</Label>
                           <Select

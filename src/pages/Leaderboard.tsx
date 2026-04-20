@@ -166,7 +166,22 @@ const Leaderboard = () => {
     // For Junior tournaments, fetch inscripciones to get modalidad_participacion per equipo
     const currentTorneo = torneos.find(t => t.id === selectedTorneo);
     const isJunior = currentTorneo?.modalidad === 'JUNIOR';
-    
+
+    // For JUNIOR: fetch participantes to map ids → names and to filter responsables out
+    let participantesMap = new Map<string, { nombre: string; equipo_id: string }>();
+    if (isJunior) {
+      const equipoIds = Array.from(new Set((data || []).map((c: any) => c.equipo?.id).filter(Boolean)));
+      if (equipoIds.length > 0) {
+        const { data: partsData } = await supabase
+          .from("participantes")
+          .select("id, nombre, equipo_id, es_responsable")
+          .in("equipo_id", equipoIds);
+        (partsData || []).forEach((p: any) => {
+          participantesMap.set(p.id, { nombre: p.nombre, equipo_id: p.equipo_id });
+        });
+      }
+    }
+
     if (isJunior) {
       const { data: inscData } = await supabase
         .from("inscripciones")
@@ -185,39 +200,68 @@ const Leaderboard = () => {
     }
     
     if (data) {
-      // Agrupar por equipo y sumar puntos
-      const equiposMap = new Map();
-      
-      data.forEach((captura: any) => {
-        // Skip capturas with null equipo (RLS might hide some teams)
-        if (!captura.equipo) return;
-        
-        const equipoId = captura.equipo.id;
-        
-        if (!equiposMap.has(equipoId)) {
-          equiposMap.set(equipoId, {
-            id: equipoId,
-            nombre: captura.equipo.nombre,
-            capitan: captura.equipo.capitan,
-            logo_url: captura.equipo.logo_url,
-            puntos: 0,
-            capturas: 0,
-          });
-        }
-        
-        const equipo = equiposMap.get(equipoId);
-        equipo.puntos += captura.puntos || 0;
-        equipo.capturas += 1;
-      });
-      
-      // Convertir a array y ordenar por puntos descendente
-      const equiposArray = Array.from(equiposMap.values())
-        .sort((a, b) => b.puntos - a.puntos);
-      
-      setEquipos(equiposArray);
+      if (isJunior) {
+        // Group by participante_id (fallback: by equipo if no participante_id)
+        const partGroups = new Map<string, any>();
 
-      // Cache for offline use
-      await cacheLeaderboardData(selectedTorneo, equiposArray);
+        data.forEach((captura: any) => {
+          if (!captura.equipo) return;
+          const partId = captura.participante_id;
+          const partInfo = partId ? participantesMap.get(partId) : null;
+
+          // Group key: participante_id if known, else fallback `equipo:<equipoId>`
+          const groupKey = partInfo ? `part:${partId}` : `equipo:${captura.equipo.id}`;
+
+          if (!partGroups.has(groupKey)) {
+            partGroups.set(groupKey, {
+              id: groupKey,
+              participante_id: partInfo ? partId : null,
+              equipo_id: captura.equipo.id,
+              nombre: partInfo ? partInfo.nombre : captura.equipo.nombre,
+              capitan: captura.equipo.nombre, // muestra el equipo como subtítulo
+              logo_url: captura.equipo.logo_url,
+              puntos: 0,
+              capturas: 0,
+            });
+          }
+          const g = partGroups.get(groupKey);
+          g.puntos += captura.puntos || 0;
+          g.capturas += 1;
+        });
+
+        const arr = Array.from(partGroups.values()).sort((a, b) => b.puntos - a.puntos);
+        setEquipos(arr);
+        await cacheLeaderboardData(selectedTorneo, arr);
+      } else {
+        // Agrupar por equipo y sumar puntos
+        const equiposMap = new Map();
+        
+        data.forEach((captura: any) => {
+          if (!captura.equipo) return;
+          const equipoId = captura.equipo.id;
+          
+          if (!equiposMap.has(equipoId)) {
+            equiposMap.set(equipoId, {
+              id: equipoId,
+              nombre: captura.equipo.nombre,
+              capitan: captura.equipo.capitan,
+              logo_url: captura.equipo.logo_url,
+              puntos: 0,
+              capturas: 0,
+            });
+          }
+          
+          const equipo = equiposMap.get(equipoId);
+          equipo.puntos += captura.puntos || 0;
+          equipo.capturas += 1;
+        });
+        
+        const equiposArray = Array.from(equiposMap.values())
+          .sort((a, b) => b.puntos - a.puntos);
+        
+        setEquipos(equiposArray);
+        await cacheLeaderboardData(selectedTorneo, equiposArray);
+      }
     }
     
     setLoading(false);

@@ -347,12 +347,13 @@ export function useOffline() {
           especie: captura.especie,
           tag: captura.tag,
           tipo: captura.tipo,
+          participante_id: captura.participante_id ?? null,
           created_at: captura.created_at,
           estado: 'REPORTADO',
           media_url: null,
           peso_lb: null,
           longitud_in: null,
-        }, { onConflict: 'id' });
+        } as any, { onConflict: 'id' });
 
       if (upsertError && !isDuplicateDatabaseError(upsertError)) {
         throw upsertError;

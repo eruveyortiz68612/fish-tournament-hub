@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2, Download, QrCode, WifiOff } from "lucide-react";
+import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2, Download, QrCode, WifiOff, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
+import { AgregarParticipanteModal } from "@/components/equipo/AgregarParticipanteModal";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
@@ -32,6 +33,10 @@ interface Participante {
   id: string;
   nombre: string;
   rol_en_equipo: string;
+  es_responsable?: boolean;
+  estado_pago?: string;
+  agregado_post_inscripcion?: boolean;
+  user_id?: string | null;
 }
 
 interface Inscripcion {
@@ -41,11 +46,14 @@ interface Inscripcion {
   metodo_pago: string;
   created_at: string;
   torneo: {
+    id: string;
     nombre: string;
     fechas: string;
     sede: string;
     finalizado: boolean;
+    cerrado_capturas?: boolean;
     modalidad: string;
+    costo_inscripcion?: number;
   };
 }
 
@@ -69,6 +77,8 @@ const MiEquipo = () => {
   const [inscripcionPollas, setInscripcionPollas] = useState<InscripcionPolla[]>([]);
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
   const [showMejorarModal, setShowMejorarModal] = useState(false);
+  const [showAgregarModal, setShowAgregarModal] = useState(false);
+  const [isResponsable, setIsResponsable] = useState(false);
   const [torneoFinalizado, setTorneoFinalizado] = useState(false);
   const [usingCachedData, setUsingCachedData] = useState(false);
   
@@ -152,15 +162,20 @@ const MiEquipo = () => {
 
       setEquipo(equipoData);
 
-      // Get all participantes
+      // Get all participantes (with payment + responsable info)
       const { data: participantesData } = await supabase
         .from("participantes")
-        .select("id, nombre, rol_en_equipo")
-        .eq("equipo_id", participante.equipo_id);
+        .select("id, nombre, rol_en_equipo, es_responsable, estado_pago, agregado_post_inscripcion, user_id")
+        .eq("equipo_id", participante.equipo_id)
+        .order("created_at", { ascending: true });
 
-      setParticipantes(participantesData || []);
+      const partsList = (participantesData || []) as Participante[];
+      setParticipantes(partsList);
+      // Detectar si el usuario actual es responsable
+      const responsable = partsList.find(p => p.user_id === user.id && p.es_responsable);
+      setIsResponsable(!!responsable);
 
-      // Get inscripcion data
+      // Get inscripcion data (la principal, la primera del equipo)
       const { data: inscripcionData } = await supabase
         .from("inscripciones")
         .select(`
@@ -170,15 +185,20 @@ const MiEquipo = () => {
           metodo_pago,
           created_at,
           torneos (
+            id,
             nombre,
             fechas,
             sede,
             finalizado,
-            modalidad
+            cerrado_capturas,
+            modalidad,
+            costo_inscripcion
           )
         `)
         .eq("equipo_id", participante.equipo_id)
-        .single();
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
 
       if (inscripcionData) {
         const torneo = inscripcionData.torneos as any;
@@ -407,24 +427,58 @@ const MiEquipo = () => {
           {/* Participantes */}
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-primary" />
-                Participantes ({participantes.length})
-              </CardTitle>
+              <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Users className="h-5 w-5 text-primary" />
+                    Participantes ({participantes.length})
+                  </CardTitle>
+                  {inscripcion?.torneo.modalidad === 'JUNIOR' && (
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {participantes.filter(p => p.estado_pago === 'PAGADO').length} activos · {participantes.filter(p => p.estado_pago !== 'PAGADO').length} pendientes
+                    </p>
+                  )}
+                </div>
+                {inscripcion?.torneo.modalidad === 'JUNIOR' &&
+                  isResponsable &&
+                  !inscripcion?.torneo.cerrado_capturas &&
+                  !inscripcion?.torneo.finalizado && (
+                    <Button size="sm" onClick={() => setShowAgregarModal(true)}>
+                      <UserPlus className="mr-2 h-4 w-4" />
+                      Agregar participante
+                    </Button>
+                  )}
+              </div>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
-                {participantes.map((participante, index) => (
-                  <div key={participante.id}>
-                    <div className="flex items-center justify-between py-2">
-                      <div>
-                        <p className="font-medium">{participante.nombre}</p>
-                        <p className="text-sm text-muted-foreground">{participante.rol_en_equipo}</p>
+                {participantes.map((participante, index) => {
+                  const estado = participante.estado_pago || 'PAGADO';
+                  const isJunior = inscripcion?.torneo.modalidad === 'JUNIOR';
+                  return (
+                    <div key={participante.id}>
+                      <div className="flex items-center justify-between py-2 gap-3">
+                        <div className="min-w-0">
+                          <p className="font-medium flex items-center gap-2 flex-wrap">
+                            {participante.nombre}
+                            {participante.es_responsable && (
+                              <Badge variant="outline" className="text-xs">Responsable</Badge>
+                            )}
+                          </p>
+                          <p className="text-sm text-muted-foreground">{participante.rol_en_equipo}</p>
+                        </div>
+                        {isJunior && (
+                          <Badge
+                            variant={estado === 'PAGADO' ? 'default' : estado === 'RECHAZADO' ? 'destructive' : 'secondary'}
+                          >
+                            {estado === 'PAGADO' ? 'Pagado' : estado === 'EN_REVISION' ? 'En revisión' : estado === 'RECHAZADO' ? 'Rechazado' : 'Pendiente'}
+                          </Badge>
+                        )}
                       </div>
+                      {index < participantes.length - 1 && <Separator />}
                     </div>
-                    {index < participantes.length - 1 && <Separator />}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </CardContent>
           </Card>
@@ -603,6 +657,21 @@ const MiEquipo = () => {
             }))}
             onSuccess={() => {
               setShowMejorarModal(false);
+              fetchMiEquipo();
+            }}
+          />
+        )}
+
+        {/* Modal: agregar participante (solo JUNIOR + responsable) */}
+        {inscripcion && inscripcion.torneo.modalidad === 'JUNIOR' && isResponsable && (
+          <AgregarParticipanteModal
+            open={showAgregarModal}
+            onOpenChange={setShowAgregarModal}
+            equipoId={equipo.id}
+            torneoId={inscripcion.torneo.id}
+            costoInscripcion={inscripcion.torneo.costo_inscripcion || 0}
+            onSuccess={() => {
+              setShowAgregarModal(false);
               fetchMiEquipo();
             }}
           />
