@@ -64,6 +64,12 @@ export default function Inscripcion() {
   const [participantes, setParticipantes] = useState<any[]>([]);
   const [pollasSeleccionadas, setPollasSeleccionadas] = useState<string[]>([]);
   const [pollasDisponibles, setPollasDisponibles] = useState<any[]>([]);
+  // Estado JUNIOR multi-participante
+  const [juniorData, setJuniorData] = useState<JuniorFormData>({
+    responsable: { nombre: "", email: "", telefono: "" },
+    participantes: [],
+    modalidadParticipacion: "",
+  });
 
   useEffect(() => {
     checkAuth();
