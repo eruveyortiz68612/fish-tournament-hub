@@ -354,8 +354,42 @@ export default function Inscripcion() {
         if (equipoError) throw equipoError;
       }
 
-      // 4. Crear participantes
-      if (isJunior) {
+      // 4. Calcular total usando precio vigente o base
+      const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
+      const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
+      const costoInscripcion = getCostoInscripcion();
+      const subtotal = costoInscripcion + totalPollas;
+
+      // Calcular comisión de Stripe si aplica (3.6% + $3 MXN + IVA)
+      const total = metodo === "stripe" ? Math.ceil((subtotal + 348) / 0.95824) : subtotal;
+      const comisionStripe = total - subtotal;
+
+      // 5. Crear inscripción ANTES de participantes (para que si falla por unique index, no queden participantes huérfanos)
+      const { data: inscripcion, error: inscripcionError } = await supabase
+        .from("inscripciones")
+        .insert({
+          equipo_id: equipoId,
+          torneo_id: torneoActivo.id,
+          total,
+          metodo_pago: metodo,
+          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
+          ficha_url: comprobanteUrl,
+          modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
+        } as any)
+        .select()
+        .single();
+
+      if (inscripcionError) throw inscripcionError;
+
+      // 6. Crear participantes SOLO si no existen ya (evita duplicados en reintentos)
+      const { count: existingParticipantes } = await supabase
+        .from("participantes")
+        .select("*", { count: "exact", head: true })
+        .eq("equipo_id", equipoId);
+
+      if (existingParticipantes && existingParticipantes > 0) {
+        console.log(`Participantes ya existen para equipo ${equipoId} (${existingParticipantes}), saltando insert`);
+      } else if (isJunior) {
         // For Junior: create participant (child) + adult as two entries
         const participantesJunior = [
           {
@@ -410,33 +444,6 @@ export default function Inscripcion() {
 
         if (participantesError) throw participantesError;
       }
-
-      // 5. Calcular total usando precio vigente o base
-const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
-      const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
-      const costoInscripcion = getCostoInscripcion();
-      const subtotal = costoInscripcion + totalPollas;
-      
-      // Calcular comisión de Stripe si aplica (3.6% + $3 MXN + IVA)
-      const total = metodo === "stripe" ? Math.ceil((subtotal + 348) / 0.95824) : subtotal;
-      const comisionStripe = total - subtotal;
-
-      // 6. Crear inscripción
-      const { data: inscripcion, error: inscripcionError } = await supabase
-        .from("inscripciones")
-        .insert({
-          equipo_id: equipoId,
-          torneo_id: torneoActivo.id,
-          total,
-          metodo_pago: metodo,
-          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
-          ficha_url: comprobanteUrl,
-          modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
-        } as any)
-        .select()
-        .single();
-
-      if (inscripcionError) throw inscripcionError;
 
       // 7. Crear inscripcion_pollas
       if (pollas.length > 0) {
