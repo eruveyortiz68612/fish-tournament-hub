@@ -195,6 +195,15 @@ export default function RegistrarCaptura() {
       return;
     }
 
+    const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+    if (isJunior && participantesEquipo.length > 1 && !formData.participante_id) {
+      toast.error("Selecciona quién pescó esta captura");
+      return;
+    }
+    const participanteIdFinal = isJunior
+      ? (formData.participante_id || (participantesEquipo[0]?.id ?? null))
+      : null;
+
     setLoading(true);
     let insertedCapturaId: string | null = null;
     
@@ -208,6 +217,7 @@ export default function RegistrarCaptura() {
             tag: formData.tag,
             tipo: formData.tipo,
             estado: "REPORTADO",
+            participante_id: participanteIdFinal,
           },
           mediaFiles.map(f => f.file)
         );
@@ -233,7 +243,8 @@ export default function RegistrarCaptura() {
           longitud_in: null,
           estado: "REPORTADO",
           media_url: null,
-        })
+          participante_id: participanteIdFinal,
+        } as any)
         .select()
         .single();
 
