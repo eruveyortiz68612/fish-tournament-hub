@@ -573,6 +573,7 @@ export default function Inscripcion() {
       }
       setLoading(false);
       submittingRef.current = false;
+      setPaymentOverlay({ open: false, step: "creating", fallbackUrl: null });
     }
   };
 
