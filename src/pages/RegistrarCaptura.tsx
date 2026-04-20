@@ -469,6 +469,33 @@ export default function RegistrarCaptura() {
                   if (isJunior) {
                     return (
                       <>
+                        {participantesEquipo.length > 1 && (
+                          <div className="space-y-2">
+                            <Label htmlFor="participante">¿Quién pescó? *</Label>
+                            <Select
+                              value={formData.participante_id}
+                              onValueChange={(value) => setFormData({ ...formData, participante_id: value })}
+                            >
+                              <SelectTrigger id="participante">
+                                <SelectValue placeholder="Selecciona el participante" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {participantesEquipo.map((p) => (
+                                  <SelectItem key={p.id} value={p.id}>
+                                    {p.nombre}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        )}
+                        {participantesEquipo.length === 1 && (
+                          <div className="p-3 bg-muted rounded-lg">
+                            <p className="text-sm">
+                              Capturador: <strong>{participantesEquipo[0].nombre}</strong>
+                            </p>
+                          </div>
+                        )}
                         <div className="space-y-2">
                           <Label htmlFor="especie">Especie *</Label>
                           <Select
