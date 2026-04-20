@@ -41,6 +41,11 @@ export default function Inscripcion() {
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
   const [precioVigente, setPrecioVigente] = useState<PrecioEscalonado | null>(null);
   const submittingRef = useRef(false);
+  const [paymentOverlay, setPaymentOverlay] = useState<{ open: boolean; step: PaymentStep; fallbackUrl: string | null }>({
+    open: false,
+    step: "creating",
+    fallbackUrl: null,
+  });
   // Datos del formulario
   const [equipoData, setEquipoData] = useState({
     nombre: "",
