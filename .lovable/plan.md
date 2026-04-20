@@ -1,57 +1,56 @@
 
 
-## Plan: Fix crítico de RLS en inscripción + reintentar con Alvaro
+## Plan: Consolidar a un único torneo activo + limpiar huérfanos
 
-### Diagnóstico confirmado
+### Decisión confirmada
+Único torneo activo: **"Torneo MDG Jr 2026"** (el que ya tiene la inscripción válida de Mariano).
 
-En `src/pages/Inscripcion.tsx` (líneas 377-456) la inscripción se crea **antes** que los participantes. La política RLS de `inscripciones` exige que ya exista un participante con `user_id = auth.uid()` en el equipo, por lo que **todo nuevo usuario recibe el error que vio Alvaro**:
+### Acciones
 
-> `new row violates row-level security policy for table "inscripciones"`
+**1. Identificar el torneo correcto**
+Confirmar el `id` exacto de "Torneo MDG Jr 2026" antes de borrar nada.
 
-Este bug afecta a **100% de las inscripciones nuevas** desde que se cambió el orden. Los usuarios que ya tenían equipo de torneos previos no se ven afectados.
+**2. Migrar inscripciones huérfanas (si las hay)**
+Si algún torneo a borrar tiene inscripciones reales (PAGADO o EN_REVISION), reapuntarlas a "Torneo MDG Jr 2026" antes de eliminar. Mariano ya está en el correcto, pero validamos por seguridad.
 
-### Solución
+**3. Eliminar los otros 7 torneos**
+Usar el trigger `delete_torneo_cascade` ya existente, que borra en orden: leaderboard → capturas → inscripcion_pollas → inscripciones → participantes → equipos. Esto limpia automáticamente cualquier dato basura asociado a torneos viejos de prueba.
 
-Reordenar el flujo en `handleMetodoPagoSubmit` para que la secuencia sea:
-
-```text
-1. Subir archivos (permiso, comprobante)
-2. Crear/reutilizar equipo
-3. Crear PARTICIPANTES (con user_id en el capitán/responsable)
-4. Crear INSCRIPCIÓN (RLS ya pasa porque user_id es team_member)
-5. Crear inscripcion_pollas
-6. Procesar pago (Stripe redirect o terminar para transferencia)
+```sql
+DELETE FROM public.torneos
+WHERE activo = true
+  AND nombre <> 'Torneo MDG Jr 2026';
 ```
 
-Cambio quirúrgico: mover el bloque de creación de participantes (líneas 394-456) para que se ejecute **antes** del INSERT de `inscripciones` (líneas 378-392). El comentario "ANTES de participantes para evitar huérfanos" estaba mal razonado porque RLS bloquea el flujo completo.
+**4. Asegurar singularidad**
+Forzar `activo = true` solo en "Torneo MDG Jr 2026" y `activo = false` en cualquier otro que quede en la base (incluso finalizados).
 
-### Manejo del riesgo de "huérfanos" (la razón original del orden actual)
+**5. Limpiar equipos huérfanos restantes**
+Después del cascade, borrar equipos creados hoy sin participantes ni inscripción (los 6 de Joab + cualquier residual):
 
-Si la inscripción falla después de crear participantes, quedarán participantes sin inscripción. Mitigación:
+```sql
+DELETE FROM public.equipos
+WHERE created_at::date = '2026-04-20'
+  AND NOT EXISTS (SELECT 1 FROM public.participantes p WHERE p.equipo_id = equipos.id)
+  AND NOT EXISTS (SELECT 1 FROM public.inscripciones i WHERE i.equipo_id = equipos.id);
+```
 
-- El bloque ya tiene **idempotencia**: línea 395-401 verifica si ya hay participantes para el equipo antes de re-insertar (evita duplicados en reintento).
-- Si falla el INSERT de inscripción, el usuario ve error y al reintentar se reutiliza el equipo + participantes existentes, y solo se reintenta la inscripción.
-- No hay impacto financiero: sin inscripción no hay pago.
-
-### Archivos a modificar
-
-- `src/pages/Inscripcion.tsx` — reordenar secuencia en `handleMetodoPagoSubmit` (un solo bloque movido, sin cambios de lógica).
-
-### Validación post-fix
-
-1. Subir cambio.
-2. Pedir a Alvaro que reintente desde "Inscripción": llenar equipo → participantes → pollas → método pago → subir comprobante → "Enviar Inscripción".
-3. Verificar en `Admin → Finanzas → Inscripciones Pendientes` que aparezca su inscripción con estado `EN_REVISION`.
-4. Validar el comprobante normal.
+**6. Verificación final**
+Consultar:
+- `SELECT count(*) FROM torneos WHERE activo = true` → debe ser **1**
+- `SELECT nombre FROM torneos WHERE activo = true` → debe ser "Torneo MDG Jr 2026"
+- Inscripción de Mariano sigue intacta y visible en Finanzas.
 
 ### Lo que NO se toca
+- Inscripción válida de Mariano.
+- RLS, edge functions, Stripe, capturas.
+- Código frontend (eso va en otro plan separado de hardening).
+- Plan Junior multi-hijos (sigue en memoria).
 
-- Políticas RLS (están correctas; el bug era el orden de inserts).
-- Edge functions, Stripe, SPEI, captura, leaderboard.
-- Plan Junior multi-hijos (sigue guardado en memoria).
-- Otros flujos.
+### Riesgo
+Si alguno de los 7 torneos a borrar contenía datos reales que olvidamos migrar, se perderán. Mitigación: la consulta de verificación previa (paso 2) los detecta antes del DELETE; si aparecen, paramos y migramos primero.
 
-### Comunicación a Alvaro
-
-Una vez aplicado: "Ya corregimos un bug que impedía completar la inscripción. Por favor entra de nuevo, repite el proceso, sube tu comprobante y presiona Enviar Inscripción. Esta vez funcionará."
+### Comunicación posterior
+- Joab: WhatsApp para reintentar inscripción (ya con un solo torneo activo, no habrá ambigüedad).
+- Mariano: ninguna acción (ya está bien).
 
