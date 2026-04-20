@@ -59,6 +59,8 @@ const Finanzas = () => {
   const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; type: string; id: string }>({ open: false, type: "", id: "" });
   const [downloadingRecibos, setDownloadingRecibos] = useState(false);
   const [downloadingReciboId, setDownloadingReciboId] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+  const [nowTick, setNowTick] = useState(Date.now());
 
   const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
@@ -287,7 +289,52 @@ const Finanzas = () => {
       toast.error("Error al cargar datos financieros");
     } finally {
       setLoading(false);
+      setLastUpdatedAt(new Date());
     }
+  };
+
+  // Auto-refresh when tab regains focus (after >30s)
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        const stale = !lastUpdatedAt || Date.now() - lastUpdatedAt.getTime() > 30_000;
+        if (stale) fetchData();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [lastUpdatedAt, selectedTorneoId]);
+
+  // Realtime: refrescar cuando entren nuevos ingresos o inscripciones
+  useEffect(() => {
+    const channel = supabase
+      .channel("finanzas-realtime")
+      .on("postgres_changes", { event: "*", schema: "public", table: "ingresos" }, () => {
+        fetchData();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "inscripciones" }, () => {
+        fetchData();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [selectedTorneoId]);
+
+  // Tick cada 30s para refrescar el "hace X min"
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const formatLastUpdated = () => {
+    if (!lastUpdatedAt) return "Nunca";
+    const diffSec = Math.max(0, Math.floor((nowTick - lastUpdatedAt.getTime()) / 1000));
+    if (diffSec < 60) return "hace unos segundos";
+    const min = Math.floor(diffSec / 60);
+    if (min < 60) return `hace ${min} min`;
+    const h = Math.floor(min / 60);
+    return `hace ${h} h`;
   };
 
   const getSelectedTorneoModalidad = () => {
@@ -699,8 +746,20 @@ const Finanzas = () => {
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
                   <CardTitle>Historial de Ingresos</CardTitle>
+                  <CardDescription className="mt-1">
+                    Última actualización: {formatLastUpdated()}
+                  </CardDescription>
                 </div>
                 <div className="flex gap-2">
+                  <Button
+                    onClick={() => fetchData()}
+                    size="sm"
+                    variant="outline"
+                    disabled={loading}
+                  >
+                    <RotateCcw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+                    Refrescar
+                  </Button>
                   <Button 
                     onClick={handleDownloadMasivo} 
                     size="sm" 
