@@ -11,7 +11,10 @@ import { ParticipantesForm } from "@/components/inscripcion/ParticipantesForm";
 import { PollasSelection } from "@/components/inscripcion/PollasSelection";
 import { ResumenInscripcion } from "@/components/inscripcion/ResumenInscripcion";
 import { MetodoPagoSelection } from "@/components/inscripcion/MetodoPagoSelection";
+import { PaymentProgressOverlay } from "@/components/inscripcion/PaymentProgressOverlay";
 import { Badge } from "@/components/ui/badge";
+
+type PaymentStep = "uploading" | "creating" | "linking" | "opening" | "waiting" | "blocked";
 
 type Step = "equipo" | "participantes" | "pollas" | "resumen" | "pago";
 
