@@ -138,6 +138,23 @@ export default function RegistrarCaptura() {
           const eqId = participantesConPago[0].equipo_id;
           setEquipoId(eqId);
           await cacheUserEquipo(userId, eqId);
+
+          // For JUNIOR tournaments, load all PAID participants of the team
+          if ((torneoActivo as any)?.modalidad === 'JUNIOR') {
+            const { data: teamParts } = await supabase
+              .from("participantes")
+              .select("id, nombre, estado_pago, es_responsable")
+              .eq("equipo_id", eqId);
+            const elegibles = (teamParts || []).filter((p: any) =>
+              p.estado_pago === 'PAGADO' && p.es_responsable === false
+            );
+            setParticipantesEquipo(elegibles.map((p: any) => ({ id: p.id, nombre: p.nombre })));
+            // Auto-asignar si solo hay uno
+            if (elegibles.length === 1) {
+              setFormData((prev) => ({ ...prev, participante_id: elegibles[0].id }));
+            }
+          }
+
           setLoadingEquipo(false);
           return;
         }
@@ -316,6 +333,7 @@ export default function RegistrarCaptura() {
       tag: false,
       tipo: "PESAJE",
       longitud_in: "",
+      participante_id: participantesEquipo.length === 1 ? participantesEquipo[0].id : "",
     });
     mediaFiles.forEach(f => URL.revokeObjectURL(f.preview));
     setMediaFiles([]);
