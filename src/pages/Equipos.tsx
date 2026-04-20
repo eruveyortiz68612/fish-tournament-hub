@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight, RotateCcw } from "lucide-react";
+import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight, RotateCcw, Send, Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { SignedImage } from "@/components/SignedImage";
 import { Button } from "@/components/ui/button";
@@ -26,7 +26,47 @@ const Equipos = () => {
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [canRefund, setCanRefund] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
+  const [resendingPayLink, setResendingPayLink] = useState(false);
   const navigate = useNavigate();
+
+  const handleResendPaymentLink = async (inscripcion: any) => {
+    if (!inscripcion?.id) return;
+    setResendingPayLink(true);
+    try {
+      const total = inscripcion.total ?? 0;
+      const lineItems = [
+        {
+          price_data: {
+            currency: "mxn",
+            product_data: { name: `Inscripción ${inscripcion.torneos?.nombre || "Torneo"}` },
+            unit_amount: total,
+          },
+          quantity: 1,
+        },
+      ];
+
+      const { data, error } = await supabase.functions.invoke("create-checkout", {
+        body: { inscripcionId: inscripcion.id, line_items: lineItems },
+      });
+
+      if (error) throw new Error(error.message || "Error al generar link");
+      if (!data?.url) throw new Error("No se recibió URL de pago");
+
+      try {
+        await navigator.clipboard.writeText(data.url);
+        toast.success("Link de pago generado y copiado al portapapeles");
+      } catch {
+        toast.success("Link de pago generado");
+      }
+
+      window.open(data.url, "_blank");
+    } catch (e: any) {
+      console.error("Error generando link de pago:", e);
+      toast.error(e.message || "No se pudo generar el link");
+    } finally {
+      setResendingPayLink(false);
+    }
+  };
 
   useEffect(() => {
     checkAccess();
