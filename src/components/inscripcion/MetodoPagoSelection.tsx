@@ -210,14 +210,19 @@ export function MetodoPagoSelection({
                   <Input
                     id="comprobante"
                     type="file"
-                    accept="image/*,.pdf"
+                    accept="image/*,.heic,.heif,.pdf"
                     onChange={handleFileChange}
                     className="flex-1"
+                    disabled={converting}
                   />
-                  <Upload className="h-5 w-5 text-muted-foreground" />
+                  {converting ? (
+                    <Loader2 className="h-5 w-5 text-muted-foreground animate-spin" />
+                  ) : (
+                    <Upload className="h-5 w-5 text-muted-foreground" />
+                  )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Formatos aceptados: JPG, PNG, WEBP, PDF. Máximo 10MB.
+                  Formatos aceptados: JPG, PNG, WEBP, HEIC (iPhone), PDF. Máximo 10MB.
                 </p>
 
                 {previewUrl && (
