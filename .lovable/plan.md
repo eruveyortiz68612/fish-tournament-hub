@@ -1,80 +1,59 @@
 
 
-## Análisis: por qué Alfonso hizo clic 4 veces en "Pagar con Stripe"
+## Plan: Validación automática del flujo Stripe (sin intervención manual)
 
-### Timeline reconstruido (datos de BD)
+### Lo que voy a hacer yo (todo automatizado, modo lectura)
 
-```
-00:02:06.56 → click 1 → participantes insertados (2 filas)
-00:02:20    → click 2 → reusable equipo, participantes ya existían (gracias al fix), pero se reintentó crear inscripción
-00:02:24    → click 3 → idem
-00:02:38    → click 4 → idem
-00:02:06.88 → inscripción finalmente creada (4a51...)
-00:04:50    → webhook Stripe confirma PAGADO (pi_3TO5KSRtPVjPGUwK0n1oTZHH)
-00:05:04    → usuario descarga recibo ✅
-```
+**Paso 1 — Validación estática del código** (ya ejecutable, sin riesgo)
 
-Pasaron **2:44 minutos** entre el primer click y el pago confirmado. El usuario clicó 4 veces en 32 segundos antes de que se abriera Stripe.
+Reviso los 3 archivos críticos y confirmo que la lógica está correcta:
 
-### Causas concurrentes (ordenadas por impacto)
+1. `src/pages/Inscripcion.tsx` — verificar:
+   - `submittingRef.current = true` se setea al inicio y NO se libera tras abrir Stripe
+   - `<PaymentProgressOverlay open={true}>` con z-index alto bloquea clicks
+   - `navigate("/inscripcion-pendiente?...")` redirige tras éxito
+2. `src/components/inscripcion/PaymentProgressOverlay.tsx` — confirmar `z-[100]` y cobertura `fixed inset-0`
+3. `src/pages/InscripcionPendiente.tsx` — confirmar botón "Volver a abrir página de pago" reusa `inscripcionId`
+4. `supabase/functions/create-checkout/index.ts` — confirmar `stripe.checkout.sessions.search({ query: "metadata['inscripcion_id']:'...' AND status:'open'" })` antes de crear
 
-**1. El popup de Stripe tarda 2-5 segundos en abrir y el botón no comunica progreso claro**
+**Paso 2 — Validación con datos reales en Stripe** (solo lectura, sin crear nada)
 
-Línea 525: `window.open(checkoutData.url, '_blank')`. Mientras tanto:
-- `setLoading(true)` muestra "Procesando..." en el botón.
-- Pero el flow hace **6 operaciones secuenciales antes de abrir el popup**: upload permiso → upload comprobante → query participantes → upsert equipo → insert inscripción → query participantes existentes → insert participantes → insert pollas → invoke `create-checkout` → `stripe.customers.list` + `stripe.checkout.sessions.create` (red doble a Stripe).
+Consulto Stripe directamente para verificar comportamiento:
 
-En conexiones lentas/móvil esto fácilmente toma **5-10 segundos**. El usuario ve "Procesando..." un rato largo y asume que se trabó.
+- Buscar checkout sessions abiertas en Stripe para inscripciones recientes pendientes (incluyendo Mía Uribesalgo `2a8c8a03...`)
+- Contar cuántas sessions abiertas existen por `inscripcion_id` — debería ser ≤1 si la idempotencia funciona
+- Revisar el caso histórico de Alfonso (que clicó 4 veces antes del fix) y contar cuántas sessions duplicadas se generaron como prueba del bug previo
 
-**2. El popup se bloquea silenciosamente en algunos navegadores**
+**Paso 3 — Test funcional automático del edge function** (sin afectar producción)
 
-`window.open(...)` desde un callback **async después de await** es tratado por Chrome/Safari como "no iniciado por gesto del usuario" → bloqueo de popup sin avisar visualmente. El código sí valida `if (!paymentWindow) throw` (línea 527-529), pero solo para `null`. En iOS Safari devuelve un objeto truthy aunque no abra nada visible.
+Invoco directamente la edge function `create-checkout` con la `inscripcion_id` de Mía Uribesalgo (que ya está pendiente, no genera cobro nuevo, solo crea/reusa session de Stripe):
 
-**3. No hay feedback visual fuerte mientras se prepara el checkout**
+- Llamada 1: capturar `sessionId` y campo `reused`
+- Llamada 2 (segundos después): verificar que devuelve **el mismo `sessionId`** y `reused: true`
+- Llamada 3: confirmar idempotencia consistente
 
-El botón "Procesando..." es discreto. No hay overlay, no hay toast progresivo ("Subiendo permiso", "Creando inscripción", "Generando link de pago"). El usuario cree que el clic no se registró y vuelve a clicar.
+Esto valida el punto (3) "reabrir el pago reutiliza la misma session" sin que tú hagas nada.
 
-**4. `submittingRef` se libera demasiado pronto (línea 533) tras éxito**
+**Paso 4 — Revisión de logs reales del edge function**
 
-Una vez abierto el popup, `submittingRef.current = false` y `setLoading(false)`. Si el usuario vuelve a clicar el botón (porque el popup se quedó atrás de la ventana, o lo cerró sin querer), se vuelve a ejecutar TODO el flow desde cero, generando otra checkout session. Ese es el caso de los clicks 2, 3 y 4 — la inscripción ya existía pero el equipo se reusaba.
+Consulto los logs de `create-checkout` de las últimas inscripciones reales para ver si el `Reusing checkout session` log aparece cuando corresponde, validando comportamiento end-to-end con tráfico real.
 
-**5. No hay redirección al éxito del lado del padre**
+**Paso 5 — Reporte final automático**
 
-Se abre Stripe en pestaña nueva pero la pestaña original se queda en `/inscripcion` sin cambiar de estado. Lo natural es que el usuario clique de nuevo "porque sigo en la misma pantalla".
+Te entrego un informe con:
+- ✅/❌ por cada uno de los 3 puntos del checklist original
+- Conteo real de sessions Stripe abiertas por inscripción reciente
+- Resultado de las 3 invocaciones de prueba al edge function (con session IDs comparados)
+- Si detecto bugs, te presento un nuevo plan corto con el fix antes de aplicarlo
 
-### Cambios propuestos
+### Lo que NO voy a hacer
 
-**A) `src/pages/Inscripcion.tsx`** — feedback robusto y bloqueo persistente
+- No crear inscripciones nuevas en producción
+- No cobrar nada (las sessions de Stripe sin pago confirmado expiran solas en 24h)
+- No tocar código en este paso (solo validación)
+- No requerir clicks tuyos en el frontend — solo actúo vía edge function + lectura BD + lectura Stripe
 
-1. **Overlay de pantalla completa** mientras se prepara el pago (no solo el botón). Mensaje secuencial: "Creando inscripción…" → "Generando link de pago…" → "Abriendo Stripe…".
-2. **NO liberar `submittingRef` después de abrir Stripe**. Mantenerlo bloqueado hasta que (a) el usuario navegue fuera, o (b) `paymentWindow.closed === true` detectado por polling cada 1s. Si la pestaña se cierra sin pagar, navegar a `/inscripcion-pendiente` con botón "Reintentar pago" que reusa la inscripción existente.
-3. **Detectar popup bloqueado real** comprobando `paymentWindow?.closed` 500ms después de abrir, y si lo está, mostrar un botón "Abrir página de pago" que use `window.location.href = checkoutData.url` como fallback (gesto del usuario).
-4. **Tras abrir Stripe exitosamente, redirigir la pestaña original** a `/inscripcion-pendiente?inscripcion_id=…` para que el usuario vea claramente que ya pasó al siguiente estado y no re-clique.
+### Lo que necesito de ti
 
-**B) `supabase/functions/create-checkout/index.ts`** — idempotencia de Stripe
-
-1. Antes de crear nueva session, **buscar checkout sessions abiertas existentes** para esa `inscripcion_id` en metadata (`stripe.checkout.sessions.list`). Si hay una válida no expirada, devolver su URL en vez de crear otra. Evita generar 4 sessions Stripe distintas para la misma inscripción (que es lo que pasó aquí — solo una se pagó, las otras quedaron como abandonadas).
-2. Guardar la `session.id` y `payment_intent` en `inscripciones.referencia` apenas se cree, para que el reintento la pueda recuperar.
-
-**C) Optimizar el orden** — preparar Stripe en paralelo con BD
-
-Las uploads de permiso/comprobante y las inserts de BD pueden hacerse en `Promise.all` parcial donde sea seguro. Reduce el tiempo de espera percibido.
-
-### Lo que NO se va a hacer
-
-- No cambiar el flujo `equipo → inscripción → participantes` (ya está correcto tras el último fix).
-- No mover el pago a redirect en la misma pestaña por default — el popup nuevo es la UX preferida; solo fallback si bloqueado.
-- No agregar reintentos automáticos del lado servidor — la idempotencia de Stripe sessions es suficiente.
-
-### Archivos a tocar
-
-- `src/pages/Inscripcion.tsx` — overlay, bloqueo persistente, polling de popup, redirect post-open, fallback de popup bloqueado.
-- `supabase/functions/create-checkout/index.ts` — buscar session existente por metadata.inscripcion_id antes de crear nueva.
-
-### Resultado esperado
-
-- Usuario clica 1 vez → ve overlay con progreso → Stripe abre → pestaña original navega a "Inscripción Pendiente" con botón "Volver a abrir pago".
-- Si vuelve a clicar antes de que Stripe abra: nada pasa, el ref sigue bloqueado.
-- Si el popup fue bloqueado: aparece botón obvio "Abrir página de pago" que sí funciona (gesto directo).
-- Stripe NO recibe 4 sessions duplicadas, solo 1 reusada.
+Solo aprobar este plan. Yo ejecuto todo lo demás automáticamente y te entrego el reporte.
 
