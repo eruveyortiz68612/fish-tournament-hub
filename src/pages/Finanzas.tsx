@@ -289,7 +289,52 @@ const Finanzas = () => {
       toast.error("Error al cargar datos financieros");
     } finally {
       setLoading(false);
+      setLastUpdatedAt(new Date());
     }
+  };
+
+  // Auto-refresh when tab regains focus (after >30s)
+  useEffect(() => {
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        const stale = !lastUpdatedAt || Date.now() - lastUpdatedAt.getTime() > 30_000;
+        if (stale) fetchData();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [lastUpdatedAt, selectedTorneoId]);
+
+  // Realtime: refrescar cuando entren nuevos ingresos o inscripciones
+  useEffect(() => {
+    const channel = supabase
+      .channel("finanzas-realtime")
+      .on("postgres_changes", { event: "*", schema: "public", table: "ingresos" }, () => {
+        fetchData();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "inscripciones" }, () => {
+        fetchData();
+      })
+      .subscribe();
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [selectedTorneoId]);
+
+  // Tick cada 30s para refrescar el "hace X min"
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const formatLastUpdated = () => {
+    if (!lastUpdatedAt) return "Nunca";
+    const diffSec = Math.max(0, Math.floor((nowTick - lastUpdatedAt.getTime()) / 1000));
+    if (diffSec < 60) return "hace unos segundos";
+    const min = Math.floor(diffSec / 60);
+    if (min < 60) return `hace ${min} min`;
+    const h = Math.floor(min / 60);
+    return `hace ${h} h`;
   };
 
   const getSelectedTorneoModalidad = () => {
