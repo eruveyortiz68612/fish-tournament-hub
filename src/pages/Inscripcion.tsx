@@ -267,7 +267,13 @@ export default function Inscripcion() {
     return torneoActivo?.costo_inscripcion || 0;
   };
 
+  const isJuniorTorneo = () => (torneoActivo as any)?.modalidad === 'JUNIOR';
+
   const calcularTotal = () => {
+    if (isJuniorTorneo()) {
+      const n = Math.max(1, juniorData.participantes.length);
+      return getCostoInscripcion() * n;
+    }
     const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
     const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
     return getCostoInscripcion() + totalPollas;
