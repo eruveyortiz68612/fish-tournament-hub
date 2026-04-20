@@ -544,32 +544,28 @@ const Finanzas = () => {
               <RotateCcw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
               Refrescar
             </Button>
-          </div>
-        </div>
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-4 -mt-2">
-          <div className="w-full sm:w-72">RESERVED_SELECT</div>
-        </div>
-          <div className="w-full sm:w-72">
-            <Select value={selectedTorneoId} onValueChange={setSelectedTorneoId}>
-              <SelectTrigger>
-                <SelectValue placeholder="Seleccionar torneo" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos los torneos</SelectItem>
-                {torneos.map((torneo) => (
-                  <SelectItem key={torneo.id} value={torneo.id}>
-                    <span className="flex items-center gap-2">
-                      {torneo.nombre}
-                      {torneo.activo && !torneo.finalizado ? (
-                        <Badge variant="default" className="text-[10px] px-1.5 py-0">Activo</Badge>
-                      ) : torneo.finalizado ? (
-                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Finalizado</Badge>
-                      ) : null}
-                    </span>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="w-full sm:w-72">
+              <Select value={selectedTorneoId} onValueChange={setSelectedTorneoId}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccionar torneo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todos">Todos los torneos</SelectItem>
+                  {torneos.map((torneo) => (
+                    <SelectItem key={torneo.id} value={torneo.id}>
+                      <span className="flex items-center gap-2">
+                        {torneo.nombre}
+                        {torneo.activo && !torneo.finalizado ? (
+                          <Badge variant="default" className="text-[10px] px-1.5 py-0">Activo</Badge>
+                        ) : torneo.finalizado ? (
+                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0">Finalizado</Badge>
+                        ) : null}
+                      </span>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
 
