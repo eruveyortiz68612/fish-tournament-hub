@@ -516,19 +516,23 @@ export default function Inscripcion() {
           {
             price_data: {
               currency: 'mxn',
-              product_data: { name: inscNombre },
+              product_data: {
+                name: isJunior
+                  ? `${inscNombre} - Participante Junior`
+                  : inscNombre,
+              },
               unit_amount: inscMonto,
             },
-            quantity: 1,
+            quantity: isJunior ? numParticipantes : 1,
           },
-          ...pollas.map(p => ({
+          ...(isJunior ? [] : pollas.map(p => ({
             price_data: {
               currency: 'mxn',
               product_data: { name: `Polla: ${p.nombre}` },
               unit_amount: p.monto,
             },
             quantity: 1,
-          })),
+          }))),
         ];
 
         // Agregar comisión como line_item con price_data
