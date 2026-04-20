@@ -7,8 +7,10 @@ type: feature
 
 ## BD (migración aplicada)
 - `participantes`: `es_responsable`, `fecha_nacimiento`, `estado_pago`, `inscripcion_id`, `agregado_post_inscripcion`.
+- `inscripciones`: `agregado_post_inscripcion` (default false). UNIQUE `(equipo_id, torneo_id)` reemplazado por índice parcial `WHERE agregado_post_inscripcion = false`. Igual para `uniq_inscripcion_pagada_*` → solo restringe la inscripción ORIGINAL pagada por equipo+torneo; las extras pueden coexistir y pagarse libremente.
 - `capturas`: `participante_id` (nullable, fallback por equipo).
 - Trigger `sync_participantes_pago`: al pasar `inscripciones.estado_pago` a PAGADO/RECHAZADO, propaga a `participantes` por `inscripcion_id`. Cubre Stripe webhook + validación manual de transferencia.
+- E2E validado en sandbox: 2 hijos con tarjeta + 3er hijo con transferencia + capturas individuales + leaderboard por participante. Todo OK.
 
 ## Flujo inscripción JUNIOR (Inscripcion.tsx)
 - Detección por `torneo.modalidad === 'JUNIOR'` → `ParticipantesJuniorForm` (responsable + N participantes + modalidad única).
