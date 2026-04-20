@@ -926,7 +926,7 @@ export default function Inscripcion() {
               const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
               const steps = isJunior
                 ? [
-                    { id: "equipo", label: "Participante" },
+                    { id: "equipo", label: "Participantes" },
                     { id: "resumen", label: "Resumen" },
                     { id: "pago", label: "Pago" },
                   ]
@@ -956,21 +956,25 @@ export default function Inscripcion() {
           </div>
 
           {/* Step Content */}
-          {currentStep === "equipo" && (
+          {currentStep === "equipo" && (torneoActivo as any)?.modalidad === 'JUNIOR' ? (
+            <ParticipantesJuniorForm
+              initialData={juniorData}
+              onSubmit={(data) => {
+                setJuniorData(data);
+                setPollasSeleccionadas([]);
+                setCurrentStep("resumen");
+              }}
+            />
+          ) : currentStep === "equipo" ? (
             <EquipoForm 
               initialData={equipoData} 
               onSubmit={(data) => {
                 setEquipoData(data);
-                if ((torneoActivo as any)?.modalidad === 'JUNIOR') {
-                  setPollasSeleccionadas([]);
-                  setCurrentStep("resumen");
-                } else {
-                  setCurrentStep("participantes");
-                }
+                setCurrentStep("participantes");
               }}
               modalidadTorneo={(torneoActivo as any)?.modalidad || 'MARLIN'}
             />
-          )}
+          ) : null}
 
           {currentStep === "participantes" && (
             <ParticipantesForm
@@ -987,22 +991,58 @@ export default function Inscripcion() {
               torneo={torneoActivo}
               precioVigente={precioVigente}
               onSubmit={handlePollasSubmit}
-              onBack={() => setCurrentStep((torneoActivo as any)?.modalidad === 'JUNIOR' ? "equipo" : "participantes")}
+              onBack={() => setCurrentStep("participantes")}
             />
           )}
 
-          {currentStep === "resumen" && (
+          {currentStep === "resumen" && (torneoActivo as any)?.modalidad === 'JUNIOR' ? (
+            <ResumenCard>
+              <ResumenCardHeader>
+                <ResumenCardTitle>Resumen de Inscripción Junior</ResumenCardTitle>
+              </ResumenCardHeader>
+              <ResumenCardContent className="space-y-4">
+                <div>
+                  <h3 className="font-semibold mb-1">Adulto Responsable</h3>
+                  <p className="text-sm text-muted-foreground">{juniorData.responsable.nombre}</p>
+                  <p className="text-sm text-muted-foreground">{juniorData.responsable.email} • {juniorData.responsable.telefono}</p>
+                </div>
+                <Separator />
+                <div>
+                  <h3 className="font-semibold mb-2">Participantes ({juniorData.participantes.length})</h3>
+                  <ul className="text-sm space-y-1">
+                    {juniorData.participantes.map((p, i) => (
+                      <li key={i}>• {p.nombre}{p.fecha_nacimiento && ` (${p.fecha_nacimiento})`}</li>
+                    ))}
+                  </ul>
+                </div>
+                <Separator />
+                <div className="space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span>Inscripción × {juniorData.participantes.length} participante(s)</span>
+                    <span className="font-medium">${(calcularTotal() / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    La comisión por procesamiento se aplica solo si pagas con tarjeta y se calcula en el siguiente paso.
+                  </p>
+                </div>
+                <div className="flex justify-between pt-4">
+                  <Button variant="outline" onClick={() => setCurrentStep("equipo")} disabled={loading}>Atrás</Button>
+                  <Button onClick={handleResumenContinue} disabled={loading}>Continuar</Button>
+                </div>
+              </ResumenCardContent>
+            </ResumenCard>
+          ) : currentStep === "resumen" ? (
             <ResumenInscripcion
               equipo={equipoData}
               participantes={participantes}
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
               torneo={torneoActivo}
               precioVigente={precioVigente}
-              onBack={() => setCurrentStep((torneoActivo as any)?.modalidad === 'JUNIOR' ? "equipo" : "pollas")}
+              onBack={() => setCurrentStep("pollas")}
               onSubmit={handleResumenContinue}
               loading={loading}
             />
-          )}
+          ) : null}
 
           {currentStep === "pago" && (
             <MetodoPagoSelection
