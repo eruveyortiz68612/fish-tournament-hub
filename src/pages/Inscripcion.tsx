@@ -374,24 +374,7 @@ export default function Inscripcion() {
       const total = metodo === "stripe" ? Math.ceil((subtotal + 348) / 0.95824) : subtotal;
       const comisionStripe = total - subtotal;
 
-      // 5. Crear inscripción ANTES de participantes (para que si falla por unique index, no queden participantes huérfanos)
-      const { data: inscripcion, error: inscripcionError } = await supabase
-        .from("inscripciones")
-        .insert({
-          equipo_id: equipoId,
-          torneo_id: torneoActivo.id,
-          total,
-          metodo_pago: metodo,
-          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
-          ficha_url: comprobanteUrl,
-          modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
-        } as any)
-        .select()
-        .single();
-
-      if (inscripcionError) throw inscripcionError;
-
-      // 6. Crear participantes SOLO si no existen ya (evita duplicados en reintentos)
+      // 5. Crear participantes PRIMERO (RLS de inscripciones requiere ser team_member)
       const { count: existingParticipantes } = await supabase
         .from("participantes")
         .select("*", { count: "exact", head: true })
@@ -454,6 +437,23 @@ export default function Inscripcion() {
 
         if (participantesError) throw participantesError;
       }
+
+      // 6. Crear inscripción (ahora RLS pasa porque user_id ya es team_member)
+      const { data: inscripcion, error: inscripcionError } = await supabase
+        .from("inscripciones")
+        .insert({
+          equipo_id: equipoId,
+          torneo_id: torneoActivo.id,
+          total,
+          metodo_pago: metodo,
+          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
+          ficha_url: comprobanteUrl,
+          modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
+        } as any)
+        .select()
+        .single();
+
+      if (inscripcionError) throw inscripcionError;
 
       // 7. Crear inscripcion_pollas
       if (pollas.length > 0) {
