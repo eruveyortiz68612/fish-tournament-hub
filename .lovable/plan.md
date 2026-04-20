@@ -1,70 +1,80 @@
 
 
-## Plan: Evitar duplicación de participantes en reintentos de inscripción
+## Análisis: por qué Alfonso hizo clic 4 veces en "Pagar con Stripe"
 
-### Diagnóstico
+### Timeline reconstruido (datos de BD)
 
-Caso real: equipo "Alfonso Diaz Hernandez" (id `388f3dd4...`), torneo Junior. El usuario hizo clic en "Pagar con Stripe" 4 veces (timestamps 00:02:06, :20, :24, :38). Resultado:
-- ✅ 1 sola inscripción (unique index `uniq_inscripcion_activa_por_equipo_torneo` la protege)
-- ✅ 1 solo equipo (lógica de "reuse" en líneas 325-355 funciona)
-- ❌ **8 participantes** (2 reales × 4 inserts) — no hay protección de duplicado
-
-### Causa raíz
-
-En `src/pages/Inscripcion.tsx`, el flow `handleMetodoPagoSubmit`:
-1. Inserta participantes (líneas 358-412) **antes** de crear la inscripción.
-2. Cuando el insert de inscripción falla por unique index (líneas 425-439), los participantes **ya quedaron insertados**.
-3. En el siguiente clic, el `equipo_id` se reutiliza, pero los participantes se vuelven a insertar (no hay check).
-
-El `submittingRef` solo bloquea clics simultáneos en el mismo render, no clics sucesivos cuando el usuario esperó a que el botón se reactivara (caso típico cuando el popup de Stripe no abrió o lo cerró).
-
-### Cambios
-
-**1. Limpieza de datos (migración SQL)** — eliminar 6 participantes duplicados del equipo `388f3dd4-3408-4e7a-8427-2c9507ad788a`, conservando los 2 más antiguos (Alfonso Diaz Hernandez `18714ed4` y Alfonso Diaz Barquin `4ec7e65c`):
-
-```sql
-DELETE FROM participantes
-WHERE equipo_id = '388f3dd4-3408-4e7a-8427-2c9507ad788a'
-  AND id NOT IN (
-    '18714ed4-22ec-43ce-b4b6-81376540f081',
-    '4ec7e65c-30d4-41cf-8c13-6a9fbb481c08'
-  );
+```
+00:02:06.56 → click 1 → participantes insertados (2 filas)
+00:02:20    → click 2 → reusable equipo, participantes ya existían (gracias al fix), pero se reintentó crear inscripción
+00:02:24    → click 3 → idem
+00:02:38    → click 4 → idem
+00:02:06.88 → inscripción finalmente creada (4a51...)
+00:04:50    → webhook Stripe confirma PAGADO (pi_3TO5KSRtPVjPGUwK0n1oTZHH)
+00:05:04    → usuario descarga recibo ✅
 ```
 
-**2. Prevención en código (`src/pages/Inscripcion.tsx`)**
+Pasaron **2:44 minutos** entre el primer click y el pago confirmado. El usuario clicó 4 veces en 32 segundos antes de que se abriera Stripe.
 
-Antes de insertar participantes (líneas 358-412), verificar si ya existen para ese `equipo_id`:
+### Causas concurrentes (ordenadas por impacto)
 
-```ts
-const { count: existingCount } = await supabase
-  .from("participantes")
-  .select("*", { count: "exact", head: true })
-  .eq("equipo_id", equipoId);
+**1. El popup de Stripe tarda 2-5 segundos en abrir y el botón no comunica progreso claro**
 
-if (existingCount && existingCount > 0) {
-  console.log("Participantes ya existen para este equipo, saltando insert");
-} else {
-  // insert actual...
-}
-```
+Línea 525: `window.open(checkoutData.url, '_blank')`. Mientras tanto:
+- `setLoading(true)` muestra "Procesando..." en el botón.
+- Pero el flow hace **6 operaciones secuenciales antes de abrir el popup**: upload permiso → upload comprobante → query participantes → upsert equipo → insert inscripción → query participantes existentes → insert participantes → insert pollas → invoke `create-checkout` → `stripe.customers.list` + `stripe.checkout.sessions.create` (red doble a Stripe).
 
-Aplicar tanto en la rama Junior (línea 358) como en la rama normal (línea 386).
+En conexiones lentas/móvil esto fácilmente toma **5-10 segundos**. El usuario ve "Procesando..." un rato largo y asume que se trabó.
 
-**3. Reordenar el flow para que la inscripción sea lo primero (defensa adicional)**
+**2. El popup se bloquea silenciosamente en algunos navegadores**
 
-Reorganizar `handleMetodoPagoSubmit` para crear la inscripción **inmediatamente después** del equipo, y solo crear participantes si la inscripción se creó exitosamente. Esto previene que un fallo de unique index deje participantes huérfanos.
+`window.open(...)` desde un callback **async después de await** es tratado por Chrome/Safari como "no iniciado por gesto del usuario" → bloqueo de popup sin avisar visualmente. El código sí valida `if (!paymentWindow) throw` (línea 527-529), pero solo para `null`. En iOS Safari devuelve un objeto truthy aunque no abra nada visible.
 
-Orden actual: equipo → participantes → inscripción → pollas → checkout
-Orden nuevo: equipo → **inscripción** → participantes → pollas → checkout
+**3. No hay feedback visual fuerte mientras se prepara el checkout**
+
+El botón "Procesando..." es discreto. No hay overlay, no hay toast progresivo ("Subiendo permiso", "Creando inscripción", "Generando link de pago"). El usuario cree que el clic no se registró y vuelve a clicar.
+
+**4. `submittingRef` se libera demasiado pronto (línea 533) tras éxito**
+
+Una vez abierto el popup, `submittingRef.current = false` y `setLoading(false)`. Si el usuario vuelve a clicar el botón (porque el popup se quedó atrás de la ventana, o lo cerró sin querer), se vuelve a ejecutar TODO el flow desde cero, generando otra checkout session. Ese es el caso de los clicks 2, 3 y 4 — la inscripción ya existía pero el equipo se reusaba.
+
+**5. No hay redirección al éxito del lado del padre**
+
+Se abre Stripe en pestaña nueva pero la pestaña original se queda en `/inscripcion` sin cambiar de estado. Lo natural es que el usuario clique de nuevo "porque sigo en la misma pantalla".
+
+### Cambios propuestos
+
+**A) `src/pages/Inscripcion.tsx`** — feedback robusto y bloqueo persistente
+
+1. **Overlay de pantalla completa** mientras se prepara el pago (no solo el botón). Mensaje secuencial: "Creando inscripción…" → "Generando link de pago…" → "Abriendo Stripe…".
+2. **NO liberar `submittingRef` después de abrir Stripe**. Mantenerlo bloqueado hasta que (a) el usuario navegue fuera, o (b) `paymentWindow.closed === true` detectado por polling cada 1s. Si la pestaña se cierra sin pagar, navegar a `/inscripcion-pendiente` con botón "Reintentar pago" que reusa la inscripción existente.
+3. **Detectar popup bloqueado real** comprobando `paymentWindow?.closed` 500ms después de abrir, y si lo está, mostrar un botón "Abrir página de pago" que use `window.location.href = checkoutData.url` como fallback (gesto del usuario).
+4. **Tras abrir Stripe exitosamente, redirigir la pestaña original** a `/inscripcion-pendiente?inscripcion_id=…` para que el usuario vea claramente que ya pasó al siguiente estado y no re-clique.
+
+**B) `supabase/functions/create-checkout/index.ts`** — idempotencia de Stripe
+
+1. Antes de crear nueva session, **buscar checkout sessions abiertas existentes** para esa `inscripcion_id` en metadata (`stripe.checkout.sessions.list`). Si hay una válida no expirada, devolver su URL en vez de crear otra. Evita generar 4 sessions Stripe distintas para la misma inscripción (que es lo que pasó aquí — solo una se pagó, las otras quedaron como abandonadas).
+2. Guardar la `session.id` y `payment_intent` en `inscripciones.referencia` apenas se cree, para que el reintento la pueda recuperar.
+
+**C) Optimizar el orden** — preparar Stripe en paralelo con BD
+
+Las uploads de permiso/comprobante y las inserts de BD pueden hacerse en `Promise.all` parcial donde sea seguro. Reduce el tiempo de espera percibido.
+
+### Lo que NO se va a hacer
+
+- No cambiar el flujo `equipo → inscripción → participantes` (ya está correcto tras el último fix).
+- No mover el pago a redirect en la misma pestaña por default — el popup nuevo es la UX preferida; solo fallback si bloqueado.
+- No agregar reintentos automáticos del lado servidor — la idempotencia de Stripe sessions es suficiente.
 
 ### Archivos a tocar
 
-- `supabase/migrations/<nuevo>.sql` — eliminar 6 participantes duplicados del equipo de Alfonso.
-- `src/pages/Inscripcion.tsx` — agregar check de participantes existentes antes del insert + reordenar flow para crear inscripción antes que participantes.
+- `src/pages/Inscripcion.tsx` — overlay, bloqueo persistente, polling de popup, redirect post-open, fallback de popup bloqueado.
+- `supabase/functions/create-checkout/index.ts` — buscar session existente por metadata.inscripcion_id antes de crear nueva.
 
-### Lo que NO se hará
+### Resultado esperado
 
-- No se agrega unique constraint en `participantes(equipo_id, nombre)` — algunos torneos podrían tener legítimamente dos personas con el mismo nombre. La defensa por código es suficiente.
-- No se modifica la lógica de reuse de equipo (ya funciona bien).
-- No se toca el `submittingRef` (cumple su propósito para clicks instantáneos).
+- Usuario clica 1 vez → ve overlay con progreso → Stripe abre → pestaña original navega a "Inscripción Pendiente" con botón "Volver a abrir pago".
+- Si vuelve a clicar antes de que Stripe abra: nada pasa, el ref sigue bloqueado.
+- Si el popup fue bloqueado: aparece botón obvio "Abrir página de pago" que sí funciona (gesto directo).
+- Stripe NO recibe 4 sessions duplicadas, solo 1 reusada.
 
