@@ -347,6 +347,14 @@ export default function Inscripcion() {
       const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
       let equipoId: string;
 
+      // En JUNIOR usamos el nombre del responsable como nombre del equipo familiar
+      const equipoNombre = isJunior
+        ? `Equipo ${juniorData.responsable.nombre}`.slice(0, 100)
+        : equipoData.nombre;
+      const equipoCapitan = isJunior ? juniorData.responsable.nombre : equipoData.capitan;
+      const equipoEmail = isJunior ? juniorData.responsable.email : equipoData.email;
+      const equipoContacto = isJunior ? juniorData.responsable.telefono : equipoData.contacto;
+
       const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString();
       const { data: recentTeams } = await supabase
         .from("participantes")
@@ -355,7 +363,7 @@ export default function Inscripcion() {
         .gte("equipos.created_at", oneMinuteAgo);
 
       const reusable = (recentTeams || []).find(
-        (p: any) => p.equipos?.nombre === equipoData.nombre
+        (p: any) => p.equipos?.nombre === equipoNombre
       );
 
       if (reusable) {
@@ -367,10 +375,10 @@ export default function Inscripcion() {
           .from("equipos")
           .insert({
             id: equipoId,
-            nombre: equipoData.nombre,
-            capitan: equipoData.capitan,
-            email: equipoData.email,
-            contacto: equipoData.contacto,
+            nombre: equipoNombre,
+            capitan: equipoCapitan,
+            email: equipoEmail,
+            contacto: equipoContacto,
             permiso_num: equipoData.permisoNum || 'N/A',
             permiso_vigencia: equipoData.permisoVigencia || new Date().toISOString().split('T')[0],
             permiso_foto_url: permisoFotoUrl,
@@ -379,17 +387,37 @@ export default function Inscripcion() {
         if (equipoError) throw equipoError;
       }
 
-      // 4. Calcular total usando precio vigente o base
+      // 4. Calcular total
       const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
-      const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
+      const totalPollas = isJunior ? 0 : pollas.reduce((sum, p) => sum + p.monto, 0);
       const costoInscripcion = getCostoInscripcion();
-      const subtotal = costoInscripcion + totalPollas;
+      const numParticipantes = isJunior ? Math.max(1, juniorData.participantes.length) : 1;
+      const subtotal = isJunior
+        ? costoInscripcion * numParticipantes
+        : costoInscripcion + totalPollas;
 
       // Calcular comisión de Stripe si aplica (3.6% + $3 MXN + IVA)
       const total = metodo === "stripe" ? Math.ceil((subtotal + 348) / 0.95824) : subtotal;
       const comisionStripe = total - subtotal;
 
-      // 5. Crear participantes PRIMERO (RLS de inscripciones requiere ser team_member)
+      // 6. Crear inscripción PRIMERO (necesitamos su id para vincular a participantes JUNIOR)
+      const { data: inscripcion, error: inscripcionError } = await supabase
+        .from("inscripciones")
+        .insert({
+          equipo_id: equipoId,
+          torneo_id: torneoActivo.id,
+          total,
+          metodo_pago: metodo,
+          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
+          ficha_url: comprobanteUrl,
+          modalidad_participacion: isJunior ? (juniorData.modalidadParticipacion || null) : null,
+        } as any)
+        .select()
+        .single();
+
+      if (inscripcionError) throw inscripcionError;
+
+      // 5. Crear participantes
       const { count: existingParticipantes } = await supabase
         .from("participantes")
         .select("*", { count: "exact", head: true })
@@ -398,31 +426,37 @@ export default function Inscripcion() {
       if (existingParticipantes && existingParticipantes > 0) {
         console.log(`Participantes ya existen para equipo ${equipoId} (${existingParticipantes}), saltando insert`);
       } else if (isJunior) {
-        // For Junior: create participant (child) + adult as two entries
-        const participantesJunior = [
-          {
-            equipo_id: equipoId,
-            nombre: equipoData.nombre,
-            rol_en_equipo: 'Participante',
-            telefono: equipoData.contacto,
-            email: equipoData.email,
-            acepta_reglamento: true,
-            user_id: user.id,
-          },
-          {
-            equipo_id: equipoId,
-            nombre: equipoData.capitan,
-            rol_en_equipo: 'Adulto Responsable',
-            telefono: equipoData.contacto,
-            email: equipoData.email,
-            acepta_reglamento: true,
-            user_id: null,
-          },
-        ];
+        // JUNIOR: 1 responsable (es_responsable=true, user_id=auth) + N participantes
+        const initialEstado = metodo === "stripe" ? "PENDIENTE" : "EN_REVISION";
+        const responsableInsert = {
+          equipo_id: equipoId,
+          nombre: juniorData.responsable.nombre,
+          rol_en_equipo: 'Adulto Responsable',
+          telefono: juniorData.responsable.telefono,
+          email: juniorData.responsable.email,
+          acepta_reglamento: true,
+          user_id: user.id,
+          es_responsable: true,
+          inscripcion_id: inscripcion.id,
+          estado_pago: initialEstado,
+        };
+        const participantesInsert = juniorData.participantes.map((p) => ({
+          equipo_id: equipoId,
+          nombre: p.nombre,
+          rol_en_equipo: 'Participante',
+          telefono: juniorData.responsable.telefono,
+          email: juniorData.responsable.email,
+          acepta_reglamento: true,
+          user_id: null,
+          es_responsable: false,
+          inscripcion_id: inscripcion.id,
+          estado_pago: initialEstado,
+          fecha_nacimiento: p.fecha_nacimiento || null,
+        }));
 
         const { error: participantesError } = await supabase
           .from("participantes")
-          .insert(participantesJunior);
+          .insert([responsableInsert, ...participantesInsert] as any);
 
         if (participantesError) throw participantesError;
       } else {
@@ -444,31 +478,16 @@ export default function Inscripcion() {
           email: p.email,
           acepta_reglamento: p.aceptaReglamento,
           user_id: index === linkedIndex ? user.id : null,
+          inscripcion_id: inscripcion.id,
+          estado_pago: metodo === "stripe" ? "PENDIENTE" : "EN_REVISION",
         }));
 
         const { error: participantesError } = await supabase
           .from("participantes")
-          .insert(participantesInsert);
+          .insert(participantesInsert as any);
 
         if (participantesError) throw participantesError;
       }
-
-      // 6. Crear inscripción (ahora RLS pasa porque user_id ya es team_member)
-      const { data: inscripcion, error: inscripcionError } = await supabase
-        .from("inscripciones")
-        .insert({
-          equipo_id: equipoId,
-          torneo_id: torneoActivo.id,
-          total,
-          metodo_pago: metodo,
-          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
-          ficha_url: comprobanteUrl,
-          modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
-        } as any)
-        .select()
-        .single();
-
-      if (inscripcionError) throw inscripcionError;
 
       // 7. Crear inscripcion_pollas
       if (pollas.length > 0) {
