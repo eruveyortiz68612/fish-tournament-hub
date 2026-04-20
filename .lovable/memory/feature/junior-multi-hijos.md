@@ -1,38 +1,53 @@
 ---
 name: Junior multi-participante
-description: JUNIOR permite 1 responsable + N participantes con cobro proporcional, comisión Stripe estándar, 2 métodos de pago, agregar después.
+description: JUNIOR — 1 responsable + N participantes con cobro proporcional, comisión Stripe estándar, captura individual y leaderboard por participante.
 type: feature
 ---
-# Entrega 1 implementada (en producción, fase de inscripciones)
+# Entrega 1 COMPLETA (en producción, fase de inscripciones)
 
 ## BD (migración aplicada)
 - `participantes`: `es_responsable`, `fecha_nacimiento`, `estado_pago`, `inscripcion_id`, `agregado_post_inscripcion`.
 - `capturas`: `participante_id` (nullable, fallback por equipo).
-- Trigger `sync_participantes_pago`: cuando `inscripciones.estado_pago` pasa a PAGADO/RECHAZADO, propaga al participante vinculado por `inscripcion_id`. Cubre Stripe webhook y validación manual de transferencia.
-- Backfill: vinculó `participantes.inscripcion_id` a la inscripción más reciente por equipo.
+- Trigger `sync_participantes_pago`: al pasar `inscripciones.estado_pago` a PAGADO/RECHAZADO, propaga a `participantes` por `inscripcion_id`. Cubre Stripe webhook + validación manual de transferencia.
 
 ## Flujo inscripción JUNIOR (Inscripcion.tsx)
-- Detección por `torneo.modalidad === 'JUNIOR'` → usa `ParticipantesJuniorForm` (responsable + N participantes + modalidad única).
-- Cobro = `costo_inscripcion × N`. Comisión Stripe igual que MARLIN: `Math.ceil((subtotal + 348) / 0.95824)`.
-- Stripe: 1 line item con `quantity = N`. Transferencia: subtotal sin comisión.
-- Inserción: 1 equipo + 1 responsable (`es_responsable=true`, `user_id=auth`) + N participantes (`es_responsable=false`), todos vinculados a la misma inscripción.
-- Estado inicial: `PENDIENTE` (Stripe) o `EN_REVISION` (transferencia). Trigger los activa al confirmar pago.
+- Detección por `torneo.modalidad === 'JUNIOR'` → `ParticipantesJuniorForm` (responsable + N participantes + modalidad única).
+- Cobro = `costo_inscripcion × N`. Comisión Stripe: `Math.ceil((subtotal + 348) / 0.95824)` (igual que MARLIN).
+- Stripe: 1 line item `quantity = N`. Transferencia: subtotal sin comisión.
+- Inserción atómica: 1 equipo + 1 responsable (`es_responsable=true`, `user_id=auth`) + N participantes (`es_responsable=false`), todos con `inscripcion_id`.
+- Estado inicial: `PENDIENTE_PAGO` (Stripe) o `EN_REVISION` (transferencia). Trigger los activa al confirmar pago.
 
-## Componentes creados
-- `src/components/inscripcion/ParticipantesJuniorForm.tsx` — formulario dinámico.
-- `src/components/equipo/AgregarParticipanteModal.tsx` — modal para agregar 1 participante extra después con Stripe o transferencia (listo para integrar en `MiEquipo.tsx` con botón visible si responsable + JUNIOR + torneo no iniciado).
+## Agregar participante después (MiEquipo.tsx)
+- Botón "Agregar participante" visible si: `modalidad === 'JUNIOR'` + `isResponsable` + torneo no finalizado/cerrado.
+- `AgregarParticipanteModal`: 1 inscripción extra (`agregado_post_inscripcion=true`), método Stripe o transferencia.
+- Mientras `estado_pago !== 'PAGADO'`: badge en lista, no aparece en captura ni leaderboard.
 
-## Pendiente para Entrega 1.1 (no bloqueante)
-- **Integrar botón "Agregar participante" en `MiEquipo.tsx`** usando `AgregarParticipanteModal`. La pieza está construida; falta el botón visible cuando `es_responsable=true && modalidad==='JUNIOR' && !cerrado_capturas`.
-- **Selector "¿Quién pescó?" en `RegistrarCaptura.tsx`** para JUNIOR cuando hay >1 participante PAGADO; guardar `participante_id`.
-- **Versionar IndexedDB** (`offlineDB.ts` `DB_VERSION` → 3) para llevar `participante_id` en capturas offline; propagar en `useOffline.ts` `syncCaptura`.
-- **Leaderboard JUNIOR**: agrupar por `participante_id` cuando exista, fallback por equipo.
-- **Mi Equipo JUNIOR**: lista de participantes con badge `PAGADO/PENDIENTE/EN_REVISION`.
+## Captura JUNIOR (RegistrarCaptura.tsx)
+- Carga participantes del equipo con `estado_pago='PAGADO'` y `es_responsable=false`.
+- Si >1 participante → `Select` obligatorio "¿Quién pescó?".
+- Si =1 → asignación automática + nota visual.
+- Persiste `participante_id` en insert online y en `OfflineCaptura` (offline).
+
+## Offline (offlineDB.ts v3 + useOffline.ts)
+- `DB_VERSION` bumped a 3. `OfflineCaptura.participante_id` opcional.
+- `syncCaptura` upsert incluye `participante_id`.
+
+## Leaderboard JUNIOR (Leaderboard.tsx)
+- Si `modalidad === 'JUNIOR'` → agrupa por `participante_id` (key `part:<id>`).
+- Capturas sin `participante_id` → fallback por equipo (key `equipo:<id>`).
+- Muestra nombre del participante + nombre del equipo familiar como subtítulo.
+- Cache offline guarda la misma estructura.
+
+## Mi Equipo JUNIOR (MiEquipo.tsx)
+- Lista con badge `Pagado/En revisión/Pendiente/Rechazado` por participante.
+- Indicador "Responsable" en quien lo es.
+- Contador "X activos · Y pendientes".
 
 ## Riesgos cubiertos
 - MARLIN/SABALO intactos (rama por modalidad).
 - Datos viejos: defaults en columnas + backfill `inscripcion_id`.
-- Reembolso/rechazo: trigger marca participantes agregados después como RECHAZADO; los originales se quedan PAGADO (no es destructivo).
+- Reembolso/rechazo: trigger marca participantes `agregado_post_inscripcion=true` como RECHAZADO; los originales se quedan PAGADO.
+- Idempotencia offline: el upsert con `participante_id` no rompe sync de capturas viejas (campo nullable).
 
 ## Entrega 2 (futura, no iniciada)
 Panel de fusión de inscripciones legacy en un solo responsable. Mantener `equipo_origen_id` para reversibilidad.
