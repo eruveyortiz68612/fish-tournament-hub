@@ -661,6 +661,21 @@ const MiEquipo = () => {
             }}
           />
         )}
+
+        {/* Modal: agregar participante (solo JUNIOR + responsable) */}
+        {inscripcion && inscripcion.torneo.modalidad === 'JUNIOR' && isResponsable && (
+          <AgregarParticipanteModal
+            open={showAgregarModal}
+            onOpenChange={setShowAgregarModal}
+            equipoId={equipo.id}
+            torneoId={inscripcion.torneo.id}
+            costoInscripcion={inscripcion.torneo.costo_inscripcion || 0}
+            onSuccess={() => {
+              setShowAgregarModal(false);
+              fetchMiEquipo();
+            }}
+          />
+        )}
       </div>
     </Layout>
   );
