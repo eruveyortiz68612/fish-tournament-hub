@@ -323,6 +323,7 @@ export default function RegistrarCaptura() {
               tag: formData.tag,
               tipo: formData.tipo,
               estado: "REPORTADO",
+              participante_id: participanteIdFinal,
             },
             mediaFiles.map(f => f.file)
           );
