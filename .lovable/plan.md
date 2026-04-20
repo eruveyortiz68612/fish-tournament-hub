@@ -1,74 +1,57 @@
 
 
-## Plan: Confirmar a Alvaro Gamboa + desactivar confirmación de email
+## Plan: Fix crítico de RLS en inscripción + reintentar con Alvaro
 
-### Parte 1 — Confirmar manualmente a `alvarogam@gmail.com`
+### Diagnóstico confirmado
 
-Ejecutar UPDATE puntual sobre `auth.users`:
+En `src/pages/Inscripcion.tsx` (líneas 377-456) la inscripción se crea **antes** que los participantes. La política RLS de `inscripciones` exige que ya exista un participante con `user_id = auth.uid()` en el equipo, por lo que **todo nuevo usuario recibe el error que vio Alvaro**:
 
-```sql
-UPDATE auth.users 
-SET email_confirmed_at = now(), 
-    confirmed_at = now()
-WHERE email = 'alvarogam@gmail.com' 
-  AND email_confirmed_at IS NULL;
+> `new row violates row-level security policy for table "inscripciones"`
+
+Este bug afecta a **100% de las inscripciones nuevas** desde que se cambió el orden. Los usuarios que ya tenían equipo de torneos previos no se ven afectados.
+
+### Solución
+
+Reordenar el flujo en `handleMetodoPagoSubmit` para que la secuencia sea:
+
+```text
+1. Subir archivos (permiso, comprobante)
+2. Crear/reutilizar equipo
+3. Crear PARTICIPANTES (con user_id en el capitán/responsable)
+4. Crear INSCRIPCIÓN (RLS ya pasa porque user_id es team_member)
+5. Crear inscripcion_pollas
+6. Procesar pago (Stripe redirect o terminar para transferencia)
 ```
 
-- Filtro doble (email + `IS NULL`) garantiza que solo afecta a este usuario.
-- No toca contraseña, metadata ni roles.
-- Tras esto, Alvaro entra normal con su email + contraseña actuales.
+Cambio quirúrgico: mover el bloque de creación de participantes (líneas 394-456) para que se ejecute **antes** del INSERT de `inscripciones` (líneas 378-392). El comentario "ANTES de participantes para evitar huérfanos" estaba mal razonado porque RLS bloquea el flujo completo.
 
-### Parte 2 — Desactivar confirmación de email para nuevos registros
+### Manejo del riesgo de "huérfanos" (la razón original del orden actual)
 
-Activar **auto-confirm signups** en la configuración de auth de Lovable Cloud.
+Si la inscripción falla después de crear participantes, quedarán participantes sin inscripción. Mitigación:
 
-Efecto:
-- Nuevos usuarios quedan confirmados al instante; pueden iniciar sesión sin abrir correo.
-- Ya no se envía el correo de "Confirma tu cuenta".
-- Recuperación de contraseña sigue funcionando igual.
-- Correos transaccionales (confirmación de inscripción, recibos PDF, WhatsApp) sin cambios.
+- El bloque ya tiene **idempotencia**: línea 395-401 verifica si ya hay participantes para el equipo antes de re-insertar (evita duplicados en reintento).
+- Si falla el INSERT de inscripción, el usuario ve error y al reintentar se reutiliza el equipo + participantes existentes, y solo se reintenta la inscripción.
+- No hay impacto financiero: sin inscripción no hay pago.
 
-### Parte 3 — Ajuste UX en `src/pages/Auth.tsx`
+### Archivos a modificar
 
-En `handleSignUp`, tras `supabase.auth.signUp` exitoso:
-- Si `data.session` viene poblado (caso esperado con auto-confirm), redirigir a `/` automáticamente con toast "¡Bienvenido!".
-- Fallback: si no hay sesión, mostrar toast actual y dejar al usuario en pestaña "Iniciar sesión".
+- `src/pages/Inscripcion.tsx` — reordenar secuencia en `handleMetodoPagoSubmit` (un solo bloque movido, sin cambios de lógica).
 
-Cambio mínimo y retrocompatible: si auto-confirm fallara o se reactivara en el futuro, el flujo viejo sigue funcionando.
+### Validación post-fix
 
-### Parte 4 — Guardar plan Junior multi-hijos en memoria
-
-Crear `mem://feature/junior-multi-hijos` con el plan completo aprobado:
-- 1-6 hijos por responsable, modalidad única (muro o lancha) compartida por todos
-- Cobro proporcional: `costo_inscripcion × N hijos` + pollas (1 vez)
-- Migración aditiva: `capturas.participante_id` y `participantes.es_responsable` (ambos nullable)
-- Selector "¿Quién pescó?" en captura cuando hay >1 hijo
-- Leaderboard JUNIOR agrupado por `participante_id` con fallback a `equipo_id`
-- Pregunta pendiente al retomar: confirmar Opción A (cobro por hijo) vs Opción B (precio fijo familia)
-
-Agregar entrada en `mem://index.md` bajo Memorias para retomarlo cuando lo indiques.
-
-### Riesgos y mitigación
-
-| Riesgo | Severidad | Mitigación |
-|--------|-----------|------------|
-| Spam / cuentas falsas sin verificación | Media | Aceptable (torneo cerrado, inscripción requiere pago real); reversible |
-| Typos de email | Media | Correos transaccionales siguen llegando; rebotes quedan registrados |
-| Otros usuarios sin confirmar pendientes | Baja | UPDATE solo aplica a Alvaro; otros casos se atienden individual |
-| Romper login de usuarios actuales | Nula | Solo afecta flujo de signup nuevo |
+1. Subir cambio.
+2. Pedir a Alvaro que reintente desde "Inscripción": llenar equipo → participantes → pollas → método pago → subir comprobante → "Enviar Inscripción".
+3. Verificar en `Admin → Finanzas → Inscripciones Pendientes` que aparezca su inscripción con estado `EN_REVISION`.
+4. Validar el comprobante normal.
 
 ### Lo que NO se toca
 
-- Contraseñas de ningún usuario.
-- Recuperación de contraseña.
-- Edge functions, RLS, Stripe, SPEI, capturas, leaderboard.
-- Plan Junior multi-hijos (queda guardado).
+- Políticas RLS (están correctas; el bug era el orden de inserts).
+- Edge functions, Stripe, SPEI, captura, leaderboard.
+- Plan Junior multi-hijos (sigue guardado en memoria).
+- Otros flujos.
 
-### Despliegue
+### Comunicación a Alvaro
 
-1. UPDATE para confirmar a Alvaro.
-2. Activar auto-confirm en config de auth.
-3. Ajuste menor en `Auth.tsx` para auto-redirigir tras signup.
-4. Guardar plan Junior en `mem://feature/junior-multi-hijos` y actualizar `mem://index.md`.
-5. Avisar a Alvaro por WhatsApp que ya puede entrar.
+Una vez aplicado: "Ya corregimos un bug que impedía completar la inscripción. Por favor entra de nuevo, repite el proceso, sube tu comprobante y presiona Enviar Inscripción. Esta vez funcionará."
 
