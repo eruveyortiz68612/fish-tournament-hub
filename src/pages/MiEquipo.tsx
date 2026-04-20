@@ -33,6 +33,10 @@ interface Participante {
   id: string;
   nombre: string;
   rol_en_equipo: string;
+  es_responsable?: boolean;
+  estado_pago?: string;
+  agregado_post_inscripcion?: boolean;
+  user_id?: string | null;
 }
 
 interface Inscripcion {
@@ -42,11 +46,14 @@ interface Inscripcion {
   metodo_pago: string;
   created_at: string;
   torneo: {
+    id: string;
     nombre: string;
     fechas: string;
     sede: string;
     finalizado: boolean;
+    cerrado_capturas?: boolean;
     modalidad: string;
+    costo_inscripcion?: number;
   };
 }
 
@@ -70,6 +77,8 @@ const MiEquipo = () => {
   const [inscripcionPollas, setInscripcionPollas] = useState<InscripcionPolla[]>([]);
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
   const [showMejorarModal, setShowMejorarModal] = useState(false);
+  const [showAgregarModal, setShowAgregarModal] = useState(false);
+  const [isResponsable, setIsResponsable] = useState(false);
   const [torneoFinalizado, setTorneoFinalizado] = useState(false);
   const [usingCachedData, setUsingCachedData] = useState(false);
   
@@ -153,15 +162,20 @@ const MiEquipo = () => {
 
       setEquipo(equipoData);
 
-      // Get all participantes
+      // Get all participantes (with payment + responsable info)
       const { data: participantesData } = await supabase
         .from("participantes")
-        .select("id, nombre, rol_en_equipo")
-        .eq("equipo_id", participante.equipo_id);
+        .select("id, nombre, rol_en_equipo, es_responsable, estado_pago, agregado_post_inscripcion, user_id")
+        .eq("equipo_id", participante.equipo_id)
+        .order("created_at", { ascending: true });
 
-      setParticipantes(participantesData || []);
+      const partsList = (participantesData || []) as Participante[];
+      setParticipantes(partsList);
+      // Detectar si el usuario actual es responsable
+      const responsable = partsList.find(p => p.user_id === user.id && p.es_responsable);
+      setIsResponsable(!!responsable);
 
-      // Get inscripcion data
+      // Get inscripcion data (la principal, la primera del equipo)
       const { data: inscripcionData } = await supabase
         .from("inscripciones")
         .select(`
@@ -171,15 +185,20 @@ const MiEquipo = () => {
           metodo_pago,
           created_at,
           torneos (
+            id,
             nombre,
             fechas,
             sede,
             finalizado,
-            modalidad
+            cerrado_capturas,
+            modalidad,
+            costo_inscripcion
           )
         `)
         .eq("equipo_id", participante.equipo_id)
-        .single();
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle();
 
       if (inscripcionData) {
         const torneo = inscripcionData.torneos as any;
