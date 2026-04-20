@@ -746,8 +746,20 @@ const Finanzas = () => {
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
                   <CardTitle>Historial de Ingresos</CardTitle>
+                  <CardDescription className="mt-1">
+                    Última actualización: {formatLastUpdated()}
+                  </CardDescription>
                 </div>
                 <div className="flex gap-2">
+                  <Button
+                    onClick={() => fetchData()}
+                    size="sm"
+                    variant="outline"
+                    disabled={loading}
+                  >
+                    <RotateCcw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+                    Refrescar
+                  </Button>
                   <Button 
                     onClick={handleDownloadMasivo} 
                     size="sm" 
