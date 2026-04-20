@@ -12,11 +12,14 @@ import { PollasSelection } from "@/components/inscripcion/PollasSelection";
 import { ResumenInscripcion } from "@/components/inscripcion/ResumenInscripcion";
 import { MetodoPagoSelection } from "@/components/inscripcion/MetodoPagoSelection";
 import { PaymentProgressOverlay } from "@/components/inscripcion/PaymentProgressOverlay";
+import { ParticipantesJuniorForm, type JuniorFormData } from "@/components/inscripcion/ParticipantesJuniorForm";
 import { Badge } from "@/components/ui/badge";
+import { Card as ResumenCard, CardContent as ResumenCardContent, CardHeader as ResumenCardHeader, CardTitle as ResumenCardTitle } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 
 type PaymentStep = "uploading" | "creating" | "linking" | "opening" | "waiting" | "blocked";
 
-type Step = "equipo" | "participantes" | "pollas" | "resumen" | "pago";
+type Step = "equipo" | "participantes" | "pollas" | "resumen" | "pago" | "junior";
 
 interface PrecioEscalonado {
   id: string;
@@ -61,6 +64,12 @@ export default function Inscripcion() {
   const [participantes, setParticipantes] = useState<any[]>([]);
   const [pollasSeleccionadas, setPollasSeleccionadas] = useState<string[]>([]);
   const [pollasDisponibles, setPollasDisponibles] = useState<any[]>([]);
+  // Estado JUNIOR multi-participante
+  const [juniorData, setJuniorData] = useState<JuniorFormData>({
+    responsable: { nombre: "", email: "", telefono: "" },
+    participantes: [],
+    modalidadParticipacion: "",
+  });
 
   useEffect(() => {
     checkAuth();
@@ -258,7 +267,13 @@ export default function Inscripcion() {
     return torneoActivo?.costo_inscripcion || 0;
   };
 
+  const isJuniorTorneo = () => (torneoActivo as any)?.modalidad === 'JUNIOR';
+
   const calcularTotal = () => {
+    if (isJuniorTorneo()) {
+      const n = Math.max(1, juniorData.participantes.length);
+      return getCostoInscripcion() * n;
+    }
     const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
     const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
     return getCostoInscripcion() + totalPollas;
@@ -332,6 +347,14 @@ export default function Inscripcion() {
       const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
       let equipoId: string;
 
+      // En JUNIOR usamos el nombre del responsable como nombre del equipo familiar
+      const equipoNombre = isJunior
+        ? `Equipo ${juniorData.responsable.nombre}`.slice(0, 100)
+        : equipoData.nombre;
+      const equipoCapitan = isJunior ? juniorData.responsable.nombre : equipoData.capitan;
+      const equipoEmail = isJunior ? juniorData.responsable.email : equipoData.email;
+      const equipoContacto = isJunior ? juniorData.responsable.telefono : equipoData.contacto;
+
       const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString();
       const { data: recentTeams } = await supabase
         .from("participantes")
@@ -340,7 +363,7 @@ export default function Inscripcion() {
         .gte("equipos.created_at", oneMinuteAgo);
 
       const reusable = (recentTeams || []).find(
-        (p: any) => p.equipos?.nombre === equipoData.nombre
+        (p: any) => p.equipos?.nombre === equipoNombre
       );
 
       if (reusable) {
@@ -352,10 +375,10 @@ export default function Inscripcion() {
           .from("equipos")
           .insert({
             id: equipoId,
-            nombre: equipoData.nombre,
-            capitan: equipoData.capitan,
-            email: equipoData.email,
-            contacto: equipoData.contacto,
+            nombre: equipoNombre,
+            capitan: equipoCapitan,
+            email: equipoEmail,
+            contacto: equipoContacto,
             permiso_num: equipoData.permisoNum || 'N/A',
             permiso_vigencia: equipoData.permisoVigencia || new Date().toISOString().split('T')[0],
             permiso_foto_url: permisoFotoUrl,
@@ -364,17 +387,37 @@ export default function Inscripcion() {
         if (equipoError) throw equipoError;
       }
 
-      // 4. Calcular total usando precio vigente o base
+      // 4. Calcular total
       const pollas = pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id));
-      const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
+      const totalPollas = isJunior ? 0 : pollas.reduce((sum, p) => sum + p.monto, 0);
       const costoInscripcion = getCostoInscripcion();
-      const subtotal = costoInscripcion + totalPollas;
+      const numParticipantes = isJunior ? Math.max(1, juniorData.participantes.length) : 1;
+      const subtotal = isJunior
+        ? costoInscripcion * numParticipantes
+        : costoInscripcion + totalPollas;
 
       // Calcular comisión de Stripe si aplica (3.6% + $3 MXN + IVA)
       const total = metodo === "stripe" ? Math.ceil((subtotal + 348) / 0.95824) : subtotal;
       const comisionStripe = total - subtotal;
 
-      // 5. Crear participantes PRIMERO (RLS de inscripciones requiere ser team_member)
+      // 6. Crear inscripción PRIMERO (necesitamos su id para vincular a participantes JUNIOR)
+      const { data: inscripcion, error: inscripcionError } = await supabase
+        .from("inscripciones")
+        .insert({
+          equipo_id: equipoId,
+          torneo_id: torneoActivo.id,
+          total,
+          metodo_pago: metodo,
+          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
+          ficha_url: comprobanteUrl,
+          modalidad_participacion: isJunior ? (juniorData.modalidadParticipacion || null) : null,
+        } as any)
+        .select()
+        .single();
+
+      if (inscripcionError) throw inscripcionError;
+
+      // 5. Crear participantes
       const { count: existingParticipantes } = await supabase
         .from("participantes")
         .select("*", { count: "exact", head: true })
@@ -383,31 +426,37 @@ export default function Inscripcion() {
       if (existingParticipantes && existingParticipantes > 0) {
         console.log(`Participantes ya existen para equipo ${equipoId} (${existingParticipantes}), saltando insert`);
       } else if (isJunior) {
-        // For Junior: create participant (child) + adult as two entries
-        const participantesJunior = [
-          {
-            equipo_id: equipoId,
-            nombre: equipoData.nombre,
-            rol_en_equipo: 'Participante',
-            telefono: equipoData.contacto,
-            email: equipoData.email,
-            acepta_reglamento: true,
-            user_id: user.id,
-          },
-          {
-            equipo_id: equipoId,
-            nombre: equipoData.capitan,
-            rol_en_equipo: 'Adulto Responsable',
-            telefono: equipoData.contacto,
-            email: equipoData.email,
-            acepta_reglamento: true,
-            user_id: null,
-          },
-        ];
+        // JUNIOR: 1 responsable (es_responsable=true, user_id=auth) + N participantes
+        const initialEstado = metodo === "stripe" ? "PENDIENTE" : "EN_REVISION";
+        const responsableInsert = {
+          equipo_id: equipoId,
+          nombre: juniorData.responsable.nombre,
+          rol_en_equipo: 'Adulto Responsable',
+          telefono: juniorData.responsable.telefono,
+          email: juniorData.responsable.email,
+          acepta_reglamento: true,
+          user_id: user.id,
+          es_responsable: true,
+          inscripcion_id: inscripcion.id,
+          estado_pago: initialEstado,
+        };
+        const participantesInsert = juniorData.participantes.map((p) => ({
+          equipo_id: equipoId,
+          nombre: p.nombre,
+          rol_en_equipo: 'Participante',
+          telefono: juniorData.responsable.telefono,
+          email: juniorData.responsable.email,
+          acepta_reglamento: true,
+          user_id: null,
+          es_responsable: false,
+          inscripcion_id: inscripcion.id,
+          estado_pago: initialEstado,
+          fecha_nacimiento: p.fecha_nacimiento || null,
+        }));
 
         const { error: participantesError } = await supabase
           .from("participantes")
-          .insert(participantesJunior);
+          .insert([responsableInsert, ...participantesInsert] as any);
 
         if (participantesError) throw participantesError;
       } else {
@@ -429,31 +478,16 @@ export default function Inscripcion() {
           email: p.email,
           acepta_reglamento: p.aceptaReglamento,
           user_id: index === linkedIndex ? user.id : null,
+          inscripcion_id: inscripcion.id,
+          estado_pago: metodo === "stripe" ? "PENDIENTE" : "EN_REVISION",
         }));
 
         const { error: participantesError } = await supabase
           .from("participantes")
-          .insert(participantesInsert);
+          .insert(participantesInsert as any);
 
         if (participantesError) throw participantesError;
       }
-
-      // 6. Crear inscripción (ahora RLS pasa porque user_id ya es team_member)
-      const { data: inscripcion, error: inscripcionError } = await supabase
-        .from("inscripciones")
-        .insert({
-          equipo_id: equipoId,
-          torneo_id: torneoActivo.id,
-          total,
-          metodo_pago: metodo,
-          estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
-          ficha_url: comprobanteUrl,
-          modalidad_participacion: isJunior ? (equipoData.modalidadParticipacion || null) : null,
-        } as any)
-        .select()
-        .single();
-
-      if (inscripcionError) throw inscripcionError;
 
       // 7. Crear inscripcion_pollas
       if (pollas.length > 0) {
@@ -482,19 +516,23 @@ export default function Inscripcion() {
           {
             price_data: {
               currency: 'mxn',
-              product_data: { name: inscNombre },
+              product_data: {
+                name: isJunior
+                  ? `${inscNombre} - Participante Junior`
+                  : inscNombre,
+              },
               unit_amount: inscMonto,
             },
-            quantity: 1,
+            quantity: isJunior ? numParticipantes : 1,
           },
-          ...pollas.map(p => ({
+          ...(isJunior ? [] : pollas.map(p => ({
             price_data: {
               currency: 'mxn',
               product_data: { name: `Polla: ${p.nombre}` },
               unit_amount: p.monto,
             },
             quantity: 1,
-          })),
+          }))),
         ];
 
         // Agregar comisión como line_item con price_data
@@ -888,7 +926,7 @@ export default function Inscripcion() {
               const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
               const steps = isJunior
                 ? [
-                    { id: "equipo", label: "Participante" },
+                    { id: "equipo", label: "Participantes" },
                     { id: "resumen", label: "Resumen" },
                     { id: "pago", label: "Pago" },
                   ]
@@ -918,21 +956,25 @@ export default function Inscripcion() {
           </div>
 
           {/* Step Content */}
-          {currentStep === "equipo" && (
+          {currentStep === "equipo" && (torneoActivo as any)?.modalidad === 'JUNIOR' ? (
+            <ParticipantesJuniorForm
+              initialData={juniorData}
+              onSubmit={(data) => {
+                setJuniorData(data);
+                setPollasSeleccionadas([]);
+                setCurrentStep("resumen");
+              }}
+            />
+          ) : currentStep === "equipo" ? (
             <EquipoForm 
               initialData={equipoData} 
               onSubmit={(data) => {
                 setEquipoData(data);
-                if ((torneoActivo as any)?.modalidad === 'JUNIOR') {
-                  setPollasSeleccionadas([]);
-                  setCurrentStep("resumen");
-                } else {
-                  setCurrentStep("participantes");
-                }
+                setCurrentStep("participantes");
               }}
               modalidadTorneo={(torneoActivo as any)?.modalidad || 'MARLIN'}
             />
-          )}
+          ) : null}
 
           {currentStep === "participantes" && (
             <ParticipantesForm
@@ -949,22 +991,58 @@ export default function Inscripcion() {
               torneo={torneoActivo}
               precioVigente={precioVigente}
               onSubmit={handlePollasSubmit}
-              onBack={() => setCurrentStep((torneoActivo as any)?.modalidad === 'JUNIOR' ? "equipo" : "participantes")}
+              onBack={() => setCurrentStep("participantes")}
             />
           )}
 
-          {currentStep === "resumen" && (
+          {currentStep === "resumen" && (torneoActivo as any)?.modalidad === 'JUNIOR' ? (
+            <ResumenCard>
+              <ResumenCardHeader>
+                <ResumenCardTitle>Resumen de Inscripción Junior</ResumenCardTitle>
+              </ResumenCardHeader>
+              <ResumenCardContent className="space-y-4">
+                <div>
+                  <h3 className="font-semibold mb-1">Adulto Responsable</h3>
+                  <p className="text-sm text-muted-foreground">{juniorData.responsable.nombre}</p>
+                  <p className="text-sm text-muted-foreground">{juniorData.responsable.email} • {juniorData.responsable.telefono}</p>
+                </div>
+                <Separator />
+                <div>
+                  <h3 className="font-semibold mb-2">Participantes ({juniorData.participantes.length})</h3>
+                  <ul className="text-sm space-y-1">
+                    {juniorData.participantes.map((p, i) => (
+                      <li key={i}>• {p.nombre}{p.fecha_nacimiento && ` (${p.fecha_nacimiento})`}</li>
+                    ))}
+                  </ul>
+                </div>
+                <Separator />
+                <div className="space-y-2">
+                  <div className="flex justify-between text-sm">
+                    <span>Inscripción × {juniorData.participantes.length} participante(s)</span>
+                    <span className="font-medium">${(calcularTotal() / 100).toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    La comisión por procesamiento se aplica solo si pagas con tarjeta y se calcula en el siguiente paso.
+                  </p>
+                </div>
+                <div className="flex justify-between pt-4">
+                  <Button variant="outline" onClick={() => setCurrentStep("equipo")} disabled={loading}>Atrás</Button>
+                  <Button onClick={handleResumenContinue} disabled={loading}>Continuar</Button>
+                </div>
+              </ResumenCardContent>
+            </ResumenCard>
+          ) : currentStep === "resumen" ? (
             <ResumenInscripcion
               equipo={equipoData}
               participantes={participantes}
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
               torneo={torneoActivo}
               precioVigente={precioVigente}
-              onBack={() => setCurrentStep((torneoActivo as any)?.modalidad === 'JUNIOR' ? "equipo" : "pollas")}
+              onBack={() => setCurrentStep("pollas")}
               onSubmit={handleResumenContinue}
               loading={loading}
             />
-          )}
+          ) : null}
 
           {currentStep === "pago" && (
             <MetodoPagoSelection

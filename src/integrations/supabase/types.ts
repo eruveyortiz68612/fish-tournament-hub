@@ -141,6 +141,7 @@ export type Database = {
           longitud_in: number | null
           media_url: string | null
           motivo_rechazo: string | null
+          participante_id: string | null
           peso_lb: number | null
           puntos: number | null
           tag: boolean | null
@@ -158,6 +159,7 @@ export type Database = {
           longitud_in?: number | null
           media_url?: string | null
           motivo_rechazo?: string | null
+          participante_id?: string | null
           peso_lb?: number | null
           puntos?: number | null
           tag?: boolean | null
@@ -175,6 +177,7 @@ export type Database = {
           longitud_in?: number | null
           media_url?: string | null
           motivo_rechazo?: string | null
+          participante_id?: string | null
           peso_lb?: number | null
           puntos?: number | null
           tag?: boolean | null
@@ -806,10 +809,15 @@ export type Database = {
       participantes: {
         Row: {
           acepta_reglamento: boolean
+          agregado_post_inscripcion: boolean
           created_at: string
           email: string | null
           equipo_id: string
+          es_responsable: boolean
+          estado_pago: string
+          fecha_nacimiento: string | null
           id: string
+          inscripcion_id: string | null
           nombre: string
           rol_en_equipo: string
           telefono: string | null
@@ -817,10 +825,15 @@ export type Database = {
         }
         Insert: {
           acepta_reglamento?: boolean
+          agregado_post_inscripcion?: boolean
           created_at?: string
           email?: string | null
           equipo_id: string
+          es_responsable?: boolean
+          estado_pago?: string
+          fecha_nacimiento?: string | null
           id?: string
+          inscripcion_id?: string | null
           nombre: string
           rol_en_equipo: string
           telefono?: string | null
@@ -828,10 +841,15 @@ export type Database = {
         }
         Update: {
           acepta_reglamento?: boolean
+          agregado_post_inscripcion?: boolean
           created_at?: string
           email?: string | null
           equipo_id?: string
+          es_responsable?: boolean
+          estado_pago?: string
+          fecha_nacimiento?: string | null
           id?: string
+          inscripcion_id?: string | null
           nombre?: string
           rol_en_equipo?: string
           telefono?: string | null
