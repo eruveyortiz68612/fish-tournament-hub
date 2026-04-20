@@ -246,10 +246,10 @@ export function MetodoPagoSelection({
         )}
 
         <div className="flex justify-between pt-4">
-          <Button variant="outline" onClick={onBack} disabled={loading}>
+          <Button variant="outline" onClick={onBack} disabled={loading || converting}>
             Atrás
           </Button>
-          <Button onClick={handleSubmit} disabled={loading}>
+          <Button onClick={handleSubmit} disabled={loading || converting}>
             {loading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
