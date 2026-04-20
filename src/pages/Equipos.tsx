@@ -513,6 +513,33 @@ const Equipos = () => {
                         </div>
                       )}
 
+                      {/* Acciones admin: Reenviar link de pago Stripe */}
+                      {canRefund &&
+                        selectedInscripcion.estado_pago === "PENDIENTE_PAGO" &&
+                        selectedInscripcion.metodo_pago === "stripe" && (
+                          <div className="mt-6 pt-4 border-t border-warning/20">
+                            <p className="text-xs text-muted-foreground mb-2 font-medium">
+                              Acciones de administrador
+                            </p>
+                            <Button
+                              variant="default"
+                              size="sm"
+                              onClick={() => handleResendPaymentLink(selectedInscripcion)}
+                              disabled={resendingPayLink}
+                            >
+                              {resendingPayLink ? (
+                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                              ) : (
+                                <Send className="h-4 w-4 mr-2" />
+                              )}
+                              Generar y copiar link de pago
+                            </Button>
+                            <p className="text-xs text-muted-foreground mt-2">
+                              Se abrirá el checkout en una pestaña nueva y se copiará el link al portapapeles para enviarlo al capitán.
+                            </p>
+                          </div>
+                        )}
+
                       {/* Acciones admin: Reembolsar Stripe */}
                       {canRefund &&
                         selectedInscripcion.estado_pago === "PAGADO" &&
