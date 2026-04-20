@@ -11,7 +11,10 @@ import { ParticipantesForm } from "@/components/inscripcion/ParticipantesForm";
 import { PollasSelection } from "@/components/inscripcion/PollasSelection";
 import { ResumenInscripcion } from "@/components/inscripcion/ResumenInscripcion";
 import { MetodoPagoSelection } from "@/components/inscripcion/MetodoPagoSelection";
+import { PaymentProgressOverlay } from "@/components/inscripcion/PaymentProgressOverlay";
 import { Badge } from "@/components/ui/badge";
+
+type PaymentStep = "uploading" | "creating" | "linking" | "opening" | "waiting" | "blocked";
 
 type Step = "equipo" | "participantes" | "pollas" | "resumen" | "pago";
 
@@ -38,6 +41,11 @@ export default function Inscripcion() {
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
   const [precioVigente, setPrecioVigente] = useState<PrecioEscalonado | null>(null);
   const submittingRef = useRef(false);
+  const [paymentOverlay, setPaymentOverlay] = useState<{ open: boolean; step: PaymentStep; fallbackUrl: string | null }>({
+    open: false,
+    step: "creating",
+    fallbackUrl: null,
+  });
   // Datos del formulario
   const [equipoData, setEquipoData] = useState({
     nombre: "",
@@ -275,6 +283,7 @@ export default function Inscripcion() {
     }
     submittingRef.current = true;
     setLoading(true);
+    setPaymentOverlay({ open: true, step: "uploading", fallbackUrl: null });
     try {
       // 1. Subir foto del permiso si existe
       let permisoFotoUrl = null;
@@ -319,6 +328,7 @@ export default function Inscripcion() {
       }
 
       // 3. Crear o reutilizar equipo (reusa si ya hay uno reciente del mismo usuario con el mismo nombre)
+      setPaymentOverlay((p) => ({ ...p, step: "creating" }));
       const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
       let equipoId: string;
 
@@ -501,6 +511,7 @@ export default function Inscripcion() {
           });
         }
 
+        setPaymentOverlay((p) => ({ ...p, step: "linking" }));
         const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
           "create-checkout",
           {
@@ -522,21 +533,32 @@ export default function Inscripcion() {
         }
 
         // Abrir Stripe Checkout en nueva pestaña
+        setPaymentOverlay((p) => ({ ...p, step: "opening" }));
         const paymentWindow = window.open(checkoutData.url, '_blank');
-        
-        if (!paymentWindow) {
-          throw new Error("Por favor, permite ventanas emergentes para procesar el pago");
+
+        // Detectar popup bloqueado tras breve delay (algunos navegadores devuelven objeto truthy pero cerrado)
+        await new Promise((r) => setTimeout(r, 600));
+
+        const blocked = !paymentWindow || paymentWindow.closed || typeof paymentWindow.closed === "undefined";
+
+        if (blocked) {
+          // Mostrar fallback con botón directo (gesto del usuario podrá abrirlo)
+          setPaymentOverlay({ open: true, step: "blocked", fallbackUrl: checkoutData.url });
+          // No liberamos submittingRef: evita que el usuario reintente todo el flow
+          // Pero sí permitimos que cierre el overlay navegando manualmente desde el botón
+          setLoading(false);
+          return;
         }
-        
-        toast.success("Redirigiendo a la página de pago...");
+
+        toast.success("Página de pago abierta en otra pestaña");
+        // Redirigir esta pestaña al estado de espera para que el usuario NO re-clique en el form
+        // submittingRef se mantiene true durante la navegación; setLoading lo limpiamos al navegar
         setLoading(false);
-        submittingRef.current = false;
-        
-        setTimeout(() => {
-          toast.info("Completa el pago en la ventana que se abrió");
-        }, 1000);
+        navigate(`/inscripcion-pendiente?inscripcion_id=${inscripcion.id}&metodo=stripe`);
+        return;
       } else {
         // Transferencia bancaria - mostrar mensaje de espera
+        setPaymentOverlay({ open: false, step: "creating", fallbackUrl: null });
         toast.success("¡Inscripción enviada! Tu comprobante está en revisión.");
         navigate("/inscripcion-pendiente");
       }
@@ -551,6 +573,7 @@ export default function Inscripcion() {
       }
       setLoading(false);
       submittingRef.current = false;
+      setPaymentOverlay({ open: false, step: "creating", fallbackUrl: null });
     }
   };
 
@@ -953,6 +976,11 @@ export default function Inscripcion() {
           )}
         </div>
       </div>
+      <PaymentProgressOverlay
+        open={paymentOverlay.open}
+        step={paymentOverlay.step}
+        fallbackUrl={paymentOverlay.fallbackUrl}
+      />
     </Layout>
   );
 }
