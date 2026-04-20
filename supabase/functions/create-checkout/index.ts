@@ -17,18 +17,24 @@ serve(async (req) => {
     Deno.env.get("SUPABASE_ANON_KEY") ?? ""
   );
 
+  // Service-role client to update inscripciones.referencia (bypass RLS)
+  const supabaseAdmin = createClient(
+    Deno.env.get("SUPABASE_URL") ?? "",
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+  );
+
   try {
     const authHeader = req.headers.get("Authorization")!;
     const token = authHeader.replace("Bearer ", "");
     const { data } = await supabaseClient.auth.getUser(token);
     const user = data.user;
-    
+
     if (!user?.email) {
       throw new Error("Usuario no autenticado");
     }
 
     const { inscripcionId, line_items } = await req.json();
-    
+
     if (!inscripcionId || !line_items || line_items.length === 0) {
       throw new Error("Datos de inscripción inválidos");
     }
@@ -36,6 +42,30 @@ serve(async (req) => {
     const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") || "", {
       apiVersion: "2025-08-27.basil",
     });
+
+    // IDEMPOTENCY: buscar sesión abierta existente para esta inscripción antes de crear otra
+    try {
+      const existing = await stripe.checkout.sessions.search({
+        query: `metadata['inscripcion_id']:'${inscripcionId}' AND status:'open'`,
+        limit: 1,
+      });
+
+      if (existing.data.length > 0) {
+        const existingSession = existing.data[0];
+        // Verificar que no haya expirado y que tenga URL utilizable
+        const notExpired = !existingSession.expires_at || existingSession.expires_at * 1000 > Date.now();
+        if (existingSession.url && notExpired) {
+          console.log("Reutilizando checkout session existente:", existingSession.id);
+          return new Response(
+            JSON.stringify({ url: existingSession.url, sessionId: existingSession.id, reused: true }),
+            { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+          );
+        }
+      }
+    } catch (searchError) {
+      // Si search falla (p.ej. cuenta sin acceso a search API), continuamos creando una nueva
+      console.warn("No se pudo buscar sesiones existentes, creando una nueva:", searchError);
+    }
 
     // Buscar o crear cliente de Stripe
     const customers = await stripe.customers.list({ email: user.email, limit: 1 });
@@ -60,7 +90,17 @@ serve(async (req) => {
 
     console.log("Checkout session created:", session.id);
 
-    return new Response(JSON.stringify({ url: session.url, sessionId: session.id }), {
+    // Guardar session.id en inscripciones.referencia para reintentos
+    try {
+      await supabaseAdmin
+        .from("inscripciones")
+        .update({ referencia: session.id })
+        .eq("id", inscripcionId);
+    } catch (updateError) {
+      console.warn("No se pudo guardar session.id en inscripcion:", updateError);
+    }
+
+    return new Response(JSON.stringify({ url: session.url, sessionId: session.id, reused: false }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,
     });
