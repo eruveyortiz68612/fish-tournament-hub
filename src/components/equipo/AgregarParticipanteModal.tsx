@@ -84,6 +84,7 @@ export function AgregarParticipanteModal({
           metodo_pago: metodo,
           estado_pago: metodo === "stripe" ? "PENDIENTE_PAGO" : "EN_REVISION",
           ficha_url: comprobanteUrl,
+          agregado_post_inscripcion: true,
         } as any)
         .select()
         .single();
