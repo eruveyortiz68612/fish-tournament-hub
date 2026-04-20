@@ -22,6 +22,7 @@ export default function RegistrarCaptura() {
   const [equipoId, setEquipoId] = useState<string | null>(null);
   const [offlineCapturas, setOfflineCapturas] = useState<any[]>([]);
   const [loadingEquipo, setLoadingEquipo] = useState(true);
+  const [participantesEquipo, setParticipantesEquipo] = useState<Array<{ id: string; nombre: string }>>([]);
 
   const {
     user,
@@ -45,6 +46,7 @@ export default function RegistrarCaptura() {
     tag: false,
     tipo: "PESAJE" as "PESAJE" | "LIBERACION",
     longitud_in: "",
+    participante_id: "" as string,
   });
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [uploading, setUploading] = useState(false);
