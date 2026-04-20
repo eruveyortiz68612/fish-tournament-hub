@@ -93,7 +93,7 @@ const Auth = () => {
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
@@ -103,7 +103,16 @@ const Auth = () => {
       });
 
       if (error) throw error;
-      
+
+      // Con auto-confirm activo, signUp devuelve sesión activa: redirigimos directo.
+      if (data.session) {
+        const credHash = await hashCredentials(email, password);
+        await offlineDB.saveCredentialHash(email, credHash);
+        toast.success("¡Bienvenido! Cuenta creada e iniciada sesión.");
+        navigate("/");
+        return;
+      }
+
       toast.success("Cuenta creada exitosamente. Ya puedes iniciar sesión.");
       setEmail("");
       setPassword("");
