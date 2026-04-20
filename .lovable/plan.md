@@ -1,55 +1,70 @@
 
 
-## Respuesta y plan: caso Mía Uribesalgo Capellini
+## Plan: Evitar duplicación de participantes en reintentos de inscripción
 
-### Estado actual confirmado en BD
+### Diagnóstico
 
-- **Equipo**: Mía Uribesalgo Capellini (Torneo MDG Jr 2026)
-- **Capitán**: José Gabriel Uribesalgo · `gabrieluribesalgo@gmail.com`
-- **Inscripción**: `2a8c8a03-9774-4725-9cf9-7b8bfa900325`
-- **Estado**: `PENDIENTE_PAGO`, método `stripe`, total $1,308.11
-- **Creada**: 13 abr 2026
-- **Cierre de inscripciones del torneo**: 25 abr 2026 06:00 UTC (todavía hay tiempo)
-- **No hay Payment Intent en Stripe** asociado a esta inscripción (verificado con búsqueda en logs y referencia NULL).
+Caso real: equipo "Alfonso Diaz Hernandez" (id `388f3dd4...`), torneo Junior. El usuario hizo clic en "Pagar con Stripe" 4 veces (timestamps 00:02:06, :20, :24, :38). Resultado:
+- ✅ 1 sola inscripción (unique index `uniq_inscripcion_activa_por_equipo_torneo` la protege)
+- ✅ 1 solo equipo (lógica de "reuse" en líneas 325-355 funciona)
+- ❌ **8 participantes** (2 reales × 4 inserts) — no hay protección de duplicado
 
-### Respuesta a tu pregunta
+### Causa raíz
 
-**Sí, hay que dejar vivo el registro.** El flujo actual ya soporta exactamente lo que describes:
+En `src/pages/Inscripcion.tsx`, el flow `handleMetodoPagoSubmit`:
+1. Inserta participantes (líneas 358-412) **antes** de crear la inscripción.
+2. Cuando el insert de inscripción falla por unique index (líneas 425-439), los participantes **ya quedaron insertados**.
+3. En el siguiente clic, el `equipo_id` se reutiliza, pero los participantes se vuelven a insertar (no hay check).
 
-1. El equipo está creado y la inscripción registrada como `PENDIENTE_PAGO`.
-2. Cuando José Gabriel (o cualquier participante registrado del equipo) inicie sesión, en `/mi-equipo` o `/inscripcion-pendiente` verá un botón **"Pagar ahora"** que abre Stripe Checkout reusando la misma inscripción.
-3. Al completar el pago, el webhook `stripe-webhook` (ahora sí está activo) cambia `estado_pago → PAGADO`, vincula el `payment_intent` y registra el ingreso automáticamente.
-4. Si por alguna razón el webhook fallara, tienes el botón **"Reconciliar Stripe"** en Admin que rescata cualquier pago huérfano.
+El `submittingRef` solo bloquea clics simultáneos en el mismo render, no clics sucesivos cuando el usuario esperó a que el botón se reactivara (caso típico cuando el popup de Stripe no abrió o lo cerró).
 
-### Acción recomendada (sin cambios de código)
+### Cambios
 
-**No reembolsar, no eliminar, no rechazar.** Solo notificar al capitán por WhatsApp/email con el link para completar pago antes del 25 abr.
+**1. Limpieza de datos (migración SQL)** — eliminar 6 participantes duplicados del equipo `388f3dd4-3408-4e7a-8427-2c9507ad788a`, conservando los 2 más antiguos (Alfonso Diaz Hernandez `18714ed4` y Alfonso Diaz Barquin `4ec7e65c`):
 
-### Verificación que voy a hacer al pasar a default mode
+```sql
+DELETE FROM participantes
+WHERE equipo_id = '388f3dd4-3408-4e7a-8427-2c9507ad788a'
+  AND id NOT IN (
+    '18714ed4-22ec-43ce-b4b6-81376540f081',
+    '4ec7e65c-30d4-41cf-8c13-6a9fbb481c08'
+  );
+```
 
-Quiero confirmar 3 cosas en código antes de cerrar esto, por si hay algo que ajustar:
+**2. Prevención en código (`src/pages/Inscripcion.tsx`)**
 
-1. **`InscripcionPendiente.tsx` / `MiEquipo.tsx`** — confirmar que el botón "Pagar ahora" para inscripciones Stripe pendientes funciona y reusa la misma `inscripcion_id` (no crea una nueva, lo que generaría duplicado como pasó con Nicolás).
-2. **`create-checkout/index.ts`** — confirmar que detecta inscripciones existentes en `PENDIENTE_PAGO` del mismo equipo+torneo y reusa en vez de crear nueva.
-3. **Email/WhatsApp recordatorio** — verificar si existe función para reenviar el link de pago al capitán; si no, exponer botón en Admin "Reenviar link de pago" sobre inscripciones `PENDIENTE_PAGO` Stripe.
+Antes de insertar participantes (líneas 358-412), verificar si ya existen para ese `equipo_id`:
 
-### Mejora propuesta (opcional, pequeña)
+```ts
+const { count: existingCount } = await supabase
+  .from("participantes")
+  .select("*", { count: "exact", head: true })
+  .eq("equipo_id", equipoId);
 
-Agregar en el panel admin de `/equipos`, sobre cada inscripción `PENDIENTE_PAGO` con `metodo_pago = 'stripe'`:
-- Botón **"Reenviar link de pago"** → genera un nuevo Stripe Checkout sobre la misma `inscripcion_id` y manda email + WhatsApp al capitán con el link.
-- Mostrar **"Cierre en X días"** como alerta si faltan ≤3 días para el cierre del torneo y sigue sin pagar.
+if (existingCount && existingCount > 0) {
+  console.log("Participantes ya existen para este equipo, saltando insert");
+} else {
+  // insert actual...
+}
+```
 
-Esto cierra el loop sin que el equipo tenga que adivinar dónde retomar el pago.
+Aplicar tanto en la rama Junior (línea 358) como en la rama normal (línea 386).
 
-### Archivos a tocar (si apruebas la mejora opcional)
+**3. Reordenar el flow para que la inscripción sea lo primero (defensa adicional)**
 
-- `src/pages/Equipos.tsx` — botón "Reenviar link de pago" en menú admin sobre Stripe pendientes.
-- `supabase/functions/create-checkout/index.ts` — aceptar param `inscripcion_id` para reusar en vez de crear nueva (verificar si ya lo hace).
-- Reusar `enviar-confirmacion-inscripcion` o crear `enviar-link-pago` para email + WhatsApp con el link.
+Reorganizar `handleMetodoPagoSubmit` para crear la inscripción **inmediatamente después** del equipo, y solo crear participantes si la inscripción se creó exitosamente. Esto previene que un fallo de unique index deje participantes huérfanos.
 
-### Lo que NO se va a hacer
+Orden actual: equipo → participantes → inscripción → pollas → checkout
+Orden nuevo: equipo → **inscripción** → participantes → pollas → checkout
 
-- No se reembolsa nada (no hay nada que reembolsar — no hubo cobro).
-- No se elimina el equipo ni la inscripción.
-- No se cambia el estado manualmente.
+### Archivos a tocar
+
+- `supabase/migrations/<nuevo>.sql` — eliminar 6 participantes duplicados del equipo de Alfonso.
+- `src/pages/Inscripcion.tsx` — agregar check de participantes existentes antes del insert + reordenar flow para crear inscripción antes que participantes.
+
+### Lo que NO se hará
+
+- No se agrega unique constraint en `participantes(equipo_id, nombre)` — algunos torneos podrían tener legítimamente dos personas con el mismo nombre. La defensa por código es suficiente.
+- No se modifica la lógica de reuse de equipo (ya funciona bien).
+- No se toca el `submittingRef` (cumple su propósito para clicks instantáneos).
 
