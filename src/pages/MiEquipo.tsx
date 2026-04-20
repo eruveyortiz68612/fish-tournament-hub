@@ -427,24 +427,58 @@ const MiEquipo = () => {
           {/* Participantes */}
           <Card>
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Users className="h-5 w-5 text-primary" />
-                Participantes ({participantes.length})
-              </CardTitle>
+              <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div>
+                  <CardTitle className="flex items-center gap-2">
+                    <Users className="h-5 w-5 text-primary" />
+                    Participantes ({participantes.length})
+                  </CardTitle>
+                  {inscripcion?.torneo.modalidad === 'JUNIOR' && (
+                    <p className="text-sm text-muted-foreground mt-1">
+                      {participantes.filter(p => p.estado_pago === 'PAGADO').length} activos · {participantes.filter(p => p.estado_pago !== 'PAGADO').length} pendientes
+                    </p>
+                  )}
+                </div>
+                {inscripcion?.torneo.modalidad === 'JUNIOR' &&
+                  isResponsable &&
+                  !inscripcion?.torneo.cerrado_capturas &&
+                  !inscripcion?.torneo.finalizado && (
+                    <Button size="sm" onClick={() => setShowAgregarModal(true)}>
+                      <UserPlus className="mr-2 h-4 w-4" />
+                      Agregar participante
+                    </Button>
+                  )}
+              </div>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
-                {participantes.map((participante, index) => (
-                  <div key={participante.id}>
-                    <div className="flex items-center justify-between py-2">
-                      <div>
-                        <p className="font-medium">{participante.nombre}</p>
-                        <p className="text-sm text-muted-foreground">{participante.rol_en_equipo}</p>
+                {participantes.map((participante, index) => {
+                  const estado = participante.estado_pago || 'PAGADO';
+                  const isJunior = inscripcion?.torneo.modalidad === 'JUNIOR';
+                  return (
+                    <div key={participante.id}>
+                      <div className="flex items-center justify-between py-2 gap-3">
+                        <div className="min-w-0">
+                          <p className="font-medium flex items-center gap-2 flex-wrap">
+                            {participante.nombre}
+                            {participante.es_responsable && (
+                              <Badge variant="outline" className="text-xs">Responsable</Badge>
+                            )}
+                          </p>
+                          <p className="text-sm text-muted-foreground">{participante.rol_en_equipo}</p>
+                        </div>
+                        {isJunior && (
+                          <Badge
+                            variant={estado === 'PAGADO' ? 'default' : estado === 'RECHAZADO' ? 'destructive' : 'secondary'}
+                          >
+                            {estado === 'PAGADO' ? 'Pagado' : estado === 'EN_REVISION' ? 'En revisión' : estado === 'RECHAZADO' ? 'Rechazado' : 'Pendiente'}
+                          </Badge>
+                        )}
                       </div>
+                      {index < participantes.length - 1 && <Separator />}
                     </div>
-                    {index < participantes.length - 1 && <Separator />}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </CardContent>
           </Card>
