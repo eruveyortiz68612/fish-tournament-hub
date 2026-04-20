@@ -23,32 +23,82 @@ export function MetodoPagoSelection({
   const [metodoPago, setMetodoPago] = useState<"stripe" | "transferencia">("transferencia");
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [converting, setConverting] = useState(false);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const isHeicFile = (file: File) => {
+    const mime = file.type.toLowerCase();
+    const name = file.name.toLowerCase();
+    return (
+      mime === "image/heic" ||
+      mime === "image/heif" ||
+      name.endsWith(".heic") ||
+      name.endsWith(".heif")
+    );
+  };
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      // Validate file size (max 10MB)
-      if (file.size > 10 * 1024 * 1024) {
-        toast.error("El archivo no puede exceder 10MB");
+    if (!file) return;
+
+    // Validate file size (max 10MB) — applies to original upload
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error("El archivo no puede exceder 10MB");
+      return;
+    }
+
+    let finalFile = file;
+
+    // Convert HEIC/HEIF (iPhone photos) to JPG client-side
+    if (isHeicFile(file)) {
+      setConverting(true);
+      const loadingToast = toast.loading("Convirtiendo imagen de iPhone… esto puede tardar unos segundos");
+      try {
+        const heic2any = (await import("heic2any")).default;
+        const convertedBlob = await heic2any({
+          blob: file,
+          toType: "image/jpeg",
+          quality: 0.85,
+        });
+        const blob = Array.isArray(convertedBlob) ? convertedBlob[0] : convertedBlob;
+
+        if (blob.size > 10 * 1024 * 1024) {
+          toast.dismiss(loadingToast);
+          toast.error("La imagen convertida supera los 10MB. Usa una foto de menor resolución.");
+          setConverting(false);
+          return;
+        }
+
+        const baseName = file.name.replace(/\.(heic|heif)$/i, "") || "comprobante";
+        finalFile = new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+        toast.dismiss(loadingToast);
+        toast.success("Imagen convertida correctamente");
+      } catch (err) {
+        console.error("HEIC conversion failed:", err);
+        toast.dismiss(loadingToast);
+        toast.error(
+          "No pudimos convertir tu imagen HEIC. Convierte a JPG desde tu iPhone (Ajustes → Cámara → Formatos → Más compatible) o usa otra foto."
+        );
+        setConverting(false);
         return;
       }
-
-      // Validate file type
+      setConverting(false);
+    } else {
+      // Validate file type for non-HEIC uploads
       const validTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
       if (!validTypes.includes(file.type)) {
-        toast.error("Solo se aceptan imágenes (JPG, PNG, WEBP) o PDF");
+        toast.error("Solo se aceptan imágenes (JPG, PNG, WEBP, HEIC) o PDF");
         return;
       }
+    }
 
-      setComprobanteFile(file);
-      
-      // Create preview for images
-      if (file.type.startsWith("image/")) {
-        const url = URL.createObjectURL(file);
-        setPreviewUrl(url);
-      } else {
-        setPreviewUrl(null);
-      }
+    setComprobanteFile(finalFile);
+
+    // Create preview for images
+    if (finalFile.type.startsWith("image/")) {
+      const url = URL.createObjectURL(finalFile);
+      setPreviewUrl(url);
+    } else {
+      setPreviewUrl(null);
     }
   };
 
@@ -160,14 +210,19 @@ export function MetodoPagoSelection({
                   <Input
                     id="comprobante"
                     type="file"
-                    accept="image/*,.pdf"
+                    accept="image/*,.heic,.heif,.pdf"
                     onChange={handleFileChange}
                     className="flex-1"
+                    disabled={converting}
                   />
-                  <Upload className="h-5 w-5 text-muted-foreground" />
+                  {converting ? (
+                    <Loader2 className="h-5 w-5 text-muted-foreground animate-spin" />
+                  ) : (
+                    <Upload className="h-5 w-5 text-muted-foreground" />
+                  )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Formatos aceptados: JPG, PNG, WEBP, PDF. Máximo 10MB.
+                  Formatos aceptados: JPG, PNG, WEBP, HEIC (iPhone), PDF. Máximo 10MB.
                 </p>
 
                 {previewUrl && (
@@ -191,10 +246,10 @@ export function MetodoPagoSelection({
         )}
 
         <div className="flex justify-between pt-4">
-          <Button variant="outline" onClick={onBack} disabled={loading}>
+          <Button variant="outline" onClick={onBack} disabled={loading || converting}>
             Atrás
           </Button>
-          <Button onClick={handleSubmit} disabled={loading}>
+          <Button onClick={handleSubmit} disabled={loading || converting}>
             {loading ? (
               <>
                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
