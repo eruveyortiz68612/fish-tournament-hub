@@ -59,6 +59,8 @@ const Finanzas = () => {
   const [deleteDialog, setDeleteDialog] = useState<{ open: boolean; type: string; id: string }>({ open: false, type: "", id: "" });
   const [downloadingRecibos, setDownloadingRecibos] = useState(false);
   const [downloadingReciboId, setDownloadingReciboId] = useState<string | null>(null);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+  const [nowTick, setNowTick] = useState(Date.now());
 
   const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
