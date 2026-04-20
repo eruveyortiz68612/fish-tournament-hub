@@ -976,6 +976,11 @@ export default function Inscripcion() {
           )}
         </div>
       </div>
+      <PaymentProgressOverlay
+        open={paymentOverlay.open}
+        step={paymentOverlay.step}
+        fallbackUrl={paymentOverlay.fallbackUrl}
+      />
     </Layout>
   );
 }
