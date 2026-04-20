@@ -549,6 +549,7 @@ export type Database = {
       }
       inscripciones: {
         Row: {
+          agregado_post_inscripcion: boolean
           created_at: string
           equipo_id: string
           estado_pago: Database["public"]["Enums"]["estado_pago"]
@@ -563,6 +564,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          agregado_post_inscripcion?: boolean
           created_at?: string
           equipo_id: string
           estado_pago?: Database["public"]["Enums"]["estado_pago"]
@@ -577,6 +579,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          agregado_post_inscripcion?: boolean
           created_at?: string
           equipo_id?: string
           estado_pago?: Database["public"]["Enums"]["estado_pago"]
