@@ -672,25 +672,28 @@ const Admin = () => {
                       <TableCell>{profile.email}</TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-2">
-                          {roleRecords.length === 0 ? (
-                            <Badge variant="outline" className="text-xs">Sin roles</Badge>
-                          ) : (
-                            roleRecords.map((roleRecord) => (
-                              <div key={roleRecord.id} className="flex items-center gap-1">
-                                <Badge variant={getRoleBadgeVariant(roleRecord.role)} className="text-xs">
-                                  {roleRecord.role}
-                                </Badge>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-5 w-5"
-                                  onClick={() => removeRole(roleRecord.id)}
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </Button>
-                              </div>
-                            ))
-                          )}
+                          {roleRecords.map((roleRecord) => (
+                            <div key={roleRecord.id} className="flex items-center gap-1">
+                              <Badge variant={getRoleBadgeVariant(roleRecord.role)} className="text-xs">
+                                {roleRecord.role}
+                              </Badge>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-5 w-5"
+                                onClick={() => removeRole(roleRecord.id)}
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          ))}
+                          {participantUserIds.has(profile.user_id) ? (
+                            <Badge className="text-xs bg-blue-100 text-blue-800 hover:bg-blue-100 border-transparent">
+                              Participante
+                            </Badge>
+                          ) : roleRecords.length === 0 ? (
+                            <Badge variant="outline" className="text-xs">Invitado</Badge>
+                          ) : null}
                         </div>
                       </TableCell>
                       <TableCell>
