@@ -15,6 +15,9 @@ interface BootstrapState {
   isOnline: boolean;
   connectivityChecked: boolean;
   usedCache: boolean;
+  // Diagnostics
+  hasInternet: boolean; // navigator.onLine OR any non-Supabase ping ok
+  serverReachable: boolean; // Supabase reachable
 }
 
 interface AppBootstrapContextValue extends BootstrapState {
