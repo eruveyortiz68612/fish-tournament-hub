@@ -400,7 +400,79 @@ export default function Inscripcion() {
       const total = metodo === "stripe" ? Math.ceil((subtotal + 348) / 0.95824) : subtotal;
       const comisionStripe = total - subtotal;
 
-      // 6. Crear inscripción PRIMERO (necesitamos su id para vincular a participantes JUNIOR)
+      // 5. Crear participantes PRIMERO (RLS de inscripciones requiere que exista al menos un participante con user_id = auth.uid() en el equipo)
+      const { count: existingParticipantes } = await supabase
+        .from("participantes")
+        .select("*", { count: "exact", head: true })
+        .eq("equipo_id", equipoId);
+
+      const initialEstado = metodo === "stripe" ? "PENDIENTE" : "EN_REVISION";
+
+      if (!existingParticipantes || existingParticipantes === 0) {
+        if (isJunior) {
+          // JUNIOR: 1 responsable (es_responsable=true, user_id=auth) + N participantes
+          const responsableInsert = {
+            equipo_id: equipoId,
+            nombre: juniorData.responsable.nombre,
+            rol_en_equipo: 'Adulto Responsable',
+            telefono: juniorData.responsable.telefono,
+            email: juniorData.responsable.email,
+            acepta_reglamento: true,
+            user_id: user.id,
+            es_responsable: true,
+            estado_pago: initialEstado,
+          };
+          const participantesInsert = juniorData.participantes.map((p) => ({
+            equipo_id: equipoId,
+            nombre: p.nombre,
+            rol_en_equipo: 'Participante',
+            telefono: juniorData.responsable.telefono,
+            email: juniorData.responsable.email,
+            acepta_reglamento: true,
+            user_id: null,
+            es_responsable: false,
+            estado_pago: initialEstado,
+            fecha_nacimiento: p.fecha_nacimiento || null,
+          }));
+
+          const { error: participantesError } = await supabase
+            .from("participantes")
+            .insert([responsableInsert, ...participantesInsert] as any);
+
+          if (participantesError) throw participantesError;
+        } else {
+          const normalize = (s: string) => s.trim().toLowerCase();
+          const linkedIndex = (() => {
+            const capitan = normalize(equipoData.capitan || "");
+            const byName = participantes.findIndex((p) => normalize(p.nombre || "") === capitan);
+            if (byName >= 0) return byName;
+            const byRole = participantes.findIndex((p) => (p.rol || "").toLowerCase().includes("capit"));
+            if (byRole >= 0) return byRole;
+            return 0;
+          })();
+
+          const participantesInsert = participantes.map((p, index) => ({
+            equipo_id: equipoId,
+            nombre: p.nombre,
+            rol_en_equipo: p.rol,
+            telefono: p.telefono,
+            email: p.email,
+            acepta_reglamento: p.aceptaReglamento,
+            user_id: index === linkedIndex ? user.id : null,
+            estado_pago: initialEstado,
+          }));
+
+          const { error: participantesError } = await supabase
+            .from("participantes")
+            .insert(participantesInsert as any);
+
+          if (participantesError) throw participantesError;
+        }
+      } else {
+        console.log(`Participantes ya existen para equipo ${equipoId} (${existingParticipantes}), saltando insert`);
+      }
+
+      // 6. Crear inscripción (ahora que ya hay participante con user_id = auth.uid(), la RLS pasa)
       const { data: inscripcion, error: inscripcionError } = await supabase
         .from("inscripciones")
         .insert({
@@ -417,76 +489,15 @@ export default function Inscripcion() {
 
       if (inscripcionError) throw inscripcionError;
 
-      // 5. Crear participantes
-      const { count: existingParticipantes } = await supabase
+      // 6b. Vincular inscripcion_id a los participantes recién creados (los que no estén vinculados aún)
+      const { error: linkError } = await supabase
         .from("participantes")
-        .select("*", { count: "exact", head: true })
-        .eq("equipo_id", equipoId);
+        .update({ inscripcion_id: inscripcion.id } as any)
+        .eq("equipo_id", equipoId)
+        .is("inscripcion_id", null);
 
-      if (existingParticipantes && existingParticipantes > 0) {
-        console.log(`Participantes ya existen para equipo ${equipoId} (${existingParticipantes}), saltando insert`);
-      } else if (isJunior) {
-        // JUNIOR: 1 responsable (es_responsable=true, user_id=auth) + N participantes
-        const initialEstado = metodo === "stripe" ? "PENDIENTE" : "EN_REVISION";
-        const responsableInsert = {
-          equipo_id: equipoId,
-          nombre: juniorData.responsable.nombre,
-          rol_en_equipo: 'Adulto Responsable',
-          telefono: juniorData.responsable.telefono,
-          email: juniorData.responsable.email,
-          acepta_reglamento: true,
-          user_id: user.id,
-          es_responsable: true,
-          inscripcion_id: inscripcion.id,
-          estado_pago: initialEstado,
-        };
-        const participantesInsert = juniorData.participantes.map((p) => ({
-          equipo_id: equipoId,
-          nombre: p.nombre,
-          rol_en_equipo: 'Participante',
-          telefono: juniorData.responsable.telefono,
-          email: juniorData.responsable.email,
-          acepta_reglamento: true,
-          user_id: null,
-          es_responsable: false,
-          inscripcion_id: inscripcion.id,
-          estado_pago: initialEstado,
-          fecha_nacimiento: p.fecha_nacimiento || null,
-        }));
-
-        const { error: participantesError } = await supabase
-          .from("participantes")
-          .insert([responsableInsert, ...participantesInsert] as any);
-
-        if (participantesError) throw participantesError;
-      } else {
-        const normalize = (s: string) => s.trim().toLowerCase();
-        const linkedIndex = (() => {
-          const capitan = normalize(equipoData.capitan || "");
-          const byName = participantes.findIndex((p) => normalize(p.nombre || "") === capitan);
-          if (byName >= 0) return byName;
-          const byRole = participantes.findIndex((p) => (p.rol || "").toLowerCase().includes("capit"));
-          if (byRole >= 0) return byRole;
-          return 0;
-        })();
-
-        const participantesInsert = participantes.map((p, index) => ({
-          equipo_id: equipoId,
-          nombre: p.nombre,
-          rol_en_equipo: p.rol,
-          telefono: p.telefono,
-          email: p.email,
-          acepta_reglamento: p.aceptaReglamento,
-          user_id: index === linkedIndex ? user.id : null,
-          inscripcion_id: inscripcion.id,
-          estado_pago: metodo === "stripe" ? "PENDIENTE" : "EN_REVISION",
-        }));
-
-        const { error: participantesError } = await supabase
-          .from("participantes")
-          .insert(participantesInsert as any);
-
-        if (participantesError) throw participantesError;
+      if (linkError) {
+        console.warn("No se pudo vincular inscripcion_id a participantes:", linkError);
       }
 
       // 7. Crear inscripcion_pollas
