@@ -1,75 +1,76 @@
 
 
-# Arreglar dos problemas: equipos duplicados huérfanos + columnas confusas en JUNIOR
+# Fusionar los dos equipos JUNIOR de la familia Diaz en uno solo
 
-## Problema 1 — Se crean equipos vacíos cada intento fallido
+## Estado actual (verificado en BD)
 
-En la BD hay **7 equipos huérfanos** (sin participantes y sin inscripción), todos del mismo usuario "Juan Miguel velez quintero", creados cada vez que intentó inscribirse y algo falló a mitad.
+| Equipo | ID | Cuenta dueña | Participantes | Inscripción |
+|---|---|---|---|---|
+| "Alfonso Diaz Hernandez" | `388f3dd4` | `poncho2000@hotmail.com` ✅ correcto | Alfonso Diaz Barquin (responsable, user_id OK) + Alfonso hijo | PAGADA Stripe |
+| "Eugenio Diaz Hernandez" | `6b717e0b` | `ponchodiaz@gmail.com` (legacy) | Eugenio hijo (user_id mal asignado al niño) + duplicado "Alfonso Diaz Barquin " sin user_id | PAGADA Stripe |
 
-**Por qué pasa**: en `src/pages/Inscripcion.tsx` el orden es:
-1. Crea el `equipo` (línea 374).
-2. Después intenta crear los `participantes` (línea 438).
-3. Después la `inscripcion` (línea 476).
+Sin capturas ni pollas asociadas a ninguno → fusión sin pérdida de datos.
 
-Si el paso 2 o 3 falla (RLS, validación, red, usuario cierra app, etc.), el equipo del paso 1 queda huérfano. Y la lógica de "reutilizar equipo reciente" (línea 359-367) busca por `participantes.user_id = user.id`, pero como los participantes nunca se crearon, no encuentra nada y el siguiente intento crea OTRO equipo nuevo.
+## Resultado esperado
 
-**Solución**: cambiar la condición de reutilización para detectar también equipos huérfanos del mismo usuario. La "huella" de quién creó el equipo se puede inferir por el nombre + capitán + ventana de tiempo + el hecho de que ningún otro usuario haya tomado ese equipo.
+Un solo equipo JUNIOR bajo `poncho2000@hotmail.com`, con un responsable (el papá) y dos hijos (Alfonso y Eugenio). Las dos inscripciones pagadas se conservan independientes (cada una documenta el cobro real de cada hijo). El papá ve y gestiona ambos hijos desde una sesión.
 
-```text
-Antes:  busca equipos con participantes(user_id = me) creados <60s
-Después: busca equipos con (participantes user_id=me) O (sin participantes Y mismo nombre/capitán Y <10 min Y nadie más en él)
-```
+## Cambios SQL
 
-Específicamente, ampliar la búsqueda en `Inscripcion.tsx` líneas 358-371:
-- Mantener la búsqueda actual por participantes.
-- Añadir una segunda query: `equipos` creados en los últimos 10 minutos donde el `nombre` y `capitan` coincidan con lo que el usuario está enviando ahora, y que NO tengan participantes todavía. Reutilizar el primero que matche.
+Ejecutar en una migración (DELETE/UPDATE no se pueden hacer con la herramienta de inserción de datos según las reglas, así que migración SQL):
 
-Esto cubre el caso real del bug: el usuario reintenta con el mismo nombre/capitán, y en vez de crear un equipo más, reusa el huérfano.
+1. **Mover el hijo Eugenio al equipo bueno**:
+   ```sql
+   UPDATE participantes
+   SET equipo_id = '388f3dd4-3408-4e7a-8427-2c9507ad788a',
+       es_responsable = false,
+       user_id = NULL  -- quitar el user_id mal asignado al niño
+   WHERE id = '70379b44-b494-49ca-aa51-09f634defced';  -- Eugenio
+   ```
 
-**Limpieza de los 7 huérfanos existentes** (migración SQL):
-- Borrar los 7 equipos sin participantes y sin inscripción creados por usuarios no-staff. Cero riesgo: nada apunta a ellos.
+2. **Mover la inscripción del equipo viejo al equipo bueno** (queda como segunda inscripción del mismo equipo):
+   ```sql
+   UPDATE inscripciones
+   SET equipo_id = '388f3dd4-3408-4e7a-8427-2c9507ad788a',
+       agregado_post_inscripcion = true  -- marcar como inscripción extra para no chocar con el índice único
+   WHERE id = 'd1446f47-170f-4ceb-9e2e-5079c7032952';
+   ```
+   También actualizar `participantes.inscripcion_id` de Eugenio para que apunte a esa misma inscripción (ya apunta correctamente, no cambia).
 
-## Problema 2 — Tabla en /equipos muestra columnas confusas para JUNIOR
+3. **Borrar el participante duplicado "Alfonso Diaz Barquin " del equipo viejo** (era el adulto mal duplicado, sin user_id, ya no necesario porque el adulto real ya existe en el equipo bueno):
+   ```sql
+   DELETE FROM participantes WHERE id = '9f0301ce-b78c-4e43-8b67-9309779241ca';
+   ```
 
-En la captura, el header dice "Equipo / Capitán" pero para torneos JUNIOR debería decir "Participante / Adulto Responsable" (esto YA está implementado en headers, líneas 322-323 de `Equipos.tsx`), pero **el contenido de las celdas sigue mostrando**:
+4. **Borrar el equipo viejo vacío**:
+   ```sql
+   DELETE FROM equipos WHERE id = '6b717e0b-ece1-4352-af90-d3fb5be1f700';
+   ```
 
-| Celda | Muestra ahora | Debería mostrar (JUNIOR) |
-|---|---|---|
-| Columna 1 | "Equipo Juan Miguel velez quinteto" (= `equipo.nombre`) | Nombre(s) del/los hijo(s) participante(s) |
-| Columna 2 | "Juan Miguel velez quinteto" (= `equipo.capitan`) | Adulto responsable (= `equipo.capitan`, ya correcto) |
-| Columna 3 | "4" (= total de filas en participantes) | Cantidad de hijos (= participantes con `es_responsable=false`) |
+5. **Verificación final** (query post-migración):
+   ```sql
+   SELECT e.nombre, p.nombre, p.es_responsable, p.user_id, pr.email
+   FROM equipos e
+   JOIN participantes p ON p.equipo_id = e.id
+   LEFT JOIN profiles pr ON pr.user_id = p.user_id
+   WHERE e.id = '388f3dd4-3408-4e7a-8427-2c9507ad788a';
+   ```
+   Debe devolver: 1 responsable (Alfonso Barquin con email `poncho2000@hotmail.com`) + 2 hijos (Alfonso Hernandez, Eugenio Hernandez) sin user_id.
 
-Además, el switch JUNIOR/normal usa `selectedTorneoData?.modalidad === 'JUNIOR'`, que **solo funciona cuando hay un torneo seleccionado**. Cuando está en "Todos los Torneos" la vista JUNIOR no se activa y se mezcla con MARLIN. Hay que detectar la modalidad por equipo, no por filtro global.
+## Sobre la cuenta `ponchodiaz@gmail.com`
 
-**Solución en `src/pages/Equipos.tsx`**:
-
-1. Determinar la modalidad **por equipo** usando la inscripción que ya cargamos (`inscripciones[].torneo_id` → cruzar con `torneos[].modalidad`). Para esto incluir `torneos.modalidad` en el select de inscripciones (línea 134-137).
-
-2. Para cada fila JUNIOR:
-   - **Columna "Participante"**: listar `participantes.filter(p => !p.es_responsable).map(p => p.nombre).join(', ')`. Si está vacío, mostrar `equipo.nombre` como fallback.
-   - **Columna "Adulto Responsable"**: `equipo.capitan` (ya correcto).
-   - **Columna "Integrantes"**: contar solo `participantes.filter(p => !p.es_responsable).length`.
-
-3. Para filas MARLIN/SABALO: mantener el comportamiento actual (`equipo.nombre`, `equipo.capitan`, total participantes).
-
-4. Headers: cambiar a etiquetas neutras cuando la vista es mixta ("Todos los Torneos") — usar "Equipo / Participante" combinado, o detectar por fila.
-
-Aplicar el mismo cambio dentro del modal de detalle (líneas 367-374 muestran "Adulto Responsable" como header pero también se aplica el mismo principio al listado de participantes dentro del modal — eso ya está bien).
+Queda activa pero sin equipo asociado. **No se borra** (puede tener sesiones, sería destructivo y no es necesario para el objetivo). El papá simplemente debe usar `poncho2000@hotmail.com` de aquí en adelante. Si quiere, después puede pedir borrar la otra cuenta por separado.
 
 ## Lo que NO se toca
 
-- Lógica de inscripción JUNIOR (responsable + hijos).
-- RLS, edge functions, finanzas.
-- Equipos legacy ya migrados.
-- Vista MARLIN/SABALO en /equipos.
+- Pagos en Stripe (ambos cobros son válidos y reales).
+- Las inscripciones siguen ambas como PAGADAS.
+- Capturas (no hay).
+- Lógica de la app (los cambios de UI ya hechos en `Equipos.tsx` y `MiEquipo.tsx` ya muestran correctamente equipos JUNIOR con múltiples hijos bajo un responsable).
 
-## Orden de ejecución
+## Verificación visual post-fusión
 
-1. Migración SQL: borrar los 7 equipos huérfanos.
-2. `src/pages/Inscripcion.tsx`: ampliar lógica de reutilización para detectar equipos huérfanos del mismo nombre/capitán <10 min.
-3. `src/pages/Equipos.tsx`:
-   - Incluir `torneos(modalidad)` en el select de inscripciones.
-   - Calcular `isJunior` por equipo (no por filtro global).
-   - Renderizar nombre de hijos + count de hijos en filas JUNIOR.
-4. Verificar visualmente que la tabla muestre correctamente el caso de "Eugenio Diaz Hernandez / Alfonso Diaz Barquin / 2".
+1. Login con `poncho2000@hotmail.com` → `/mi-equipo` debe mostrar ambos hijos (Alfonso + Eugenio) con badges PAGADO y permitir registrar capturas para cualquiera.
+2. `/equipos` (vista admin) debe mostrar una sola fila JUNIOR: "Alfonso Diaz Hernandez, Eugenio Diaz Hernandez / Alfonso Diaz Barquin / 2 integrantes".
+3. `/registrar-captura` debe presentar el selector "¿Quién pescó?" con ambos hijos.
 
