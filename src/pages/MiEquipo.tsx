@@ -172,7 +172,14 @@ const MiEquipo = () => {
       const partsList = (participantesData || []) as Participante[];
       setParticipantes(partsList);
       // Detectar si el usuario actual es responsable
-      const responsable = partsList.find(p => p.user_id === user.id && p.es_responsable);
+      // (defensivo: cubre flujo nuevo con es_responsable=true Y legacy con rol "Adulto Responsable")
+      const responsable = partsList.find(p =>
+        p.user_id === user.id && (
+          p.es_responsable === true ||
+          p.rol_en_equipo?.toLowerCase().includes('responsable') ||
+          p.rol_en_equipo?.toLowerCase().includes('adulto')
+        )
+      );
       setIsResponsable(!!responsable);
 
       // Get inscripcion data (la principal, la primera del equipo)
