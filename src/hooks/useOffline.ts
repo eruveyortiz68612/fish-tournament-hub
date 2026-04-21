@@ -118,29 +118,45 @@ export interface OfflineState {
   lastSyncTime: Date | null;
 }
 
-// Check actual connectivity by pinging the server
-async function checkRealConnectivity(): Promise<boolean> {
+// Ping a single endpoint, true if reachable within timeout
+async function pingEndpoint(url: string, timeoutMs: number, headers?: Record<string, string>): Promise<boolean> {
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 2000);
-    
-    const response = await fetch(
-      `${import.meta.env.VITE_SUPABASE_URL}/rest/v1/`,
-      {
-        method: 'HEAD',
-        cache: 'no-store',
-        signal: controller.signal,
-        headers: {
-          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-        },
-      }
-    );
-    
-    clearTimeout(timeoutId);
-    return response.status > 0;
+    const tid = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch(url, {
+      method: 'HEAD',
+      cache: 'no-store',
+      mode: 'no-cors',
+      signal: controller.signal,
+      headers,
+    });
+    clearTimeout(tid);
+    return res.status >= 0;
   } catch {
     return false;
   }
+}
+
+// Check actual connectivity using multiple endpoints in parallel.
+// Returns true if ANY endpoint (Supabase, Google, Cloudflare) is reachable,
+// OR if navigator reports we're online (last-resort trust).
+async function checkRealConnectivity(): Promise<boolean> {
+  const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+  const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const TIMEOUT = 6000;
+
+  const [supabaseOk, googleOk, cloudflareOk] = await Promise.all([
+    pingEndpoint(`${SUPABASE_URL}/rest/v1/`, TIMEOUT, { apikey: SUPABASE_KEY }),
+    pingEndpoint('https://www.gstatic.com/generate_204', TIMEOUT),
+    pingEndpoint('https://www.cloudflare.com/cdn-cgi/trace', TIMEOUT),
+  ]);
+
+  if (supabaseOk || googleOk || cloudflareOk) return true;
+
+  // Last-resort: trust navigator.onLine
+  if (typeof navigator !== 'undefined' && navigator.onLine) return true;
+
+  return false;
 }
 
 export function useOffline() {
