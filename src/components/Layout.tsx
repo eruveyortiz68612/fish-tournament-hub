@@ -94,7 +94,7 @@ const Layout = ({ children }: LayoutProps) => {
                 Inscripción
               </Link>
             )}
-            {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
+            {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ") || hasRole("OPERACIONES")) && (
               <Link to="/equipos" className="text-sm font-medium hover:text-primary transition-colors">
                 <Users className="inline h-4 w-4 mr-1" />
                 Equipos
@@ -169,7 +169,7 @@ const Layout = ({ children }: LayoutProps) => {
                       Inscripción
                     </MobileNavLink>
                   )}
-                  {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ")) && (
+                  {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ") || hasRole("OPERACIONES")) && (
                     <MobileNavLink to="/equipos" icon={Users}>
                       Equipos
                     </MobileNavLink>
