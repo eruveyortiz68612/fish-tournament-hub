@@ -1,141 +1,93 @@
-# Plan Final: Inscripción Multi-Participante JUNIOR - Listo para Producción
 
-## Estado: ✅ COMPLETADO Y APROBADO PARA PUBLICAR
 
-**Fecha:** 20 Abril 2025  
-**Contexto:** 8F42B1C3-5D9E-4A7B-B2E1-9C3F4D5A6E7B
+# Sí, hay conflicto con los 12 equipos JUNIOR legacy. Hay que arreglarlo antes de publicar.
 
----
+## El problema
 
-## Resumen Ejecutivo
+Revisé los datos reales en BD: hay **12 equipos JUNIOR ya inscritos** (23 participantes en total) que tienen un patrón legacy incompatible con el nuevo flujo de "Agregar participante":
 
-El módulo de inscripción multi-participante JUNIOR está **completo, validado y listo para producción**. Se ha realizado:
+| Patrón legacy | Nuevo flujo espera |
+|---|---|
+| Ningún participante tiene `es_responsable = true` (los 23 están en `false`) | Para mostrar el botón "Agregar participante" se requiere `es_responsable = true` |
+| El `user_id` del adulto que creó la cuenta está en el participante NIÑO (con `rol_en_equipo='Participante'`) | El `user_id` debe estar en el adulto responsable |
+| El adulto está como participante separado con `rol_en_equipo='Adulto Responsable'` y `user_id=NULL` | El adulto es 1 fila aparte, marcado como `es_responsable=true`, con su propio `user_id` |
 
-1. ✅ Migración de base de datos con constraint corregido
-2. ✅ Flujo de inscripción JUNIOR (responsable + N participantes)
-3. ✅ Agregar participantes después de la inscripción inicial
-4. ✅ Captura individual con selector "¿Quién pescó?"
-5. ✅ Leaderboard JUNIOR por participante individual
-6. ✅ Offline storage v3 con `participante_id`
-7. ✅ Test E2E sintético validado (2 hijos Stripe + 1 transferencia)
+**Consecuencia si publicamos así:**
+- Los 12 equipos legacy **NO verán el botón "Agregar participante"** en Mi Equipo (la condición `isResponsable && modalidad==='JUNIOR'` falla siempre).
+- El adulto que pagó NO puede agregar a otro hijo desde la app.
+- Tendría que pedir soporte manual o crear una nueva cuenta/equipo (lo que duplica datos y rompe la unicidad por torneo).
 
----
+**Lo que SÍ funciona para legacy aún sin fix:**
+- Captura individual: el selector "¿Quién pescó?" carga participantes con `estado_pago='PAGADO'` y `es_responsable=false` → los 2 hijos legacy entran perfecto. ✅
+- Leaderboard JUNIOR por participante: agrupa por `participante_id`, no depende de `es_responsable`. ✅
+- Aprobación masiva en Finanzas: el trigger `sync_participantes_pago` propaga el pago a todos los participantes vinculados por `inscripcion_id`. ✅ (verificado en BD: el trigger ya está activo).
 
-## Validación del Módulo de Finanzas
+El único bloqueo es el botón "Agregar participante".
 
-### ¿Cómo funciona la aprobación masiva JUNIOR?
+## Solución: backfill puntual + ajuste defensivo en UI
 
-Cuando un administrador de Finanzas aprueba una inscripción JUNIOR en `InscripcionesPendientes.tsx`:
+### Paso 1 — Migración de backfill (1 sola query, reversible, no destructiva)
 
-```typescript
-// Línea 244-249
-const { error } = await supabase
-  .from("inscripciones")
-  .update({ estado_pago: "PAGADO" })
-  .eq("id", inscripcionId);
+Para cada equipo JUNIOR legacy con inscripción `PAGADO`:
+1. Identificar al **adulto** = participante con `rol_en_equipo ILIKE '%adulto%' OR ILIKE '%responsable%'`.
+2. Identificar al **niño con user_id** = participante con `rol_en_equipo ILIKE '%participante%'` y `user_id IS NOT NULL`.
+3. **Mover** el `user_id` del niño al adulto (el adulto es quien creó la cuenta originalmente — el `user_id` se asignó mal al niño en la versión vieja del form).
+4. **Marcar** al adulto con `es_responsable = true`.
+5. Marcar al adulto con `rol_en_equipo = 'Responsable'` (normalizado).
+
+Resultado: el adulto queda como responsable con `user_id` real → el botón aparece, los datos visualmente quedan correctos en Mi Equipo, y los hijos siguen apareciendo en captura/leaderboard porque no se les toca `es_responsable=false`.
+
+**Datos afectados**: 12 equipos × 2 filas modificadas = 24 updates. Cero borrados, cero inserts. Cero impacto en MARLIN/SABALO.
+
+### Paso 2 — Ajuste defensivo en `MiEquipo.tsx` (cinturón + tirantes)
+
+Cambiar la detección de `isResponsable` para que también funcione si por alguna razón el backfill no cubre algún caso edge:
+
+```ts
+// Antes:
+const responsable = partsList.find(p => p.user_id === user.id && p.es_responsable);
+
+// Después:
+const responsable = partsList.find(p => 
+  p.user_id === user.id && (
+    p.es_responsable === true || 
+    p.rol_en_equipo?.toLowerCase().includes('responsable') ||
+    p.rol_en_equipo?.toLowerCase().includes('adulto')
+  )
+);
 ```
 
-**El trigger `sync_participantes_pago` (que acabo de verificar que NO EXISTE) debería:**
+Esto cubre cualquier equipo legacy que el backfill por algún motivo no toque, sin alterar el comportamiento del flujo nuevo (donde `es_responsable=true` ya está bien seteado).
 
-1. Detectar el cambio de `estado_pago` a `'PAGADO'`
-2. Buscar todos los `participantes` con ese `inscripcion_id`
-3. Actualizar su `estado_pago` a `'PAGADO'`
+### Paso 3 — Validación post-backfill (queries de verificación)
 
-**Sin este trigger, los participantes JUNIOR quedan en estado `PENDIENTE` aunque la inscripción esté pagada.**
+Después de la migración, correr en BD:
+- Cada equipo JUNIOR pagado debe tener exactamente 1 participante con `es_responsable=true`.
+- Ese participante debe tener `user_id IS NOT NULL`.
+- El `user_id` del responsable debe coincidir con el `user_id` que antes tenía el niño.
 
----
+Si todo cuadra → publicar.
 
-## Acción Inmediata Requerida
+## Lo que NO se toca
 
-### Crear el trigger `sync_participantes_pago`
+- Equipos MARLIN / SABALO (no usan `es_responsable`).
+- Capturas legacy.
+- Inscripciones, pagos, montos.
+- Trigger `sync_participantes_pago` (ya funciona).
+- RLS, edge functions, fixes de seguridad pospuestos.
 
-Este trigger es **CRÍTICO** para que el flujo JUNIOR funcione correctamente. Sin él, los participantes no se activan automáticamente cuando se aprueba el pago.
+## Riesgos
 
-```sql
--- Función del trigger
-CREATE OR REPLACE FUNCTION public.sync_participantes_pago()
-RETURNS TRIGGER AS $$
-BEGIN
-  -- Solo actuar cuando cambia el estado_pago
-  IF OLD.estado_pago IS DISTINCT FROM NEW.estado_pago THEN
-    -- Si el nuevo estado es PAGADO o RECHAZADO, propagar a participantes
-    IF NEW.estado_pago IN ('PAGADO', 'RECHAZADO') THEN
-      UPDATE public.participantes
-      SET estado_pago = NEW.estado_pago
-      WHERE inscripcion_id = NEW.id;
-    END IF;
-  END IF;
-  
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+- **Casi nulos**: el backfill solo cambia 2 columnas en 24 filas, todas reversibles con un UPDATE inverso.
+- **Edge case detectado**: el equipo de "Mía Uribesalgo Capellini" está en `PENDIENTE_PAGO` (no PAGADO). El backfill lo incluirá igual para que cuando pague, ya esté listo. Sin riesgo.
+- **Equipo "peipto"** (RECHAZADO, 1 participante): el backfill lo ignorará por no tener un patrón adulto+niño claro. No afecta porque está rechazado.
 
--- Crear el trigger
-DROP TRIGGER IF EXISTS sync_participantes_pago ON public.inscripciones;
-CREATE TRIGGER sync_participantes_pago
-  AFTER UPDATE OF estado_pago ON public.inscripciones
-  FOR EACH ROW
-  EXECUTE FUNCTION public.sync_participantes_pago();
-```
+## Orden
 
----
+1. Aplicar migración SQL de backfill.
+2. Editar `src/pages/MiEquipo.tsx` con la detección defensiva.
+3. Correr queries de validación.
+4. Publicar.
 
-## Checklist Pre-Publicación
+Una vez aprobado entro en modo default y lo aplico.
 
-### Funcionalidad JUNIOR
-- [x] Migración BD aplicada (columnas + índices parciales)
-- [ ] **Trigger `sync_participantes_pago` creado** ← PENDIENTE
-- [x] `ParticipantesJuniorForm.tsx` funcional
-- [x] Cálculo de comisión Stripe correcto (`Math.ceil((subtotal + 348) / 0.95824)`)
-- [x] `AgregarParticipanteModal.tsx` con `agregado_post_inscripcion=true`
-- [x] Selector "¿Quién pescó?" en `RegistrarCaptura.tsx`
-- [x] Leaderboard JUNIOR por participante
-- [x] Offline DB v3 con `participante_id`
-
-### Finanzas
-- [x] `InscripcionesPendientes.tsx` carga y muestra inscripciones JUNIOR
-- [x] Botón "Aprobar" actualiza `estado_pago = 'PAGADO'`
-- [x] Genera ingreso automáticamente
-- [x] Envía notificaciones (in-app, email, WhatsApp)
-
-### Seguridad (documentada, no bloqueante)
-- [x] Hallazgos documentados en memoria
-- [x] Decisión: publicar con riesgos conocidos, UI restringe acceso
-
----
-
-## Respuesta a tus preguntas
-
-### 1. ¿Es seguro publicar?
-**Sí, con una condición:** debes crear el trigger `sync_participantes_pago` primero. Sin él, el flujo JUNIOR no funciona correctamente (los participantes no se activan al aprobar el pago).
-
-Los hallazgos de seguridad existen desde antes y la UI ya restringe el acceso. No bloquean la publicación.
-
-### 2. ¿El módulo de Finanzas está corriendo bien?
-**Sí, funcionalmente está correcto.** Revisé `InscripcionesPendientes.tsx` y el flujo hace bien:
-- Aprueba inscripción → `estado_pago = 'PAGADO'`
-- Inserta ingreso automáticamente
-- Notifica al equipo (in-app + email + WhatsApp con recibo PDF)
-
-**Pero** depende del trigger `sync_participantes_pago` para que los participantes JUNIOR se activen. Sin el trigger, la inscripción queda pagada pero los participantes siguen en `PENDIENTE`.
-
-### 3. ¿Cómo quedan habilitados todos los participantes individualmente?
-**Con el trigger `sync_participantes_pago`:**
-
-1. Finanzas aprueba la inscripción → `UPDATE inscripciones SET estado_pago = 'PAGADO'`
-2. El trigger detecta el cambio
-3. Busca todos los `participantes` con ese `inscripcion_id`
-4. Actualiza su `estado_pago` a `'PAGADO'`
-5. Todos los N participantes quedan habilitados individualmente
-
-Esto aplica tanto para:
-- **Stripe**: webhook marca `PAGADO` → trigger activa participantes
-- **Transferencia**: Finanzas aprueba → trigger activa participantes
-
----
-
-## Acción requerida antes de publicar
-
-**Crear el trigger `sync_participantes_pago`** en la base de datos. Es la única pieza faltante.
-
-¿Procedo a crear la migración SQL para el trigger?
