@@ -1,93 +1,75 @@
 
 
-# Sí, hay conflicto con los 12 equipos JUNIOR legacy. Hay que arreglarlo antes de publicar.
+# Arreglar dos problemas: equipos duplicados huérfanos + columnas confusas en JUNIOR
 
-## El problema
+## Problema 1 — Se crean equipos vacíos cada intento fallido
 
-Revisé los datos reales en BD: hay **12 equipos JUNIOR ya inscritos** (23 participantes en total) que tienen un patrón legacy incompatible con el nuevo flujo de "Agregar participante":
+En la BD hay **7 equipos huérfanos** (sin participantes y sin inscripción), todos del mismo usuario "Juan Miguel velez quintero", creados cada vez que intentó inscribirse y algo falló a mitad.
 
-| Patrón legacy | Nuevo flujo espera |
-|---|---|
-| Ningún participante tiene `es_responsable = true` (los 23 están en `false`) | Para mostrar el botón "Agregar participante" se requiere `es_responsable = true` |
-| El `user_id` del adulto que creó la cuenta está en el participante NIÑO (con `rol_en_equipo='Participante'`) | El `user_id` debe estar en el adulto responsable |
-| El adulto está como participante separado con `rol_en_equipo='Adulto Responsable'` y `user_id=NULL` | El adulto es 1 fila aparte, marcado como `es_responsable=true`, con su propio `user_id` |
+**Por qué pasa**: en `src/pages/Inscripcion.tsx` el orden es:
+1. Crea el `equipo` (línea 374).
+2. Después intenta crear los `participantes` (línea 438).
+3. Después la `inscripcion` (línea 476).
 
-**Consecuencia si publicamos así:**
-- Los 12 equipos legacy **NO verán el botón "Agregar participante"** en Mi Equipo (la condición `isResponsable && modalidad==='JUNIOR'` falla siempre).
-- El adulto que pagó NO puede agregar a otro hijo desde la app.
-- Tendría que pedir soporte manual o crear una nueva cuenta/equipo (lo que duplica datos y rompe la unicidad por torneo).
+Si el paso 2 o 3 falla (RLS, validación, red, usuario cierra app, etc.), el equipo del paso 1 queda huérfano. Y la lógica de "reutilizar equipo reciente" (línea 359-367) busca por `participantes.user_id = user.id`, pero como los participantes nunca se crearon, no encuentra nada y el siguiente intento crea OTRO equipo nuevo.
 
-**Lo que SÍ funciona para legacy aún sin fix:**
-- Captura individual: el selector "¿Quién pescó?" carga participantes con `estado_pago='PAGADO'` y `es_responsable=false` → los 2 hijos legacy entran perfecto. ✅
-- Leaderboard JUNIOR por participante: agrupa por `participante_id`, no depende de `es_responsable`. ✅
-- Aprobación masiva en Finanzas: el trigger `sync_participantes_pago` propaga el pago a todos los participantes vinculados por `inscripcion_id`. ✅ (verificado en BD: el trigger ya está activo).
+**Solución**: cambiar la condición de reutilización para detectar también equipos huérfanos del mismo usuario. La "huella" de quién creó el equipo se puede inferir por el nombre + capitán + ventana de tiempo + el hecho de que ningún otro usuario haya tomado ese equipo.
 
-El único bloqueo es el botón "Agregar participante".
-
-## Solución: backfill puntual + ajuste defensivo en UI
-
-### Paso 1 — Migración de backfill (1 sola query, reversible, no destructiva)
-
-Para cada equipo JUNIOR legacy con inscripción `PAGADO`:
-1. Identificar al **adulto** = participante con `rol_en_equipo ILIKE '%adulto%' OR ILIKE '%responsable%'`.
-2. Identificar al **niño con user_id** = participante con `rol_en_equipo ILIKE '%participante%'` y `user_id IS NOT NULL`.
-3. **Mover** el `user_id` del niño al adulto (el adulto es quien creó la cuenta originalmente — el `user_id` se asignó mal al niño en la versión vieja del form).
-4. **Marcar** al adulto con `es_responsable = true`.
-5. Marcar al adulto con `rol_en_equipo = 'Responsable'` (normalizado).
-
-Resultado: el adulto queda como responsable con `user_id` real → el botón aparece, los datos visualmente quedan correctos en Mi Equipo, y los hijos siguen apareciendo en captura/leaderboard porque no se les toca `es_responsable=false`.
-
-**Datos afectados**: 12 equipos × 2 filas modificadas = 24 updates. Cero borrados, cero inserts. Cero impacto en MARLIN/SABALO.
-
-### Paso 2 — Ajuste defensivo en `MiEquipo.tsx` (cinturón + tirantes)
-
-Cambiar la detección de `isResponsable` para que también funcione si por alguna razón el backfill no cubre algún caso edge:
-
-```ts
-// Antes:
-const responsable = partsList.find(p => p.user_id === user.id && p.es_responsable);
-
-// Después:
-const responsable = partsList.find(p => 
-  p.user_id === user.id && (
-    p.es_responsable === true || 
-    p.rol_en_equipo?.toLowerCase().includes('responsable') ||
-    p.rol_en_equipo?.toLowerCase().includes('adulto')
-  )
-);
+```text
+Antes:  busca equipos con participantes(user_id = me) creados <60s
+Después: busca equipos con (participantes user_id=me) O (sin participantes Y mismo nombre/capitán Y <10 min Y nadie más en él)
 ```
 
-Esto cubre cualquier equipo legacy que el backfill por algún motivo no toque, sin alterar el comportamiento del flujo nuevo (donde `es_responsable=true` ya está bien seteado).
+Específicamente, ampliar la búsqueda en `Inscripcion.tsx` líneas 358-371:
+- Mantener la búsqueda actual por participantes.
+- Añadir una segunda query: `equipos` creados en los últimos 10 minutos donde el `nombre` y `capitan` coincidan con lo que el usuario está enviando ahora, y que NO tengan participantes todavía. Reutilizar el primero que matche.
 
-### Paso 3 — Validación post-backfill (queries de verificación)
+Esto cubre el caso real del bug: el usuario reintenta con el mismo nombre/capitán, y en vez de crear un equipo más, reusa el huérfano.
 
-Después de la migración, correr en BD:
-- Cada equipo JUNIOR pagado debe tener exactamente 1 participante con `es_responsable=true`.
-- Ese participante debe tener `user_id IS NOT NULL`.
-- El `user_id` del responsable debe coincidir con el `user_id` que antes tenía el niño.
+**Limpieza de los 7 huérfanos existentes** (migración SQL):
+- Borrar los 7 equipos sin participantes y sin inscripción creados por usuarios no-staff. Cero riesgo: nada apunta a ellos.
 
-Si todo cuadra → publicar.
+## Problema 2 — Tabla en /equipos muestra columnas confusas para JUNIOR
+
+En la captura, el header dice "Equipo / Capitán" pero para torneos JUNIOR debería decir "Participante / Adulto Responsable" (esto YA está implementado en headers, líneas 322-323 de `Equipos.tsx`), pero **el contenido de las celdas sigue mostrando**:
+
+| Celda | Muestra ahora | Debería mostrar (JUNIOR) |
+|---|---|---|
+| Columna 1 | "Equipo Juan Miguel velez quinteto" (= `equipo.nombre`) | Nombre(s) del/los hijo(s) participante(s) |
+| Columna 2 | "Juan Miguel velez quinteto" (= `equipo.capitan`) | Adulto responsable (= `equipo.capitan`, ya correcto) |
+| Columna 3 | "4" (= total de filas en participantes) | Cantidad de hijos (= participantes con `es_responsable=false`) |
+
+Además, el switch JUNIOR/normal usa `selectedTorneoData?.modalidad === 'JUNIOR'`, que **solo funciona cuando hay un torneo seleccionado**. Cuando está en "Todos los Torneos" la vista JUNIOR no se activa y se mezcla con MARLIN. Hay que detectar la modalidad por equipo, no por filtro global.
+
+**Solución en `src/pages/Equipos.tsx`**:
+
+1. Determinar la modalidad **por equipo** usando la inscripción que ya cargamos (`inscripciones[].torneo_id` → cruzar con `torneos[].modalidad`). Para esto incluir `torneos.modalidad` en el select de inscripciones (línea 134-137).
+
+2. Para cada fila JUNIOR:
+   - **Columna "Participante"**: listar `participantes.filter(p => !p.es_responsable).map(p => p.nombre).join(', ')`. Si está vacío, mostrar `equipo.nombre` como fallback.
+   - **Columna "Adulto Responsable"**: `equipo.capitan` (ya correcto).
+   - **Columna "Integrantes"**: contar solo `participantes.filter(p => !p.es_responsable).length`.
+
+3. Para filas MARLIN/SABALO: mantener el comportamiento actual (`equipo.nombre`, `equipo.capitan`, total participantes).
+
+4. Headers: cambiar a etiquetas neutras cuando la vista es mixta ("Todos los Torneos") — usar "Equipo / Participante" combinado, o detectar por fila.
+
+Aplicar el mismo cambio dentro del modal de detalle (líneas 367-374 muestran "Adulto Responsable" como header pero también se aplica el mismo principio al listado de participantes dentro del modal — eso ya está bien).
 
 ## Lo que NO se toca
 
-- Equipos MARLIN / SABALO (no usan `es_responsable`).
-- Capturas legacy.
-- Inscripciones, pagos, montos.
-- Trigger `sync_participantes_pago` (ya funciona).
-- RLS, edge functions, fixes de seguridad pospuestos.
+- Lógica de inscripción JUNIOR (responsable + hijos).
+- RLS, edge functions, finanzas.
+- Equipos legacy ya migrados.
+- Vista MARLIN/SABALO en /equipos.
 
-## Riesgos
+## Orden de ejecución
 
-- **Casi nulos**: el backfill solo cambia 2 columnas en 24 filas, todas reversibles con un UPDATE inverso.
-- **Edge case detectado**: el equipo de "Mía Uribesalgo Capellini" está en `PENDIENTE_PAGO` (no PAGADO). El backfill lo incluirá igual para que cuando pague, ya esté listo. Sin riesgo.
-- **Equipo "peipto"** (RECHAZADO, 1 participante): el backfill lo ignorará por no tener un patrón adulto+niño claro. No afecta porque está rechazado.
-
-## Orden
-
-1. Aplicar migración SQL de backfill.
-2. Editar `src/pages/MiEquipo.tsx` con la detección defensiva.
-3. Correr queries de validación.
-4. Publicar.
-
-Una vez aprobado entro en modo default y lo aplico.
+1. Migración SQL: borrar los 7 equipos huérfanos.
+2. `src/pages/Inscripcion.tsx`: ampliar lógica de reutilización para detectar equipos huérfanos del mismo nombre/capitán <10 min.
+3. `src/pages/Equipos.tsx`:
+   - Incluir `torneos(modalidad)` en el select de inscripciones.
+   - Calcular `isJunior` por equipo (no por filtro global).
+   - Renderizar nombre de hijos + count de hijos en filas JUNIOR.
+4. Verificar visualmente que la tabla muestre correctamente el caso de "Eugenio Diaz Hernandez / Alfonso Diaz Barquin / 2".
 
