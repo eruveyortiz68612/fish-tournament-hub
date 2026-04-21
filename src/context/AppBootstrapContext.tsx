@@ -15,6 +15,9 @@ interface BootstrapState {
   isOnline: boolean;
   connectivityChecked: boolean;
   usedCache: boolean;
+  // Diagnostics
+  hasInternet: boolean; // navigator.onLine OR any non-Supabase ping ok
+  serverReachable: boolean; // Supabase reachable
 }
 
 interface AppBootstrapContextValue extends BootstrapState {
@@ -42,22 +45,58 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
   ]);
 }
 
-// Check real connectivity
-async function checkConnectivity(): Promise<boolean> {
+// Ping a single endpoint, return true if reachable within timeout
+async function pingEndpoint(url: string, timeoutMs: number, headers?: Record<string, string>): Promise<boolean> {
   try {
     const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 3000);
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/`, {
+    const tid = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch(url, {
       method: "HEAD",
       cache: "no-store",
+      mode: "no-cors", // tolerate CORS for gstatic/cloudflare
       signal: controller.signal,
-      headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+      headers,
     });
     clearTimeout(tid);
-    return res.status > 0;
+    // With no-cors we get opaque responses (status 0) — that's still proof of network
+    return res.status >= 0;
   } catch {
     return false;
   }
+}
+
+// Check connectivity using multiple endpoints in parallel.
+// Returns: { internet: any host reachable, server: supabase reachable }
+async function checkConnectivity(): Promise<{ internet: boolean; server: boolean }> {
+  const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+  const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const TIMEOUT = 8000;
+
+  const attempt = async () => {
+    const [supabaseOk, googleOk, cloudflareOk] = await Promise.all([
+      pingEndpoint(`${SUPABASE_URL}/rest/v1/`, TIMEOUT, { apikey: SUPABASE_KEY }),
+      pingEndpoint("https://www.gstatic.com/generate_204", TIMEOUT),
+      pingEndpoint("https://www.cloudflare.com/cdn-cgi/trace", TIMEOUT),
+    ]);
+    return {
+      internet: supabaseOk || googleOk || cloudflareOk,
+      server: supabaseOk,
+    };
+  };
+
+  // First attempt
+  let result = await attempt();
+  if (result.internet) return result;
+
+  // One retry if everything failed
+  result = await attempt();
+
+  // Fallback: trust navigator.onLine if all pings failed
+  if (!result.internet && typeof navigator !== "undefined" && navigator.onLine) {
+    return { internet: true, server: false };
+  }
+
+  return result;
 }
 
 export function AppBootstrapProvider({ children }: { children: ReactNode }) {
@@ -73,6 +112,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     isOnline: true,
     connectivityChecked: false,
     usedCache: false,
+    hasInternet: true,
+    serverReachable: true,
   });
 
   const [showSkipButton, setShowSkipButton] = useState(false);
@@ -154,10 +195,21 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     const skipTimer = setTimeout(() => setShowSkipButton(true), 5000);
 
     try {
-      // Phase 1: Check connectivity
+      // Phase 1: Check connectivity (multi-endpoint, ~16s worst case with retry)
       setState((prev) => ({ ...prev, phase: "initializing" }));
-      const online = await withTimeout(checkConnectivity(), 3000, false);
-      setState((prev) => ({ ...prev, isOnline: online, connectivityChecked: true }));
+      const conn = await withTimeout(
+        checkConnectivity(),
+        20000,
+        { internet: false, server: false }
+      );
+      const online = conn.server;
+      setState((prev) => ({
+        ...prev,
+        isOnline: online,
+        hasInternet: conn.internet,
+        serverReachable: conn.server,
+        connectivityChecked: true,
+      }));
 
       // Phase 2: Session
       setState((prev) => ({ ...prev, phase: "checking_session" }));
@@ -168,8 +220,10 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       let hasInsc = false;
       let usedCache = false;
 
-      if (online) {
-        // Try to get session from Supabase
+      // Even if Supabase ping failed, if we have any internet at all, try getSession
+      const shouldTryServer = online || conn.internet || (typeof navigator !== "undefined" && navigator.onLine);
+
+      if (shouldTryServer) {
         const sessionResult = await withTimeout(
           supabase.auth.getSession(),
           5000,
@@ -179,10 +233,12 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
 
         if (session?.user) {
           sessionUser = session.user;
-          // Cache the session
+          // If we got a session, server actually IS reachable
+          if (!online) {
+            setState((prev) => ({ ...prev, isOnline: true, serverReachable: true }));
+          }
           void offline.cacheSession(session);
 
-          // Phase 3: Load user data in parallel with timeouts
           setState((prev) => ({ ...prev, phase: "loading_data" }));
 
           const [profileResult, rolesResult, inscResult] = await Promise.allSettled([
@@ -195,10 +251,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
           rolesData = rolesResult.status === "fulfilled" ? (rolesResult.value as string[]) : [];
           hasInsc = inscResult.status === "fulfilled" ? (inscResult.value as boolean) : false;
 
-          // Cache for offline
           try { await offlineDB.cacheUserData(`has_inscription_${session.user.id}`, hasInsc); } catch {}
         } else {
-          // No active session — try cache
           const cached = await loadCachedUser();
           sessionUser = cached.user || null;
           profileData = cached.profile || null;
@@ -207,7 +261,6 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
           usedCache = !!cached.user;
         }
       } else {
-        // Offline — load everything from cache
         const cached = await loadCachedUser();
         sessionUser = cached.user || null;
         profileData = cached.profile || null;
@@ -219,7 +272,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       // Phase 4: Load torneo
       setState((prev) => ({ ...prev, phase: "loading_data" }));
       let torneo: any = null;
-      if (online) {
+      const effectiveOnline = online || !!sessionUser;
+      if (effectiveOnline) {
         torneo = await withTimeout(fetchTorneoActivo(), 4000, null);
         if (torneo) {
           void offline.cacheTorneoData(torneo);
@@ -239,9 +293,11 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
         hasInscription: hasInsc,
         torneoActivo: torneo,
         torneoModalidad: torneo?.modalidad || null,
-        isOnline: online,
+        isOnline: effectiveOnline,
         connectivityChecked: true,
         usedCache,
+        hasInternet: conn.internet || (typeof navigator !== "undefined" && navigator.onLine),
+        serverReachable: effectiveOnline,
       });
     } catch (err) {
       console.error("[Bootstrap] fatal error, falling back to cache:", err);
@@ -258,6 +314,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
         isOnline: false,
         connectivityChecked: true,
         usedCache: true,
+        hasInternet: typeof navigator !== "undefined" ? navigator.onLine : false,
+        serverReachable: false,
       });
     } finally {
       clearTimeout(skipTimer);
@@ -278,8 +336,20 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       isOnline: false,
       connectivityChecked: true,
       usedCache: true,
+      hasInternet: typeof navigator !== "undefined" ? navigator.onLine : false,
+      serverReachable: false,
     });
     setShowSkipButton(false);
+  }, []);
+
+  const retryBootstrap = useCallback(() => {
+    setShowSkipButton(false);
+    setState((prev) => ({
+      ...prev,
+      phase: "initializing",
+      connectivityChecked: false,
+    }));
+    void runBootstrap();
   }, []);
 
   const refreshUser = useCallback(async () => {
@@ -359,18 +429,47 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, [state.phase]);
 
-  // Update isOnline when offline hook detects changes
+  // Update isOnline when offline hook detects changes + auto re-bootstrap when network returns
   useEffect(() => {
-    if (state.connectivityChecked) {
-      setState((prev) => ({ ...prev, isOnline: offline.isOnline }));
+    if (!state.connectivityChecked) return;
+    setState((prev) => ({ ...prev, isOnline: offline.isOnline }));
+
+    // If we're in cache mode and the offline hook reports we're back online, re-run bootstrap
+    if (offline.isOnline && state.usedCache && state.phase === "ready") {
+      console.log("[Bootstrap] Network returned, re-running bootstrap to refresh data");
+      void runBootstrap();
     }
-  }, [offline.isOnline, state.connectivityChecked]);
+  }, [offline.isOnline, state.connectivityChecked, state.usedCache, state.phase]);
+
+  // Listen for browser online events to trigger re-bootstrap when in cache/offline state
+  useEffect(() => {
+    const handleOnline = () => {
+      // Only re-bootstrap if we're stuck in cache mode or showing offline
+      if (state.phase === "ready" && (state.usedCache || !state.serverReachable)) {
+        console.log("[Bootstrap] Browser online event — re-running bootstrap");
+        void runBootstrap();
+      }
+    };
+    const handleConnectionChange = () => handleOnline();
+
+    window.addEventListener("online", handleOnline);
+    const conn = (navigator as any).connection;
+    if (conn?.addEventListener) {
+      conn.addEventListener("change", handleConnectionChange);
+    }
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      if (conn?.removeEventListener) {
+        conn.removeEventListener("change", handleConnectionChange);
+      }
+    };
+  }, [state.phase, state.usedCache, state.serverReachable]);
 
   const hasRole = useCallback((role: string) => state.roles.includes(role), [state.roles]);
   const isStaff = hasRole("ADMIN") || hasRole("JUEZ") || hasRole("FINANZAS") || hasRole("MARKETING");
 
   const phaseMessages: Record<string, string> = {
-    initializing: "Abriendo app…",
+    initializing: "Verificando conexión…",
     checking_session: "Verificando sesión…",
     loading_data: "Cargando torneos y datos…",
   };
@@ -378,7 +477,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
   // Render loading screen if not ready
   if (state.phase !== "ready") {
     return (
-      <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-background">
+      <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-background p-6">
         <img
           src={mastersLogo}
           alt="Masters del Golfo"
@@ -390,16 +489,40 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
           {phaseMessages[state.phase] || "Cargando…"}
         </p>
         <p className="text-sm text-muted-foreground mt-1">Por favor espera un momento</p>
+
+        {/* Diagnostics shown after connectivity check completes */}
+        {state.connectivityChecked && (!state.serverReachable || !state.hasInternet) && (
+          <div className="mt-4 text-xs text-muted-foreground border border-border rounded-md p-3 max-w-xs w-full bg-card">
+            <p className="font-medium mb-1 text-foreground">Estado de red:</p>
+            <p>{state.hasInternet ? "✓" : "✗"} Internet (WiFi/datos)</p>
+            <p>{state.serverReachable ? "✓" : "✗"} Servidor de la app</p>
+            {state.hasInternet && !state.serverReachable && (
+              <p className="mt-2 text-amber-600">
+                Tienes internet pero no podemos contactar al servidor. Reintentando…
+              </p>
+            )}
+          </div>
+        )}
+
         {!state.isOnline && state.connectivityChecked && (
           <p className="text-sm text-amber-600 mt-2">Usando datos guardados localmente</p>
         )}
+
         {showSkipButton && (
-          <button
-            onClick={forceSkip}
-            className="mt-6 px-4 py-2 rounded-md border border-border bg-background text-foreground text-sm hover:bg-muted transition-colors"
-          >
-            Continuar sin conexión
-          </button>
+          <div className="mt-6 flex flex-col gap-2 w-full max-w-xs">
+            <button
+              onClick={retryBootstrap}
+              className="px-4 py-2 rounded-md bg-primary text-primary-foreground text-sm hover:opacity-90 transition-opacity"
+            >
+              Reintentar conexión
+            </button>
+            <button
+              onClick={forceSkip}
+              className="px-4 py-2 rounded-md border border-border bg-background text-foreground text-sm hover:bg-muted transition-colors"
+            >
+              Continuar sin conexión
+            </button>
+          </div>
         )}
       </div>
     );
