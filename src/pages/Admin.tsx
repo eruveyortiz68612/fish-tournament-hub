@@ -45,6 +45,7 @@ const Admin = () => {
   const navigate = useNavigate();
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [userRoles, setUserRoles] = useState<UserRole[]>([]);
+  const [participantUserIds, setParticipantUserIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [newRoleUserId, setNewRoleUserId] = useState<string>("");
@@ -124,11 +125,16 @@ const Admin = () => {
 
   const fetchData = async () => {
     try {
-      const [profilesRes, rolesRes, torneosRes, pollasRes] = await Promise.all([
+      const [profilesRes, rolesRes, torneosRes, pollasRes, participantesRes] = await Promise.all([
         supabase.from("profiles").select("*").order("created_at", { ascending: false }),
         supabase.from("user_roles").select("*"),
         supabase.from("torneos").select("*").order("created_at", { ascending: false }),
-        supabase.from("pollas").select("*").order("created_at", { ascending: true })
+        supabase.from("pollas").select("*").order("created_at", { ascending: true }),
+        supabase
+          .from("participantes")
+          .select("user_id, inscripciones!inner(estado_pago)")
+          .not("user_id", "is", null)
+          .eq("inscripciones.estado_pago", "PAGADO")
       ]);
 
       if (profilesRes.error) throw profilesRes.error;
@@ -140,6 +146,11 @@ const Admin = () => {
       setUserRoles(rolesRes.data || []);
       setTorneos(torneosRes.data || []);
       setPollas(pollasRes.data || []);
+      const ids = new Set<string>();
+      (participantesRes.data || []).forEach((p: any) => {
+        if (p.user_id) ids.add(p.user_id);
+      });
+      setParticipantUserIds(ids);
     } catch (error: any) {
       console.error("Error al cargar datos:", error);
       toast.error("Error al cargar datos");
