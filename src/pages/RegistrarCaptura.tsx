@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
 import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
+import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
@@ -330,6 +331,15 @@ export default function RegistrarCaptura() {
           toast.success("Captura guardada offline debido a error de red");
         }
         await loadOfflineCapturas();
+      } else if (isStaleVersionError(error)) {
+        toast.error("Estás usando una versión antigua de la app", {
+          description: "Recarga para obtener la versión más reciente y vuelve a intentar.",
+          duration: 15000,
+          action: {
+            label: "Recargar ahora",
+            onClick: () => forceReloadAndClearCaches(),
+          },
+        });
       } else {
         toast.error(error.message || "Error al registrar la captura");
       }

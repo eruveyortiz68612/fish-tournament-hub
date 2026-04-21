@@ -14,6 +14,7 @@ import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
 import { AgregarParticipanteModal } from "@/components/equipo/AgregarParticipanteModal";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
+import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -250,6 +251,15 @@ const MiEquipo = () => {
       // Try offline fallback
       if (!isOnline) {
         await loadCachedEquipo();
+      } else if (isStaleVersionError(error)) {
+        toast.error("Estás usando una versión antigua de la app", {
+          description: "Recarga para obtener la versión más reciente.",
+          duration: 15000,
+          action: {
+            label: "Recargar ahora",
+            onClick: () => forceReloadAndClearCaches(),
+          },
+        });
       } else {
         toast.error("Error al cargar la información del equipo");
       }
