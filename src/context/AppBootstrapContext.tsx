@@ -195,10 +195,21 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     const skipTimer = setTimeout(() => setShowSkipButton(true), 5000);
 
     try {
-      // Phase 1: Check connectivity
+      // Phase 1: Check connectivity (multi-endpoint, ~16s worst case with retry)
       setState((prev) => ({ ...prev, phase: "initializing" }));
-      const online = await withTimeout(checkConnectivity(), 3000, false);
-      setState((prev) => ({ ...prev, isOnline: online, connectivityChecked: true }));
+      const conn = await withTimeout(
+        checkConnectivity(),
+        20000,
+        { internet: false, server: false }
+      );
+      const online = conn.server;
+      setState((prev) => ({
+        ...prev,
+        isOnline: online,
+        hasInternet: conn.internet,
+        serverReachable: conn.server,
+        connectivityChecked: true,
+      }));
 
       // Phase 2: Session
       setState((prev) => ({ ...prev, phase: "checking_session" }));
@@ -209,8 +220,10 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       let hasInsc = false;
       let usedCache = false;
 
-      if (online) {
-        // Try to get session from Supabase
+      // Even if Supabase ping failed, if we have any internet at all, try getSession
+      const shouldTryServer = online || conn.internet || (typeof navigator !== "undefined" && navigator.onLine);
+
+      if (shouldTryServer) {
         const sessionResult = await withTimeout(
           supabase.auth.getSession(),
           5000,
@@ -220,10 +233,12 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
 
         if (session?.user) {
           sessionUser = session.user;
-          // Cache the session
+          // If we got a session, server actually IS reachable
+          if (!online) {
+            setState((prev) => ({ ...prev, isOnline: true, serverReachable: true }));
+          }
           void offline.cacheSession(session);
 
-          // Phase 3: Load user data in parallel with timeouts
           setState((prev) => ({ ...prev, phase: "loading_data" }));
 
           const [profileResult, rolesResult, inscResult] = await Promise.allSettled([
@@ -236,10 +251,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
           rolesData = rolesResult.status === "fulfilled" ? (rolesResult.value as string[]) : [];
           hasInsc = inscResult.status === "fulfilled" ? (inscResult.value as boolean) : false;
 
-          // Cache for offline
           try { await offlineDB.cacheUserData(`has_inscription_${session.user.id}`, hasInsc); } catch {}
         } else {
-          // No active session — try cache
           const cached = await loadCachedUser();
           sessionUser = cached.user || null;
           profileData = cached.profile || null;
@@ -248,7 +261,6 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
           usedCache = !!cached.user;
         }
       } else {
-        // Offline — load everything from cache
         const cached = await loadCachedUser();
         sessionUser = cached.user || null;
         profileData = cached.profile || null;
@@ -260,7 +272,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       // Phase 4: Load torneo
       setState((prev) => ({ ...prev, phase: "loading_data" }));
       let torneo: any = null;
-      if (online) {
+      const effectiveOnline = online || !!sessionUser;
+      if (effectiveOnline) {
         torneo = await withTimeout(fetchTorneoActivo(), 4000, null);
         if (torneo) {
           void offline.cacheTorneoData(torneo);
@@ -280,9 +293,11 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
         hasInscription: hasInsc,
         torneoActivo: torneo,
         torneoModalidad: torneo?.modalidad || null,
-        isOnline: online,
+        isOnline: effectiveOnline,
         connectivityChecked: true,
         usedCache,
+        hasInternet: conn.internet || (typeof navigator !== "undefined" && navigator.onLine),
+        serverReachable: effectiveOnline,
       });
     } catch (err) {
       console.error("[Bootstrap] fatal error, falling back to cache:", err);
@@ -299,6 +314,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
         isOnline: false,
         connectivityChecked: true,
         usedCache: true,
+        hasInternet: typeof navigator !== "undefined" ? navigator.onLine : false,
+        serverReachable: false,
       });
     } finally {
       clearTimeout(skipTimer);
@@ -319,8 +336,20 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       isOnline: false,
       connectivityChecked: true,
       usedCache: true,
+      hasInternet: typeof navigator !== "undefined" ? navigator.onLine : false,
+      serverReachable: false,
     });
     setShowSkipButton(false);
+  }, []);
+
+  const retryBootstrap = useCallback(() => {
+    setShowSkipButton(false);
+    setState((prev) => ({
+      ...prev,
+      phase: "initializing",
+      connectivityChecked: false,
+    }));
+    void runBootstrap();
   }, []);
 
   const refreshUser = useCallback(async () => {
