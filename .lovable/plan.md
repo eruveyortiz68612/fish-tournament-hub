@@ -1,52 +1,81 @@
 
 
-# Adaptar tarjeta "Equipos Inscritos" para torneos JUNIOR
+# Aviso de versión desactualizada para usuarios con app cacheada
 
 ## Problema
 
-En el dashboard (`/`) la primera tarjeta dice **"Equipos Inscritos: 10"**. Para torneos MARLIN/SABALO tiene sentido (cada equipo es una unidad de competencia), pero el torneo activo actual es **JUNIOR**, donde la unidad real son los **niños participantes**, no los equipos. Un papá con 3 hijos cuenta como 1 equipo, lo cual subestima el verdadero número de inscritos.
+Usuarios con la PWA/app vieja instalada siguen ejecutando código antiguo (logic vieja de inscripción, schema desactualizado). Cuando algo falla, ven un error genérico ("violates RLS policy") sin entender que la causa es su versión obsoleta. Necesitamos:
 
-## Solución
+1. Detectar automáticamente cuando hay versión nueva disponible y avisar.
+2. Cuando ocurra un error técnico (ej. RLS, schema mismatch), mostrar un aviso claro pidiendo actualizar.
 
-La tarjeta debe ser **dinámica según la modalidad del torneo activo**:
+## Estado actual
 
-| Modalidad | Título | Valor | Descripción |
-|---|---|---|---|
-| MARLIN / SABALO | "Equipos Inscritos" | nº equipos pagados | "Equipos activos en competencia" |
-| **JUNIOR** | **"Participantes Inscritos"** | **nº hijos pagados** (`es_responsable = false`) | **"Niños activos en competencia"** |
+- `vite.config.ts` ya tiene `registerType: "autoUpdate"` en VitePWA → genera `/sw.js` con auto-update.
+- `src/main.tsx` registra el SW manualmente, hace `reg.update()` cada 60s, y recarga al cambiar `controllerchange`.
+- **Problema con el flujo actual**: `controllerchange` recarga inmediatamente sin avisar al usuario (puede perder datos del formulario que está llenando), y si el SW está "waiting" el usuario nunca lo activa hasta cerrar pestañas.
 
-## Cambios
+## Solución (3 piezas)
 
-### 1. Función SQL `get_torneo_stats` (migración nueva)
+### Pieza 1 — Banner "Nueva versión disponible" (proactivo)
 
-Ampliar para devolver además `participantes_inscritos` (cuenta participantes con `es_responsable = false` cuyo equipo tiene una inscripción PAGADA en el torneo, sin duplicados).
+Nuevo componente `src/components/UpdateAvailableBanner.tsx` que:
+- Se monta una sola vez (en `App.tsx`, dentro del `BrowserRouter`).
+- Escucha eventos del registration del SW: cuando detecta un SW en estado `installed` con `navigator.serviceWorker.controller` presente → hay versión nueva esperando.
+- Muestra banner fijo arriba con: "🔄 Nueva versión disponible. Toca aquí para actualizar." + botón "Actualizar ahora".
+- Al tocar: envía `postMessage({type: 'SKIP_WAITING'})` al SW waiting → el `controllerchange` ya existente recarga la página.
+- Diseño: sticky top, color `bg-primary`, pequeño y no intrusivo, se puede cerrar con X (pero reaparece a los 5 min).
 
-```sql
--- Agregar columna participantes_inscritos al RETURNS TABLE
--- Subquery: COUNT(DISTINCT p.id) FROM participantes p
---   JOIN inscripciones i ON i.equipo_id = p.equipo_id
---   WHERE i.torneo_id = _torneo_id 
---     AND i.estado_pago = 'PAGADO'
---     AND p.es_responsable = false
+Cambios en `src/main.tsx`:
+- Quitar el `controllerchange` que recarga inmediato (ya no queremos auto-reload silencioso). Mantener solo recarga después de `SKIP_WAITING` enviado por el banner.
+- Exponer la `ServiceWorkerRegistration` vía un evento custom `pwa-update-available` que el banner escuchará.
+- Al detectar `reg.waiting` o `reg.installing` que pase a `installed` con controller existente → emitir el evento.
+
+### Pieza 2 — Versionado del bundle + helper de detección de error de versión
+
+Agregar al build una constante `APP_VERSION` (timestamp del build) inyectada por Vite vía `define`:
+```text
+vite.config.ts → define: { __APP_VERSION__: JSON.stringify(new Date().toISOString()) }
 ```
 
-### 2. `src/components/DashboardStats.tsx`
+Crear `src/lib/appVersion.ts`:
+- Exporta `APP_VERSION`.
+- Exporta `isStaleVersionError(error)`: heurística que detecta errores típicos de versión vieja:
+  - Mensaje contiene "violates row-level security" + endpoint inscripciones/participantes.
+  - `error.code === 'PGRST204'` (columna no existe en cache).
+  - `error.message` con "column ... does not exist".
 
-- Leer `torneoModalidad` desde `useAppBootstrap()` (ya disponible).
-- Recibir `participantes_inscritos` del RPC.
-- Construir la primera tarjeta condicionalmente:
-  - Si `torneoModalidad === 'JUNIOR'` → título "Participantes Inscritos", valor = `participantes_inscritos`, descripción "Niños activos en competencia".
-  - En otro caso → mantiene comportamiento actual (Equipos Inscritos).
+### Pieza 3 — Toast con CTA de actualización en errores
+
+En `src/pages/Inscripcion.tsx` (donde más reportes hay), envolver el `catch` del `handleSubmit` con detección:
+- Si `isStaleVersionError(error)` → en vez del toast genérico, mostrar toast `error` con descripción: "Parece que estás usando una versión antigua de la app. Cierra y vuelve a abrirla, o toca aquí para recargar." + botón "Recargar ahora" que hace `window.location.reload(true)` y limpia caches:
+  ```text
+  caches.keys().then(ks => ks.forEach(k => caches.delete(k)))
+  → navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.update()))
+  → window.location.reload()
+  ```
+- Si no es stale → comportamiento actual.
+
+Aplicar también al `catch` de `MiEquipo.tsx` (registro de capturas) y `RegistrarCaptura.tsx` por ser los flujos críticos.
+
+## Sobre usuarios con la app NATIVA Capacitor instalada
+
+La app Capacitor empaqueta el bundle web; si está cacheado en el WebView local, el SW no se actualiza igual. El banner cubre el 90% de casos PWA web. Para Capacitor, el toast de error con instrucción "cierra y vuelve a abrir" + (en el futuro) re-publicar el APK es la salida. No agregamos lógica nativa por ahora.
 
 ## Lo que NO se toca
 
-- Tarjetas 2-4 (Capturas Totales/Pendientes/Validadas).
-- Vista `/equipos` (es admin, ahí sí tiene sentido ver equipos).
-- RLS, Stripe, otras páginas.
+- Service worker generation (`vite-plugin-pwa` queda igual).
+- Lógica de offline (`OfflineIndicator`, IndexedDB).
+- Estrategia de caching de Workbox.
 
 ## Orden de ejecución
 
-1. Migración SQL: actualizar `get_torneo_stats` para incluir `participantes_inscritos`.
-2. `DashboardStats.tsx`: leer modalidad y mostrar la tarjeta correcta.
-3. Verificar visualmente en `/` que la tarjeta diga "Participantes Inscritos" con el conteo real de niños.
+1. `vite.config.ts`: agregar `define: { __APP_VERSION__: ... }`.
+2. `src/vite-env.d.ts`: declarar `__APP_VERSION__`.
+3. `src/lib/appVersion.ts`: crear helper `isStaleVersionError` + export `APP_VERSION`.
+4. `src/components/UpdateAvailableBanner.tsx`: crear banner.
+5. `src/main.tsx`: cambiar lógica del SW para emitir evento en vez de auto-reload.
+6. `src/App.tsx`: montar `<UpdateAvailableBanner />`.
+7. `src/pages/Inscripcion.tsx`, `src/pages/MiEquipo.tsx`, `src/pages/RegistrarCaptura.tsx`: usar `isStaleVersionError` en los catch.
+8. Probar manualmente: publicar, abrir en una pestaña vieja, publicar otra vez → debe aparecer el banner.
 
