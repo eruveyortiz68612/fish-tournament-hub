@@ -356,6 +356,9 @@ export default function Inscripcion() {
       const equipoContacto = isJunior ? juniorData.responsable.telefono : equipoData.contacto;
 
       const oneMinuteAgo = new Date(Date.now() - 60_000).toISOString();
+      const tenMinutesAgo = new Date(Date.now() - 10 * 60_000).toISOString();
+
+      // 1) Buscar equipo reciente con participante mío (flujo normal de reintento <60s)
       const { data: recentTeams } = await supabase
         .from("participantes")
         .select("equipo_id, equipos!inner(id, nombre, created_at)")
@@ -366,9 +369,31 @@ export default function Inscripcion() {
         (p: any) => p.equipos?.nombre === equipoNombre
       );
 
+      // 2) Fallback: equipo huérfano (sin participantes) con mismo nombre/capitán creado <10 min
+      let orphanReusableId: string | null = null;
+      if (!reusable) {
+        const { data: orphanCandidates } = await supabase
+          .from("equipos")
+          .select("id, nombre, capitan, created_at, participantes(id)")
+          .eq("nombre", equipoNombre)
+          .eq("capitan", equipoCapitan)
+          .gte("created_at", tenMinutesAgo)
+          .order("created_at", { ascending: false });
+
+        const orphan = (orphanCandidates || []).find(
+          (e: any) => !e.participantes || e.participantes.length === 0
+        );
+        if (orphan) {
+          orphanReusableId = orphan.id;
+          console.log("Reutilizando equipo huérfano:", orphanReusableId);
+        }
+      }
+
       if (reusable) {
         equipoId = reusable.equipo_id;
         console.log("Reutilizando equipo reciente:", equipoId);
+      } else if (orphanReusableId) {
+        equipoId = orphanReusableId;
       } else {
         equipoId = crypto.randomUUID();
         const { error: equipoError } = await supabase

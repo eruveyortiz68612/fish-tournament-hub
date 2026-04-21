@@ -132,7 +132,7 @@ const Equipos = () => {
         .from("inscripciones")
         .select(`
           *,
-          torneos(nombre),
+          torneos(nombre, modalidad),
           inscripcion_pollas(*, pollas(*))
         `);
       
@@ -240,6 +240,27 @@ const Equipos = () => {
   const selectedTorneoData = torneos.find(t => t.id === selectedTorneoId);
   const isJuniorView = selectedTorneoData?.modalidad === 'JUNIOR';
 
+  // Helper: detecta si un equipo específico es JUNIOR según su inscripción (funciona también en vista "Todos")
+  const isEquipoJunior = (equipoId: string): boolean => {
+    const insc = getEquipoInscripcion(equipoId);
+    return insc?.torneos?.modalidad === 'JUNIOR';
+  };
+
+  // Helper: nombre a mostrar (hijos en JUNIOR, nombre del equipo en MARLIN/SABALO)
+  const getDisplayNombre = (equipo: any): string => {
+    if (!isEquipoJunior(equipo.id)) return equipo.nombre;
+    const hijos = (equipo.participantes || []).filter((p: any) => !p.es_responsable);
+    if (hijos.length === 0) return equipo.nombre;
+    return hijos.map((p: any) => p.nombre).join(', ');
+  };
+
+  // Helper: cantidad de integrantes mostrada (excluye responsable en JUNIOR)
+  const getDisplayCount = (equipo: any): number => {
+    const parts = equipo.participantes || [];
+    if (!isEquipoJunior(equipo.id)) return parts.length;
+    return parts.filter((p: any) => !p.es_responsable).length;
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -319,9 +340,9 @@ const Equipos = () => {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                             <TableHead>{isJuniorView ? 'Participante' : 'Equipo'}</TableHead>
-                             <TableHead>{isJuniorView ? 'Adulto Responsable' : 'Capitán'}</TableHead>
-                             <TableHead className="text-center">{isJuniorView ? 'Integrantes' : 'Participantes'}</TableHead>
+                             <TableHead>Equipo / Participante</TableHead>
+                             <TableHead>Capitán / Adulto Responsable</TableHead>
+                             <TableHead className="text-center">Integrantes</TableHead>
                             <TableHead>Pago</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -332,9 +353,9 @@ const Equipos = () => {
                               className="cursor-pointer hover:bg-muted/50 transition-colors"
                               onClick={() => setSelectedEquipo(equipo)}
                             >
-                              <TableCell className="font-medium">{equipo.nombre}</TableCell>
+                              <TableCell className="font-medium">{getDisplayNombre(equipo)}</TableCell>
                               <TableCell className="text-muted-foreground">{equipo.capitan}</TableCell>
-                              <TableCell className="text-center">{equipo.participantes?.length || 0}</TableCell>
+                              <TableCell className="text-center">{getDisplayCount(equipo)}</TableCell>
                               <TableCell>{pagoBadge(getEstadoPago(equipo.id), getMetodoPago(equipo.id))}</TableCell>
                             </TableRow>
                           ))}
