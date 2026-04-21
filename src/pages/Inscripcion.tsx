@@ -16,6 +16,7 @@ import { ParticipantesJuniorForm, type JuniorFormData } from "@/components/inscr
 import { Badge } from "@/components/ui/badge";
 import { Card as ResumenCard, CardContent as ResumenCardContent, CardHeader as ResumenCardHeader, CardTitle as ResumenCardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
+import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
 
 type PaymentStep = "uploading" | "creating" | "linking" | "opening" | "waiting" | "blocked";
 
@@ -672,8 +673,16 @@ export default function Inscripcion() {
     } catch (error: any) {
       console.error("Error al crear inscripción:", error);
       const msg = error?.message || "Error desconocido";
-      // Mensaje más amigable si chocó con el unique index
-      if (msg.includes("uniq_inscripcion_activa_por_equipo_torneo")) {
+      if (isStaleVersionError(error)) {
+        toast.error("Estás usando una versión antigua de la app", {
+          description: "Recarga para obtener la versión más reciente y vuelve a intentar.",
+          duration: 15000,
+          action: {
+            label: "Recargar ahora",
+            onClick: () => forceReloadAndClearCaches(),
+          },
+        });
+      } else if (msg.includes("uniq_inscripcion_activa_por_equipo_torneo")) {
         toast.error("Ya tienes una inscripción activa para este equipo. Revisa tu estado o espera la validación.");
       } else {
         toast.error("Error al procesar la inscripción: " + msg);
