@@ -1,81 +1,60 @@
 
 
-# Aviso de versión desactualizada para usuarios con app cacheada
+# Auto-actualización inteligente con banner de respaldo
 
-## Problema
+## Qué cambia
 
-Usuarios con la PWA/app vieja instalada siguen ejecutando código antiguo (logic vieja de inscripción, schema desactualizado). Cuando algo falla, ven un error genérico ("violates RLS policy") sin entender que la causa es su versión obsoleta. Necesitamos:
+Mantenemos el banner aprobado, pero agregamos auto-recarga automática **solo cuando es seguro hacerlo** — para que la mayoría de usuarios se actualicen sin tocar nada, sin perder datos en flujos críticos.
 
-1. Detectar automáticamente cuando hay versión nueva disponible y avisar.
-2. Cuando ocurra un error técnico (ej. RLS, schema mismatch), mostrar un aviso claro pidiendo actualizar.
+## Reglas de auto-recarga
 
-## Estado actual
+Cuando llega una versión nueva, el sistema espera y aplica auto-recarga si se cumplen TODAS estas condiciones:
 
-- `vite.config.ts` ya tiene `registerType: "autoUpdate"` en VitePWA → genera `/sw.js` con auto-update.
-- `src/main.tsx` registra el SW manualmente, hace `reg.update()` cada 60s, y recarga al cambiar `controllerchange`.
-- **Problema con el flujo actual**: `controllerchange` recarga inmediatamente sin avisar al usuario (puede perder datos del formulario que está llenando), y si el SW está "waiting" el usuario nunca lo activa hasta cerrar pestañas.
+1. **Ruta segura**: el usuario NO está en una de estas rutas críticas:
+   - `/inscripcion` (llenando formulario largo)
+   - `/registrar-captura` (subiendo fotos de captura)
+   - `/mi-equipo` cuando hay un modal abierto
+   - Cualquier ruta con `?session_id=` o `?checkout=` (flujos Stripe)
 
-## Solución (3 piezas)
+2. **Pestaña inactiva**: la pestaña perdió foco (`document.visibilityState === 'hidden'`) o lleva más de 30 segundos sin interacción de teclado/mouse.
 
-### Pieza 1 — Banner "Nueva versión disponible" (proactivo)
+3. **Sin cambios sin guardar**: no hay un `beforeunload` listener activo (ya lo usa el navegador para detectar formularios con cambios).
 
-Nuevo componente `src/components/UpdateAvailableBanner.tsx` que:
-- Se monta una sola vez (en `App.tsx`, dentro del `BrowserRouter`).
-- Escucha eventos del registration del SW: cuando detecta un SW en estado `installed` con `navigator.serviceWorker.controller` presente → hay versión nueva esperando.
-- Muestra banner fijo arriba con: "🔄 Nueva versión disponible. Toca aquí para actualizar." + botón "Actualizar ahora".
-- Al tocar: envía `postMessage({type: 'SKIP_WAITING'})` al SW waiting → el `controllerchange` ya existente recarga la página.
-- Diseño: sticky top, color `bg-primary`, pequeño y no intrusivo, se puede cerrar con X (pero reaparece a los 5 min).
+Si se cumplen las 3 → recarga sola, silenciosa, sin que el usuario lo note (porque no estaba mirando o estaba en una ruta neutra como dashboard, leaderboard, etc).
 
-Cambios en `src/main.tsx`:
-- Quitar el `controllerchange` que recarga inmediato (ya no queremos auto-reload silencioso). Mantener solo recarga después de `SKIP_WAITING` enviado por el banner.
-- Exponer la `ServiceWorkerRegistration` vía un evento custom `pwa-update-available` que el banner escuchará.
-- Al detectar `reg.waiting` o `reg.installing` que pase a `installed` con controller existente → emitir el evento.
+Si NO se cumplen → sigue mostrando el banner que ya tenemos, el usuario decide cuándo actualizar.
 
-### Pieza 2 — Versionado del bundle + helper de detección de error de versión
+## Implementación
 
-Agregar al build una constante `APP_VERSION` (timestamp del build) inyectada por Vite vía `define`:
-```text
-vite.config.ts → define: { __APP_VERSION__: JSON.stringify(new Date().toISOString()) }
-```
+### 1. Nuevo helper `src/lib/safeAutoUpdate.ts`
 
-Crear `src/lib/appVersion.ts`:
-- Exporta `APP_VERSION`.
-- Exporta `isStaleVersionError(error)`: heurística que detecta errores típicos de versión vieja:
-  - Mensaje contiene "violates row-level security" + endpoint inscripciones/participantes.
-  - `error.code === 'PGRST204'` (columna no existe en cache).
-  - `error.message` con "column ... does not exist".
+Función `shouldAutoReload(): boolean` que evalúa las 3 reglas. Lista de rutas críticas configurable en una constante `CRITICAL_ROUTES`.
 
-### Pieza 3 — Toast con CTA de actualización en errores
+### 2. Nuevo hook en `src/components/UpdateAvailableBanner.tsx`
 
-En `src/pages/Inscripcion.tsx` (donde más reportes hay), envolver el `catch` del `handleSubmit` con detección:
-- Si `isStaleVersionError(error)` → en vez del toast genérico, mostrar toast `error` con descripción: "Parece que estás usando una versión antigua de la app. Cierra y vuelve a abrirla, o toca aquí para recargar." + botón "Recargar ahora" que hace `window.location.reload(true)` y limpia caches:
-  ```text
-  caches.keys().then(ks => ks.forEach(k => caches.delete(k)))
-  → navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.update()))
-  → window.location.reload()
-  ```
-- Si no es stale → comportamiento actual.
+Cuando se recibe el evento `pwa-update-available`:
+- Muestra el banner inmediatamente (comportamiento actual).
+- **En paralelo**, arranca un loop que cada 10 segundos llama `shouldAutoReload()`.
+- Si en algún momento devuelve `true` → dispara automáticamente el `SKIP_WAITING` (mismo flujo que el botón).
+- Tracking de actividad: listeners globales `mousemove`, `keydown`, `touchstart`, `visibilitychange` para reiniciar el contador de inactividad.
 
-Aplicar también al `catch` de `MiEquipo.tsx` (registro de capturas) y `RegistrarCaptura.tsx` por ser los flujos críticos.
+### 3. Sin cambios en
 
-## Sobre usuarios con la app NATIVA Capacitor instalada
+- `vite.config.ts`, `src/main.tsx`, `src/lib/appVersion.ts`, las páginas con `isStaleVersionError` — todo eso queda igual.
 
-La app Capacitor empaqueta el bundle web; si está cacheado en el WebView local, el SW no se actualiza igual. El banner cubre el 90% de casos PWA web. Para Capacitor, el toast de error con instrucción "cierra y vuelve a abrir" + (en el futuro) re-publicar el APK es la salida. No agregamos lógica nativa por ahora.
+## Resultado esperado por flujo
 
-## Lo que NO se toca
+| Usuario está en... | Qué pasa cuando hay versión nueva |
+|---|---|
+| Dashboard, leaderboard, ayuda (rutas neutras) e inactivo 30s | **Auto-recarga silenciosa** ✅ |
+| Llenando inscripción | Solo banner, espera a que termine |
+| Pagando con Stripe | Solo banner, nunca recarga |
+| Pestaña en background | Auto-recarga al instante (no la está viendo) |
+| Activamente tecleando | Espera 30s de pausa, luego recarga si la ruta es segura |
 
-- Service worker generation (`vite-plugin-pwa` queda igual).
-- Lógica de offline (`OfflineIndicator`, IndexedDB).
-- Estrategia de caching de Workbox.
+## Orden
 
-## Orden de ejecución
-
-1. `vite.config.ts`: agregar `define: { __APP_VERSION__: ... }`.
-2. `src/vite-env.d.ts`: declarar `__APP_VERSION__`.
-3. `src/lib/appVersion.ts`: crear helper `isStaleVersionError` + export `APP_VERSION`.
-4. `src/components/UpdateAvailableBanner.tsx`: crear banner.
-5. `src/main.tsx`: cambiar lógica del SW para emitir evento en vez de auto-reload.
-6. `src/App.tsx`: montar `<UpdateAvailableBanner />`.
-7. `src/pages/Inscripcion.tsx`, `src/pages/MiEquipo.tsx`, `src/pages/RegistrarCaptura.tsx`: usar `isStaleVersionError` en los catch.
-8. Probar manualmente: publicar, abrir en una pestaña vieja, publicar otra vez → debe aparecer el banner.
+1. Crear `src/lib/safeAutoUpdate.ts` con `shouldAutoReload()` y lista de rutas críticas.
+2. Modificar `src/components/UpdateAvailableBanner.tsx`: añadir loop de evaluación + listeners de actividad.
+3. Verificar manualmente: publicar, dejar la pestaña en `/` inactiva → debe recargar sola en menos de 1 min. Repetir en `/inscripcion` con formulario abierto → debe quedarse el banner sin recargar.
 
