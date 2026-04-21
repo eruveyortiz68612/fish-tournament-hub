@@ -369,9 +369,29 @@ export default function Inscripcion() {
         (p: any) => p.equipos?.nombre === equipoNombre
       );
 
-      // 2) Fallback: equipo huérfano (sin participantes) con mismo nombre/capitán creado <10 min
+      // 2) Fallback: equipo huérfano (sin participantes) creado <10 min.
+      //    Primero buscar por EMAIL del usuario actual (identificador estable que no
+      //    cambia entre reintentos aunque el usuario edite nombre/capitán o cargue
+      //    una versión cacheada con otro formato de nombre). Fallback: nombre+capitán.
       let orphanReusableId: string | null = null;
-      if (!reusable) {
+      if (!reusable && equipoEmail) {
+        const { data: emailOrphans } = await supabase
+          .from("equipos")
+          .select("id, nombre, capitan, email, created_at, participantes(id)")
+          .eq("email", equipoEmail)
+          .gte("created_at", tenMinutesAgo)
+          .order("created_at", { ascending: false });
+
+        const orphan = (emailOrphans || []).find(
+          (e: any) => !e.participantes || e.participantes.length === 0
+        );
+        if (orphan) {
+          orphanReusableId = orphan.id;
+          console.log("Reutilizando equipo huérfano por email:", orphanReusableId);
+        }
+      }
+
+      if (!reusable && !orphanReusableId) {
         const { data: orphanCandidates } = await supabase
           .from("equipos")
           .select("id, nombre, capitan, created_at, participantes(id)")
@@ -385,7 +405,7 @@ export default function Inscripcion() {
         );
         if (orphan) {
           orphanReusableId = orphan.id;
-          console.log("Reutilizando equipo huérfano:", orphanReusableId);
+          console.log("Reutilizando equipo huérfano por nombre+capitán:", orphanReusableId);
         }
       }
 
@@ -464,7 +484,14 @@ export default function Inscripcion() {
             .from("participantes")
             .insert([responsableInsert, ...participantesInsert] as any);
 
-          if (participantesError) throw participantesError;
+          if (participantesError) {
+            console.error("[Inscripcion JUNIOR] Error insertando participantes:", participantesError, {
+              equipoId,
+              responsableInsert,
+              participantesInsert,
+            });
+            throw participantesError;
+          }
         } else {
           const normalize = (s: string) => s.trim().toLowerCase();
           const linkedIndex = (() => {
@@ -491,7 +518,13 @@ export default function Inscripcion() {
             .from("participantes")
             .insert(participantesInsert as any);
 
-          if (participantesError) throw participantesError;
+          if (participantesError) {
+            console.error("[Inscripcion MARLIN] Error insertando participantes:", participantesError, {
+              equipoId,
+              participantesInsert,
+            });
+            throw participantesError;
+          }
         }
       } else {
         console.log(`Participantes ya existen para equipo ${equipoId} (${existingParticipantes}), saltando insert`);
