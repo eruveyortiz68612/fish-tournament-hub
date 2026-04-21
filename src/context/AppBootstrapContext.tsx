@@ -45,22 +45,58 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
   ]);
 }
 
-// Check real connectivity
-async function checkConnectivity(): Promise<boolean> {
+// Ping a single endpoint, return true if reachable within timeout
+async function pingEndpoint(url: string, timeoutMs: number, headers?: Record<string, string>): Promise<boolean> {
   try {
     const controller = new AbortController();
-    const tid = setTimeout(() => controller.abort(), 3000);
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/`, {
+    const tid = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch(url, {
       method: "HEAD",
       cache: "no-store",
+      mode: "no-cors", // tolerate CORS for gstatic/cloudflare
       signal: controller.signal,
-      headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+      headers,
     });
     clearTimeout(tid);
-    return res.status > 0;
+    // With no-cors we get opaque responses (status 0) — that's still proof of network
+    return res.status >= 0;
   } catch {
     return false;
   }
+}
+
+// Check connectivity using multiple endpoints in parallel.
+// Returns: { internet: any host reachable, server: supabase reachable }
+async function checkConnectivity(): Promise<{ internet: boolean; server: boolean }> {
+  const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL;
+  const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  const TIMEOUT = 8000;
+
+  const attempt = async () => {
+    const [supabaseOk, googleOk, cloudflareOk] = await Promise.all([
+      pingEndpoint(`${SUPABASE_URL}/rest/v1/`, TIMEOUT, { apikey: SUPABASE_KEY }),
+      pingEndpoint("https://www.gstatic.com/generate_204", TIMEOUT),
+      pingEndpoint("https://www.cloudflare.com/cdn-cgi/trace", TIMEOUT),
+    ]);
+    return {
+      internet: supabaseOk || googleOk || cloudflareOk,
+      server: supabaseOk,
+    };
+  };
+
+  // First attempt
+  let result = await attempt();
+  if (result.internet) return result;
+
+  // One retry if everything failed
+  result = await attempt();
+
+  // Fallback: trust navigator.onLine if all pings failed
+  if (!result.internet && typeof navigator !== "undefined" && navigator.onLine) {
+    return { internet: true, server: false };
+  }
+
+  return result;
 }
 
 export function AppBootstrapProvider({ children }: { children: ReactNode }) {
@@ -76,6 +112,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     isOnline: true,
     connectivityChecked: false,
     usedCache: false,
+    hasInternet: true,
+    serverReachable: true,
   });
 
   const [showSkipButton, setShowSkipButton] = useState(false);
