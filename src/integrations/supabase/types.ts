@@ -1428,6 +1428,7 @@ export type Database = {
           capturas_totales: number
           capturas_validadas: number
           equipos_inscritos: number
+          participantes_inscritos: number
         }[]
       }
       has_role: {
