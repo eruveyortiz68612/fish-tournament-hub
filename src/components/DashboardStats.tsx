@@ -6,6 +6,7 @@ import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 interface Stats {
   equiposInscritos: number | string;
+  participantesInscritos: number | string;
   capturasTotales: number | string;
   capturasPendientes: number | string;
   capturasValidadas: number | string;
@@ -21,10 +22,11 @@ function withTimeout<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T
 }
 
 export const DashboardStats = () => {
-  const { torneoActivo, isOnline } = useAppBootstrap();
+  const { torneoActivo, torneoModalidad, isOnline } = useAppBootstrap();
 
   const [stats, setStats] = useState<Stats>({
     equiposInscritos: "—",
+    participantesInscritos: "—",
     capturasTotales: "—",
     capturasPendientes: "—",
     capturasValidadas: "—",
@@ -37,6 +39,7 @@ export const DashboardStats = () => {
     if (!torneoActivo) {
       setStats({
         equiposInscritos: 0,
+        participantesInscritos: 0,
         capturasTotales: 0,
         capturasPendientes: 0,
         capturasValidadas: 0,
@@ -53,6 +56,7 @@ export const DashboardStats = () => {
       // Offline — show placeholders, no fetch
       setStats({
         equiposInscritos: "—",
+        participantesInscritos: "—",
         capturasTotales: "—",
         capturasPendientes: "—",
         capturasValidadas: "—",
@@ -69,6 +73,7 @@ export const DashboardStats = () => {
       .channel('dashboard-stats-changes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'equipos' }, () => fetchStats(torneoActivo.id, torneoActivo.nombre))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'capturas' }, () => fetchStats(torneoActivo.id, torneoActivo.nombre))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'participantes' }, () => fetchStats(torneoActivo.id, torneoActivo.nombre))
       .subscribe();
 
     return () => {
@@ -90,6 +95,7 @@ export const DashboardStats = () => {
 
       setStats({
         equiposInscritos: row?.equipos_inscritos ?? "—",
+        participantesInscritos: row?.participantes_inscritos ?? "—",
         capturasTotales: row?.capturas_totales ?? "—",
         capturasPendientes: row?.capturas_pendientes ?? "—",
         capturasValidadas: row?.capturas_validadas ?? "—",
@@ -103,15 +109,26 @@ export const DashboardStats = () => {
     }
   };
 
+  const isJunior = torneoModalidad === "JUNIOR";
+
   const statCards = [
-    {
-      title: "Equipos Inscritos",
-      value: stats.equiposInscritos,
-      icon: Users,
-      description: "Equipos activos en competencia",
-      color: "text-blue-600",
-      bgColor: "bg-blue-50",
-    },
+    isJunior
+      ? {
+          title: "Participantes Inscritos",
+          value: stats.participantesInscritos,
+          icon: Users,
+          description: "Niños activos en competencia",
+          color: "text-blue-600",
+          bgColor: "bg-blue-50",
+        }
+      : {
+          title: "Equipos Inscritos",
+          value: stats.equiposInscritos,
+          icon: Users,
+          description: "Equipos activos en competencia",
+          color: "text-blue-600",
+          bgColor: "bg-blue-50",
+        },
     {
       title: "Capturas Totales",
       value: stats.capturasTotales,
