@@ -1,19 +1,29 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  shouldAutoReload,
+  startActivityTracking,
+} from "@/lib/safeAutoUpdate";
 
 /**
  * Banner sticky que aparece cuando el service worker detecta una nueva
  * versión esperando para activarse. Al confirmar, le envía SKIP_WAITING al
  * worker; el `controllerchange` de `main.tsx` recargará la pestaña.
  *
+ * Además: si el usuario está en una ruta segura y lleva un rato inactivo
+ * (o la pestaña está oculta), dispara la actualización por sí solo, sin
+ * obligar al usuario a tocar el botón. Ver `shouldAutoReload`.
+ *
  * El usuario puede cerrarlo, pero reaparece a los 5 minutos para insistir.
  */
 export default function UpdateAvailableBanner() {
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const autoTriggeredRef = useRef(false);
 
   useEffect(() => {
+    startActivityTracking();
     const handler = (event: Event) => {
       const reg = (event as CustomEvent<ServiceWorkerRegistration>).detail;
       if (reg) {
@@ -32,17 +42,31 @@ export default function UpdateAvailableBanner() {
     return () => clearTimeout(t);
   }, [dismissed, registration]);
 
-  if (!registration || dismissed) return null;
-
-  const handleUpdate = () => {
-    const waiting = registration.waiting;
+  const triggerUpdate = (reg: ServiceWorkerRegistration) => {
+    const waiting = reg.waiting;
     if (waiting) {
       waiting.postMessage({ type: "SKIP_WAITING" });
     } else {
-      // Sin worker waiting: forzar recarga manual
       window.location.reload();
     }
   };
+
+  // Auto-recarga silenciosa cuando es seguro
+  useEffect(() => {
+    if (!registration) return;
+    const interval = setInterval(() => {
+      if (autoTriggeredRef.current) return;
+      if (shouldAutoReload()) {
+        autoTriggeredRef.current = true;
+        triggerUpdate(registration);
+      }
+    }, 10_000);
+    return () => clearInterval(interval);
+  }, [registration]);
+
+  if (!registration || dismissed) return null;
+
+  const handleUpdate = () => triggerUpdate(registration);
 
   return (
     <div
