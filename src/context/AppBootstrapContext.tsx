@@ -429,18 +429,47 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, [state.phase]);
 
-  // Update isOnline when offline hook detects changes
+  // Update isOnline when offline hook detects changes + auto re-bootstrap when network returns
   useEffect(() => {
-    if (state.connectivityChecked) {
-      setState((prev) => ({ ...prev, isOnline: offline.isOnline }));
+    if (!state.connectivityChecked) return;
+    setState((prev) => ({ ...prev, isOnline: offline.isOnline }));
+
+    // If we're in cache mode and the offline hook reports we're back online, re-run bootstrap
+    if (offline.isOnline && state.usedCache && state.phase === "ready") {
+      console.log("[Bootstrap] Network returned, re-running bootstrap to refresh data");
+      void runBootstrap();
     }
-  }, [offline.isOnline, state.connectivityChecked]);
+  }, [offline.isOnline, state.connectivityChecked, state.usedCache, state.phase]);
+
+  // Listen for browser online events to trigger re-bootstrap when in cache/offline state
+  useEffect(() => {
+    const handleOnline = () => {
+      // Only re-bootstrap if we're stuck in cache mode or showing offline
+      if (state.phase === "ready" && (state.usedCache || !state.serverReachable)) {
+        console.log("[Bootstrap] Browser online event — re-running bootstrap");
+        void runBootstrap();
+      }
+    };
+    const handleConnectionChange = () => handleOnline();
+
+    window.addEventListener("online", handleOnline);
+    const conn = (navigator as any).connection;
+    if (conn?.addEventListener) {
+      conn.addEventListener("change", handleConnectionChange);
+    }
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      if (conn?.removeEventListener) {
+        conn.removeEventListener("change", handleConnectionChange);
+      }
+    };
+  }, [state.phase, state.usedCache, state.serverReachable]);
 
   const hasRole = useCallback((role: string) => state.roles.includes(role), [state.roles]);
   const isStaff = hasRole("ADMIN") || hasRole("JUEZ") || hasRole("FINANZAS") || hasRole("MARKETING");
 
   const phaseMessages: Record<string, string> = {
-    initializing: "Abriendo app…",
+    initializing: "Verificando conexión…",
     checking_session: "Verificando sesión…",
     loading_data: "Cargando torneos y datos…",
   };
@@ -448,7 +477,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
   // Render loading screen if not ready
   if (state.phase !== "ready") {
     return (
-      <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-background">
+      <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-background p-6">
         <img
           src={mastersLogo}
           alt="Masters del Golfo"
@@ -460,16 +489,40 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
           {phaseMessages[state.phase] || "Cargando…"}
         </p>
         <p className="text-sm text-muted-foreground mt-1">Por favor espera un momento</p>
+
+        {/* Diagnostics shown after connectivity check completes */}
+        {state.connectivityChecked && (!state.serverReachable || !state.hasInternet) && (
+          <div className="mt-4 text-xs text-muted-foreground border border-border rounded-md p-3 max-w-xs w-full bg-card">
+            <p className="font-medium mb-1 text-foreground">Estado de red:</p>
+            <p>{state.hasInternet ? "✓" : "✗"} Internet (WiFi/datos)</p>
+            <p>{state.serverReachable ? "✓" : "✗"} Servidor de la app</p>
+            {state.hasInternet && !state.serverReachable && (
+              <p className="mt-2 text-amber-600">
+                Tienes internet pero no podemos contactar al servidor. Reintentando…
+              </p>
+            )}
+          </div>
+        )}
+
         {!state.isOnline && state.connectivityChecked && (
           <p className="text-sm text-amber-600 mt-2">Usando datos guardados localmente</p>
         )}
+
         {showSkipButton && (
-          <button
-            onClick={forceSkip}
-            className="mt-6 px-4 py-2 rounded-md border border-border bg-background text-foreground text-sm hover:bg-muted transition-colors"
-          >
-            Continuar sin conexión
-          </button>
+          <div className="mt-6 flex flex-col gap-2 w-full max-w-xs">
+            <button
+              onClick={retryBootstrap}
+              className="px-4 py-2 rounded-md bg-primary text-primary-foreground text-sm hover:opacity-90 transition-opacity"
+            >
+              Reintentar conexión
+            </button>
+            <button
+              onClick={forceSkip}
+              className="px-4 py-2 rounded-md border border-border bg-background text-foreground text-sm hover:bg-muted transition-colors"
+            >
+              Continuar sin conexión
+            </button>
+          </div>
         )}
       </div>
     );
