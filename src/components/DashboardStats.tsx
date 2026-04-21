@@ -6,6 +6,7 @@ import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 interface Stats {
   equiposInscritos: number | string;
+  participantesInscritos: number | string;
   capturasTotales: number | string;
   capturasPendientes: number | string;
   capturasValidadas: number | string;
