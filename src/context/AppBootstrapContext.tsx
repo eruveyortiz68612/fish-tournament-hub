@@ -118,6 +118,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
 
   const [showSkipButton, setShowSkipButton] = useState(false);
   const bootstrapRan = useRef(false);
+  const bootstrapInProgress = useRef(false);
+  const prevOfflineOnlineRef = useRef(offline.isOnline);
 
   const setPhase = (phase: BootstrapState["phase"]) =>
     setState((prev) => ({ ...prev, phase }));
@@ -192,6 +194,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
   // ----------- Main bootstrap -----------
 
   const runBootstrap = async () => {
+    if (bootstrapInProgress.current) return;
+    bootstrapInProgress.current = true;
     const skipTimer = setTimeout(() => setShowSkipButton(true), 5000);
 
     try {
@@ -319,6 +323,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       });
     } finally {
       clearTimeout(skipTimer);
+      bootstrapInProgress.current = false;
     }
   };
 
@@ -431,11 +436,14 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
 
   // Update isOnline when offline hook detects changes + auto re-bootstrap when network returns
   useEffect(() => {
-    if (!state.connectivityChecked) return;
-    setState((prev) => ({ ...prev, isOnline: offline.isOnline }));
+    const cameBackOnline = !prevOfflineOnlineRef.current && offline.isOnline;
+    prevOfflineOnlineRef.current = offline.isOnline;
 
-    // If we're in cache mode and the offline hook reports we're back online, re-run bootstrap
-    if (offline.isOnline && state.usedCache && state.phase === "ready") {
+    if (!state.connectivityChecked) return;
+    setState((prev) => (prev.isOnline === offline.isOnline ? prev : { ...prev, isOnline: offline.isOnline }));
+
+    // Only re-run bootstrap when the app actually transitions from offline to online
+    if (cameBackOnline && state.usedCache && state.phase === "ready" && !bootstrapInProgress.current) {
       console.log("[Bootstrap] Network returned, re-running bootstrap to refresh data");
       void runBootstrap();
     }
@@ -445,7 +453,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleOnline = () => {
       // Only re-bootstrap if we're stuck in cache mode or showing offline
-      if (state.phase === "ready" && (state.usedCache || !state.serverReachable)) {
+      if (state.phase === "ready" && (state.usedCache || !state.serverReachable) && !bootstrapInProgress.current) {
         console.log("[Bootstrap] Browser online event — re-running bootstrap");
         void runBootstrap();
       }
