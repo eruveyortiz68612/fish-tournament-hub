@@ -334,7 +334,7 @@ const Leaderboard = () => {
               )}
               <Button asChild variant="outline" size="sm" className="gap-2">
                 <a
-                  href="https://www.gob.mx/tramites/ficha/permiso-de-pesca-deportivo-recreativa-individual/CONAPESCA170"
+                  href="https://tramites.ebajacalifornia.gob.mx/ventanillaunica/tramites/pesca/pesca-deportiva"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
