@@ -473,6 +473,43 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     };
   }, [state.phase, state.usedCache, state.serverReachable]);
 
+  // Silent revalidation: if bootstrap finished in cache mode but the browser
+  // claims we're online, try a tiny real query. If it works, clear the banner
+  // without re-running the whole bootstrap.
+  useEffect(() => {
+    if (state.phase !== "ready") return;
+    if (!state.usedCache) return;
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const probe = await withTimeout(
+          supabase.from("torneos").select("id").limit(1),
+          3500,
+          { error: new Error("timeout") } as any
+        );
+        if (cancelled) return;
+        if (!(probe as any)?.error) {
+          console.log("[Bootstrap] Silent revalidation OK — clearing cache banner");
+          setState((prev) => ({
+            ...prev,
+            usedCache: false,
+            isOnline: true,
+            serverReachable: true,
+            hasInternet: true,
+          }));
+        }
+      } catch {
+        // ignore — keep cache banner until network truly returns
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [state.phase, state.usedCache]);
+
   const hasRole = useCallback((role: string) => state.roles.includes(role), [state.roles]);
   const isStaff = hasRole("ADMIN") || hasRole("JUEZ") || hasRole("FINANZAS") || hasRole("MARKETING");
 
