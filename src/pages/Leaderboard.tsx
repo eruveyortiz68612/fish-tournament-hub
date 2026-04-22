@@ -325,13 +325,23 @@ const Leaderboard = () => {
               </p>
             </div>
             
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-3">
               {!isOnline && (
                 <Badge variant="destructive" className="flex items-center gap-1">
                   <WifiOff className="h-3 w-3" />
                   Offline
                 </Badge>
               )}
+              <Button asChild variant="outline" size="sm" className="gap-2">
+                <a
+                  href="https://www.gob.mx/tramites/ficha/permiso-de-pesca-deportivo-recreativa-individual/CONAPESCA170"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <FileText className="h-4 w-4" />
+                  Permiso de Pesca
+                </a>
+              </Button>
               <Select value={selectedTorneo} onValueChange={setSelectedTorneo}>
                 <SelectTrigger className="w-[250px]">
                   <SelectValue placeholder="Seleccionar torneo" />
