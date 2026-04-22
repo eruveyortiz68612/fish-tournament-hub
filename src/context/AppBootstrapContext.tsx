@@ -485,7 +485,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const probe = await withTimeout(
-          supabase.from("torneos").select("id").limit(1),
+          Promise.resolve(supabase.from("torneos").select("id").limit(1)),
           3500,
           { error: new Error("timeout") } as any
         );
