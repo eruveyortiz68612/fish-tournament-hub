@@ -151,6 +151,16 @@ const Index = () => {
                   Reglamento
                 </Link>
               </Button>
+              <Button size="lg" asChild variant="outline" className="bg-white/10 hover:bg-white/20 border-white/40 text-white backdrop-blur-sm">
+                <a
+                  href="https://tramites.ebajacalifornia.gob.mx/ventanillaunica/tramites/pesca/pesca-deportiva"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <FileText className="h-4 w-4 mr-2" />
+                  Permiso de Pesca
+                </a>
+              </Button>
               <InstallAppButton />
             </div>
           </div>
