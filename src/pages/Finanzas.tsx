@@ -867,14 +867,19 @@ const Finanzas = () => {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Fecha</TableHead>
-                      <TableHead>Tipo</TableHead>
-                      <TableHead>{equipoLabel}</TableHead>
-                      <TableHead>Origen</TableHead>
-                      <TableHead>Referencia</TableHead>
-                      <TableHead>Comprobante</TableHead>
-                      <TableHead className="text-right">Monto</TableHead>
-                      <TableHead className="text-right">Acciones</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Fecha</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Tipo</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">{equipoLabel}</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Origen</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Referencia</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Comprobante</TableHead>
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Monto cobrado</TableHead>
+                      <TableHead className="text-center text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">
+                        Cobro Stripe
+                        {stripeMetaLoading && <span className="ml-1 inline-block h-2 w-2 rounded-full bg-muted-foreground/40 animate-pulse" />}
+                      </TableHead>
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Transferido</TableHead>
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
