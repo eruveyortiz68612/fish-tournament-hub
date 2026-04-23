@@ -1,53 +1,66 @@
 
 
-## Problema
+## Plan: Opción D Híbrida + Conciliación manual rápida
 
-En "Transferido" estamos mostrando el **monto bruto** (`$1,308.11` en tu captura) cuando un ingreso manual aún no tiene movimiento bancario conciliado, con un icono ámbar `⏳`. Eso da a entender que ese dinero **ya llegó** a la cuenta de MDG, cuando en realidad nunca se ha confirmado. El número es engañoso y contamina los KPIs (suma como si ya estuviera depositado).
+### Regla de "Transferido"
 
-Lo mismo ocurre en estados Stripe sin neto real (`stripe_estimado`): mostramos un valor con `~` que también **se suma a totales**, inflando el balance con dinero que aún no llega.
+**Stripe** (estricto, sin cambios): solo cuenta cuando hay `net_amount` real de la API. Sin neto = `—` y suma 0.
 
-## Solución
+**Manual** (relajado por default): cuenta como transferido el monto bruto **a menos que** el ingreso esté marcado como `pendiente_confirmacion = true`.
 
-Regla unificada: la columna "Transferido" y los KPIs solo cuentan dinero **realmente depositado** en la cuenta de MDG. Todo lo demás se muestra como `—` (pendiente) y suma `0`.
+### Conciliación manual rápida (checklist)
 
-### Tabla de comportamiento ajustada
+Nueva columna `confirmado_manual` en cada fila de la tabla "Historial de Ingresos" (solo para ingresos manuales):
+- **Checkbox verde ✓** si está confirmado (default para registros nuevos y existentes).
+- **Checkbox vacío** si está pendiente. Al destildarlo, se marca como `pendiente_confirmacion = true` y deja de sumar al KPI.
+- Tooltip: "Marcar como pendiente si aún no llega el dinero a la cuenta de MDG".
+- Click registra `confirmado_at` (timestamp) y `confirmado_por` (user_id) para auditoría.
+
+Bonus: botón en el header de la columna **"Marcar todos como confirmados"** / **"Desmarcar todos"** para operación masiva mientras se hace la migración inicial de los 23 registros.
+
+### Comportamiento detallado
 
 | Caso | Valor mostrado | Suma a totales |
 |---|---|---|
-| Stripe `succeeded` con `payout_paid=true` | Neto real con `✓` verde | Sí, neto real |
-| Stripe `succeeded` con neto pero payout pendiente | Neto real con `⏳` ámbar + tooltip "En tránsito a banco" | Sí, neto real (ya es dinero de MDG) |
-| Stripe `succeeded` sin neto propagado aún | `—` gris + tooltip "Stripe aún no reporta neto" | No |
-| Stripe `pending` / `processing` / `requires_action` / etc. | `—` gris + tooltip con estado | No |
-| Stripe en estado de fallo | `$0` con `✗` rojo | No |
-| Manual conciliado con movimiento bancario | Monto del movimiento con `✓` verde | Sí |
-| Manual sin conciliar | `—` gris + tooltip "Pendiente de conciliar" | No |
+| Stripe `succeeded` con `net_amount` + payout pagado | Neto real `✓` verde | Sí |
+| Stripe `succeeded` con `net_amount` + payout en tránsito | Neto real `⏳` ámbar | Sí |
+| Stripe `succeeded` sin `net_amount` propagado | `—` gris | No |
+| Stripe `pending`/`processing`/etc. | `—` gris | No |
+| Stripe en fallo | `$0` rojo `✗` | No |
+| Manual con `pendiente_confirmacion = false` (default) | Monto bruto `✓` verde | Sí |
+| Manual con `pendiente_confirmacion = true` | Monto bruto en gris + `⏳` "Pendiente de confirmar" | No |
+| Manual conciliado contra `movimientos_bancarios` | Monto del movimiento `✓` verde brillante | Sí |
 
-### Cambios concretos
+### Cambios técnicos
 
-**`src/pages/Finanzas.tsx` — `getMontoTransferido`:**
-- `stripe_estimado` → cambiar a `stripe_pendiente`: devolver `monto: 0`, no estimar.
-- `esperado` (manual sin conciliar): devolver `monto: 0` en vez de `ing.monto`.
-- Mantener `stripe` (con net real) y `banco` como únicos casos que aportan dinero real.
+**Migración SQL** (nueva tabla schema):
+```sql
+ALTER TABLE public.ingresos
+  ADD COLUMN pendiente_confirmacion boolean NOT NULL DEFAULT false,
+  ADD COLUMN confirmado_at timestamptz,
+  ADD COLUMN confirmado_por uuid;
+```
+- Default `false` = todos los 23 registros existentes quedan automáticamente como "confirmados" → KPIs vuelven a verse normales de inmediato.
+- Solo aplica a ingresos manuales; los Stripe ignoran este campo (siguen reglas estrictas).
 
-**Render de la celda "Transferido":**
-- Casos sin transferencia confirmada (`stripe_pendiente`, `esperado`): mostrar guion `—` en gris (igual que "Cobro Stripe" cuando no aplica), con tooltip explicando por qué está pendiente.
-- Casos `stripe` y `banco`: seguir mostrando el neto con icono.
-- Caso `fallido`: `$0` con `✗` rojo.
+**`src/pages/Finanzas.tsx`:**
+- `getMontoTransferido` para manual:
+  - Si hay `movimiento_bancario` conciliado → usar ese monto, fuente `banco`.
+  - Si `pendiente_confirmacion = true` → `monto: 0`, fuente `pendiente`.
+  - Default → `monto: ing.monto`, fuente `manual_confirmado`.
+- Render de celda "Transferido": agregar caso `pendiente` en gris con tooltip.
+- Nueva columna **"Confirmado"** en la tabla con checkbox interactivo (solo manual). Al click hace `UPDATE ingresos SET pendiente_confirmacion = !$1, confirmado_at = now(), confirmado_por = auth.uid()`.
+- Botones en header de columna para acción masiva.
+- KPI sub-texto: `"$X transferido · $Y pendiente de confirmar"` (manuales pendientes + Stripe sin neto).
 
-**Indicador bajo el KPI de Ingresos:**
-Cambiar a `"$X transferido · $Y pendiente de confirmar"` para que veas de un golpe cuánto dinero ya está realmente en la cuenta vs. cuánto aún falta verificar.
+**`src/lib/torneoConfig.ts`:** sin cambios funcionales.
 
-**`src/lib/torneoConfig.ts`:**
-- `estimarNetoStripe` deja de usarse en este flujo. Lo dejo en el archivo (puede servir para previsualizaciones futuras) pero ya no afecta totales.
+### Resultado esperado
+- Hoy mismo: los 23 ingresos manuales suman como confirmados → KPI vuelve a `~$38k`.
+- Operativamente: si registras un ingreso "esperado" que aún no llega, lo destildas y deja de sumar.
+- A futuro: cuando llegue la conciliación automática, los registros con `movimiento_bancario` conciliado tendrán prioridad y mostrarán el monto real depositado.
 
-### Resultado esperado en tu captura
-Esa fila `$1,308.11` manual sin conciliar pasaría a mostrar:
-- Monto cobrado: `$1,308.11` (verde, sin cambios)
-- Cobro Stripe: `—`
-- **Transferido: `—`** (gris, tooltip: "Pendiente de conciliar con movimiento bancario")
-- KPI Ingresos: ya **no** suma esos $1,308.11 hasta que se concilie
-
-### Archivos a modificar
-- `src/pages/Finanzas.tsx` — lógica de `getMontoTransferido`, render de celda Transferido, texto del indicador de cobertura.
-- `src/lib/torneoConfig.ts` — sin cambios funcionales (helper queda como utilidad opcional).
+### Archivos
+- **Nueva migración SQL** en `supabase/migrations/` — agregar 3 columnas a `ingresos`.
+- **Modificar** `src/pages/Finanzas.tsx` — lógica de `getMontoTransferido`, nueva columna checkbox, handler de toggle, acciones masivas en header, sub-texto del KPI.
 
