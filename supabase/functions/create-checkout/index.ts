@@ -43,28 +43,34 @@ serve(async (req) => {
       apiVersion: "2025-08-27.basil",
     });
 
-    // IDEMPOTENCY: buscar sesión abierta existente para esta inscripción antes de crear otra
+    // IDEMPOTENCY: buscar sesión abierta existente para esta inscripción antes de crear otra.
+    // NOTA: el query DSL de Stripe NO soporta el campo `status` para checkout sessions
+    // (causaba errores `parameter_unknown` en Stripe). Buscamos solo por metadata
+    // y filtramos por `status === "open"` y `expires_at` en código.
     try {
       const existing = await stripe.checkout.sessions.search({
-        query: `metadata['inscripcion_id']:'${inscripcionId}' AND status:'open'`,
-        limit: 1,
+        query: `metadata['inscripcion_id']:'${inscripcionId}'`,
+        limit: 5,
       });
 
-      if (existing.data.length > 0) {
-        const existingSession = existing.data[0];
-        // Verificar que no haya expirado y que tenga URL utilizable
-        const notExpired = !existingSession.expires_at || existingSession.expires_at * 1000 > Date.now();
-        if (existingSession.url && notExpired) {
-          console.log("Reutilizando checkout session existente:", existingSession.id);
-          return new Response(
-            JSON.stringify({ url: existingSession.url, sessionId: existingSession.id, reused: true }),
-            { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-          );
-        }
+      const nowMs = Date.now();
+      const reusable = existing.data.find((s) => {
+        const isOpen = s.status === "open";
+        const notExpired = !s.expires_at || s.expires_at * 1000 > nowMs;
+        return isOpen && notExpired && !!s.url;
+      });
+
+      if (reusable) {
+        console.log("Reutilizando checkout session existente:", reusable.id);
+        return new Response(
+          JSON.stringify({ url: reusable.url, sessionId: reusable.id, reused: true }),
+          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
+        );
       }
     } catch (searchError) {
       // Si search falla (p.ej. cuenta sin acceso a search API), continuamos creando una nueva
-      console.warn("No se pudo buscar sesiones existentes, creando una nueva:", searchError);
+      const msg = searchError instanceof Error ? searchError.message : String(searchError);
+      console.warn("No se pudo buscar sesiones existentes, creando una nueva:", msg);
     }
 
     // Buscar o crear cliente de Stripe
