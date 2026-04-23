@@ -691,10 +691,15 @@ const Finanzas = () => {
             <CardContent>
               <div className="text-2xl font-bold text-success">{formatCurrency(totalIngresos)}</div>
               <p className="text-xs text-muted-foreground">
-                Neto a MDG · {ingresos.length} transacciones
+                Transferido a MDG · {ingresos.length} transacciones
               </p>
+              {totalPendienteConfirmar > 0 && (
+                <p className="text-[10px] mt-1 text-warning">
+                  {formatCurrency(totalPendienteConfirmar)} pendiente de confirmar
+                </p>
+              )}
               {stripeIngresos.length > 0 && (
-                <p className={`text-[10px] mt-1 ${stripeVerificados < stripeIngresos.length - stripeFallidos ? "text-warning" : "text-muted-foreground"}`}>
+                <p className={`text-[10px] mt-0.5 ${stripeVerificados < stripeIngresos.length - stripeFallidos ? "text-warning" : "text-muted-foreground"}`}>
                   {stripeVerificados}/{stripeIngresos.length} pagos Stripe verificados
                   {stripeFallidos > 0 && ` · ${stripeFallidos} fallidos`}
                 </p>
