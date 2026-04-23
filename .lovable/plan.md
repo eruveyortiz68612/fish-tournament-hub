@@ -1,56 +1,55 @@
 
 
-## Objetivo
+## Re-diagnóstico antes de actuar
 
-Limpiar la inscripción fantasma de Julio Lara y notificar al equipo por correo (no WhatsApp) para que reintente el pago real.
+Tu confirmación cambia todo: Paco Ruiz NO metió tarjeta, pero su inscripción tiene `pi_3TP9tg…` que en Stripe aparece como `succeeded`. Eso es imposible salvo que ese PI venga de **otra sesión de checkout** (otra persona pagando) que se asoció erróneamente a Paco.
 
-## Acciones
+## Investigación (sin tocar datos)
 
-### 1. Migración SQL — revertir el pago fantasma
-- `inscripciones` id `e203799f-342a-4cdc-bda6-9f0841670301` → `estado_pago='PENDIENTE_PAGO'`, `referencia=NULL`.
-- `participantes` del equipo `1a2d55c7-d01d-42a8-b7a1-e621ec84e2d9` → `estado_pago='PENDIENTE'` (el trigger `sync_participantes_pago` no revierte hacia atrás, hay que hacerlo a mano).
-- `DELETE FROM ingresos WHERE id='dfa6a600-1de9-42c9-8100-95ad373a1dca'` (ingreso fantasma de $1,308.11).
-- `INSERT INTO audit_log` con `accion='REVERTIR_PAGO_FANTASMA'`, detalles del PI compartido y razón.
-- `INSERT INTO notificaciones` para el equipo de Julio Lara avisando que su pago no se completó y debe reintentar.
+### 1. Inspeccionar el PI de Paco a fondo
+Traer del API de Stripe `pi_3TP9tgRtPVjPGUwK1bi3nlos` con todos sus campos:
+- `latest_charge` → ver tarjeta usada (últimos 4, nombre del titular, email del recibo)
+- `metadata` → ver qué `equipo_id` / `inscripcion_id` venía en los metadatos originales
+- `customer` → si hay customer asociado, ver su email
 
-### 2. Auditoría de duplicados (parte del mismo SQL, solo SELECT)
-Verificar que no haya más PIs compartidos:
+Esto me dirá **quién pagó realmente con esa tarjeta**.
+
+### 2. Comparar contra Mercado Pago / comprobantes
+Pedirte: ¿tienes el comprobante de la persona que SÍ pagó esos $1,308.11 a las 00:13 del 23-abril? Probablemente es el mismo dueño que el comprobante de Julio (Mercado Pago, mismo monto). Podría ser **otro equipo más** que pagó y nunca quedó marcado.
+
+### 3. Revisar logs de la edge function `verificar-pago` y `stripe-webhook` del 22-23 abr
+Ver qué inscripción mandó a verificar ese PI y qué decisión tomó el sistema. Si encuentro el log de cuando se asoció `pi_3TP9tg…` a la inscripción de Paco, sabré exactamente qué bug lo causó.
+
+### 4. Buscar inscripciones huérfanas
 ```sql
-SELECT referencia, COUNT(*) 
-FROM inscripciones 
-WHERE referencia LIKE 'pi_%' 
-GROUP BY referencia HAVING COUNT(*) > 1;
+SELECT id, equipo_id, estado_pago, referencia, total, created_at
+FROM inscripciones
+WHERE created_at >= '2026-04-22'
+  AND metodo_pago = 'stripe'
+  AND estado_pago IN ('PENDIENTE_PAGO', 'EN_REVISION');
 ```
-Si aparecen más casos, los reporto y aplico el mismo procedimiento (mantener la más antigua como real).
+Para ver si hay otra inscripción del 22-23 abr que haya pagado real pero quedó pendiente — esa sería la dueña real de `pi_3TP9tg…`.
 
-### 3. Notificación por correo (NO WhatsApp)
-- Usar el sistema de correos de Lovable con `send-transactional-email` si ya está scaffolded, o `enviar-confirmacion-inscripcion` como referencia de patrón Resend ya existente en el proyecto.
-- Verificar primero qué infraestructura de email está activa (`enviar-confirmacion-inscripcion` ya usa Resend, así que reutilizo ese patrón para no scaffoldear nada nuevo).
-- Crear edge function corta `notificar-pago-no-completado` o invocar el patrón existente con un mensaje:
-  - Asunto: "Tu pago no se completó - Reintenta tu inscripción"
-  - Cuerpo: explicar que el cobro de Stripe no se procesó correctamente, que pueden reintentar desde la app en la sección "Inscripción Pendiente", y dejar el contacto de soporte.
-- Destinatario: email del responsable del equipo `1a2d55c7-d01d-42a8-b7a1-e621ec84e2d9` (julito7981@gmail.com según los datos previos, se confirma con SELECT).
+## Hipótesis a confirmar
 
-### 4. Verificación final
-Después de aplicar:
-- Confirmar `SELECT COUNT(*) FROM inscripciones WHERE estado_pago='PAGADO' AND metodo_pago='stripe' AND created_at::date = today` = **4** (cuadre con Stripe).
-- Confirmar que el ingreso fantasma ya no existe.
-- Confirmar que se envió el correo (revisar logs de la función).
+Posibles escenarios para Paco:
+- **A)** Otro equipo pagó (con tarjeta real), pero el flujo viejo del bug con `search_stripe_resources` asoció el PI a Paco por error de orden de creación. El equipo real que pagó quedó como PENDIENTE.
+- **B)** Paco entró al checkout, dio click a "Pagar con Stripe", Stripe abrió la sesión, alguien más en otro dispositivo cerró la suya y el `cs_…` quedó "asignado" a Paco aunque la tarjeta fue de otro.
+- **C)** Hay un PI duplicado/compartido más (igual que pasó con Julio↔Aldasoro) y aún no lo detecto.
 
-## Archivos a tocar
+## Lo que NO voy a hacer
 
-- Nueva migración SQL (revertir + audit + notificación interna).
-- Reutilizar función existente de email (Resend ya configurado vía `enviar-confirmacion-inscripcion`); si requiere adaptarse, crear pequeña función `notificar-pago-no-completado` siguiendo el mismo patrón.
-- Sin cambios en UI ni en flujo de Stripe (ya quedó arreglado en el paso anterior).
+- No revertir nada aún. Mi acción anterior puso a Julio en PENDIENTE incorrectamente y todavía no la he revertido.
+- No mandar correo a nadie hasta tener el panorama completo.
 
-## Por qué correo y no WhatsApp
+## Próximo paso (requiere tu aprobación para tool calls)
 
-Confirmado: el flujo de WhatsApp depende de Twilio Content Templates aprobados y ha tenido problemas recientes. El proyecto ya tiene Resend configurado y la función `enviar-confirmacion-inscripcion` funciona en producción. Voy directo a correo para asegurar entrega.
+Dame OK para:
+1. **Fetch del PI de Paco con detalle completo** (`stripe.paymentIntents.retrieve` con expand de `latest_charge` y `customer`) para ver tarjeta, email del recibo y metadata.
+2. **Leer logs de edge functions** `verificar-pago` y `stripe-webhook` del 22-23 abril.
+3. **Query SQL** de inscripciones huérfanas (puedo ejecutarla yo, es read-only).
 
-## Resultado esperado
+Con esos 3 datos te traigo el diagnóstico final y un plan de corrección **completo y correcto** (Julio + Aldasoro + Paco + posible 4° equipo afectado), en una sola migración.
 
-- App reporta 4 pagos Stripe hoy = Stripe reporta 4 PIs hoy. Cuadre exacto.
-- Julio Lara recibe correo con instrucciones para reintentar.
-- Inscripción de Julio queda como PENDIENTE_PAGO y puede pagar desde `/inscripcion/pendiente`.
-- Sin pérdida monetaria, sin doble cobro.
+¿Avanzo con la investigación?
 
