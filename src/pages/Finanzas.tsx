@@ -451,6 +451,19 @@ const Finanzas = () => {
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
 
+  // Cobertura de verificación Stripe (para indicador bajo el KPI de ingresos)
+  const stripeIngresos = ingresosNoReembolsados.filter(
+    (i) => typeof i.referencia === "string" && i.referencia.startsWith("pi_")
+  );
+  const stripeVerificados = stripeIngresos.filter((i) => {
+    const meta = stripeMetaMap[i.referencia];
+    return meta && typeof meta.net_amount === "number";
+  }).length;
+  const stripeFallidos = stripeIngresos.filter((i) => {
+    const meta = stripeMetaMap[i.referencia];
+    return meta?.charge_status && STRIPE_FAILED_STATUSES.has(meta.charge_status);
+  }).length;
+
   // Agrupar ingresos por tipo (sobre transferido)
   const ingresosPorTipo = ingresosNoReembolsados.reduce((acc, ing) => {
     const tipo = ing.tipo || "Otro";
