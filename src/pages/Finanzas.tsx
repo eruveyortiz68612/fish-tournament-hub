@@ -463,7 +463,7 @@ const Finanzas = () => {
         const key = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
         const label = fecha.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' });
         if (!porMes[key]) porMes[key] = { mes: label, ingresos: 0, gastos: 0 };
-        porMes[key].ingresos += ing.monto;
+        porMes[key].ingresos += getMontoTransferido(ing).monto;
       });
 
       gastos.forEach(g => {
