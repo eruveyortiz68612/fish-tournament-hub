@@ -230,6 +230,55 @@ const Finanzas = () => {
         setReembolsosMap({});
       }
 
+      // Cargar movimientos bancarios conciliados con los ingresos no-Stripe
+      const ingresoIds = (ingresosData.data || [])
+        .filter((i: any) => !(typeof i.referencia === "string" && i.referencia.startsWith("pi_")))
+        .map((i: any) => i.id);
+      if (ingresoIds.length > 0) {
+        const { data: movs } = await supabase
+          .from("movimientos_bancarios")
+          .select("monto, fecha, registro_conciliado_id, registro_conciliado_tipo")
+          .eq("registro_conciliado_tipo", "ingreso")
+          .in("registro_conciliado_id", ingresoIds);
+        const mmap: Record<string, { monto: number; fecha: string }> = {};
+        (movs || []).forEach((m: any) => {
+          if (m.registro_conciliado_id) {
+            mmap[m.registro_conciliado_id] = { monto: m.monto, fecha: m.fecha };
+          }
+        });
+        setMovBancarioMap(mmap);
+      } else {
+        setMovBancarioMap({});
+      }
+
+      // Verificar en vivo contra Stripe (no bloqueante)
+      if (piRefs.length > 0) {
+        setStripeMetaLoading(true);
+        supabase.functions
+          .invoke("stripe-bulk-net-amounts", { body: { payment_intents: piRefs } })
+          .then(({ data: stripeData, error: stripeErr }) => {
+            if (stripeErr) {
+              setStripeMetaMap({});
+            } else {
+              const smap: Record<string, any> = {};
+              (stripeData?.results || []).forEach((r: any) => {
+                smap[r.pi] = {
+                  charge_status: r.charge_status,
+                  net_amount: r.net_amount,
+                  payout_paid: r.payout_paid,
+                  payout_status: r.payout_status,
+                  error: r.error,
+                };
+              });
+              setStripeMetaMap(smap);
+            }
+          })
+          .catch(() => setStripeMetaMap({}))
+          .finally(() => setStripeMetaLoading(false));
+      } else {
+        setStripeMetaMap({});
+      }
+
       const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
       const inscripcionIngresos = (ingresosData.data || []).filter((i: any) => i.tipo === "inscripcion" && i.referencia);
       const inscripcionIds = inscripcionIngresos
