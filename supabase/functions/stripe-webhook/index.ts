@@ -155,24 +155,52 @@ serve(async (req) => {
       amount_total: totalRealCobrado,
     });
 
-    // Update idempotente: actualiza si no está PAGADO o si la referencia no es el PI
-    const { data: updRows, error: updError } = await supabase
+    // Update idempotente robusto: leer estado actual y actualizar solo si hace falta.
+    // Evitamos .or() con valores que pueden romper el parser de PostgREST (mismo bug
+    // que tenía verificar-pago con "column inscripciones.estado_pago does not exist").
+    const { data: current, error: readError } = await supabase
       .from("inscripciones")
-      .update({
-        estado_pago: "PAGADO",
-        referencia: paymentIntentId ?? null,
-        total: totalRealCobrado ?? undefined,
-        updated_at: new Date().toISOString(),
-      })
+      .select("id, estado_pago, referencia")
       .eq("id", inscripcionId)
-      .or(`estado_pago.neq.PAGADO,referencia.neq.${paymentIntentId ?? "__none__"}`)
-      .select("id, estado_pago, referencia");
+      .maybeSingle();
 
-    if (updError) {
-      log("error_update_inscripcion", { msg: updError.message, inscripcion_id: inscripcionId });
-      throw updError;
+    if (readError) {
+      log("error_read_inscripcion", { msg: readError.message, inscripcion_id: inscripcionId });
+      throw readError;
     }
-    log("update_result", { rows: updRows?.length ?? 0, inscripcion_id: inscripcionId });
+
+    if (!current) {
+      log("warning_inscripcion_not_found", { inscripcion_id: inscripcionId });
+      return new Response(
+        JSON.stringify({ received: true, warning: "inscripcion_not_found" }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const needsUpdate =
+      current.estado_pago !== "PAGADO" ||
+      (paymentIntentId && current.referencia !== paymentIntentId);
+
+    let updRowsCount = 0;
+    if (needsUpdate) {
+      const { data: updRows, error: updError } = await supabase
+        .from("inscripciones")
+        .update({
+          estado_pago: "PAGADO",
+          referencia: paymentIntentId ?? current.referencia,
+          total: totalRealCobrado ?? undefined,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", inscripcionId)
+        .select("id");
+
+      if (updError) {
+        log("error_update_inscripcion", { msg: updError.message, inscripcion_id: inscripcionId });
+        throw updError;
+      }
+      updRowsCount = updRows?.length ?? 0;
+    }
+    log("update_result", { rows: updRowsCount, inscripcion_id: inscripcionId, needed: needsUpdate });
 
     // Obtener torneo + equipo
     const { data: insc, error: inscError } = await supabase

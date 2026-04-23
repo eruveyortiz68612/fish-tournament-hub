@@ -60,7 +60,7 @@ serve(async (req) => {
       apiVersion: "2025-08-27.basil",
     });
 
-    // 1) Pendientes (PENDIENTE_PAGO o EN_REVISION) en Stripe
+    // Inscripciones pendientes (PENDIENTE_PAGO o EN_REVISION) con método stripe
     const { data: pendientes, error: pendError } = await supabase
       .from("inscripciones")
       .select("id, equipo_id, torneo_id, total, referencia, created_at, equipo:equipos(nombre, email)")
@@ -68,16 +68,6 @@ serve(async (req) => {
       .in("estado_pago", ["PENDIENTE_PAGO", "EN_REVISION"]);
 
     if (pendError) throw pendError;
-
-    // 2) PAGADOs que aún tienen referencia cs_* (normalizar a pi_*)
-    const { data: pagadosCs, error: pagadosError } = await supabase
-      .from("inscripciones")
-      .select("id, torneo_id, referencia, total, equipo:equipos(nombre)")
-      .eq("metodo_pago", "stripe")
-      .eq("estado_pago", "PAGADO")
-      .like("referencia", "cs_%");
-
-    if (pagadosError) throw pagadosError;
 
     const summary = {
       pendientes_total: pendientes?.length || 0,
@@ -88,35 +78,62 @@ serve(async (req) => {
       detalles: [] as any[],
     };
 
+    // Pre-cargar Payment Intents recientes UNA sola vez (sin search()).
+    // Listamos los últimos 100 PIs y filtramos en memoria por metadata.inscripcion_id.
+    let recentPIs: Stripe.PaymentIntent[] = [];
+    try {
+      const piList = await stripe.paymentIntents.list({ limit: 100 });
+      recentPIs = piList.data;
+    } catch (e) {
+      console.warn("No se pudo listar payment intents:", e instanceof Error ? e.message : e);
+    }
+
     // Procesar pendientes
     for (const insc of pendientes || []) {
       try {
-        let paidSession: Stripe.Checkout.Session | null = null;
+        let paymentIntentId: string | null = null;
+        let amountReceived: number | null = null;
 
-        // Intento 1: si tenemos cs_* en referencia, retrieve directo
+        // Intento 1: si la referencia es un cs_* (legado), retrieve directo a la sesión
         if (typeof insc.referencia === "string" && insc.referencia.startsWith("cs_")) {
           try {
             const s = await stripe.checkout.sessions.retrieve(insc.referencia);
-            if (s.payment_status === "paid") paidSession = s;
+            if (s.payment_status === "paid") {
+              paymentIntentId = typeof s.payment_intent === "string"
+                ? s.payment_intent
+                : s.payment_intent?.id ?? null;
+              amountReceived = s.amount_total ?? null;
+            }
           } catch (e) {
-            console.warn("retrieve session falló para", insc.referencia, e);
+            console.warn("retrieve session falló para", insc.referencia, e instanceof Error ? e.message : e);
           }
         }
 
-        // Intento 2: search por metadata
-        if (!paidSession) {
+        // Intento 2: si referencia ya es un pi_*, retrieve directo
+        if (!paymentIntentId && typeof insc.referencia === "string" && insc.referencia.startsWith("pi_")) {
           try {
-            const result = await stripe.checkout.sessions.search({
-              query: `metadata['inscripcion_id']:'${insc.id}'`,
-              limit: 5,
-            });
-            paidSession = result.data.find((s) => s.payment_status === "paid") ?? null;
+            const pi = await stripe.paymentIntents.retrieve(insc.referencia);
+            if (pi.status === "succeeded") {
+              paymentIntentId = pi.id;
+              amountReceived = pi.amount_received ?? pi.amount ?? null;
+            }
           } catch (e) {
-            console.warn("search sessions falló para", insc.id, e);
+            console.warn("retrieve PI falló para", insc.referencia, e instanceof Error ? e.message : e);
           }
         }
 
-        if (!paidSession) {
+        // Intento 3: cruzar contra lista reciente de PIs por metadata.inscripcion_id
+        if (!paymentIntentId) {
+          const matched = recentPIs.find(
+            (pi) => pi.status === "succeeded" && pi.metadata?.inscripcion_id === insc.id
+          );
+          if (matched) {
+            paymentIntentId = matched.id;
+            amountReceived = matched.amount_received ?? matched.amount ?? null;
+          }
+        }
+
+        if (!paymentIntentId) {
           summary.no_pagadas++;
           summary.detalles.push({
             inscripcion_id: insc.id,
@@ -126,16 +143,13 @@ serve(async (req) => {
           continue;
         }
 
-        const paymentIntentId = typeof paidSession.payment_intent === "string"
-          ? paidSession.payment_intent
-          : paidSession.payment_intent?.id;
-        const totalRealCobrado = paidSession.amount_total || insc.total;
+        const totalRealCobrado = amountReceived ?? insc.total;
 
         const { error: updError } = await supabase
           .from("inscripciones")
           .update({
             estado_pago: "PAGADO",
-            referencia: paymentIntentId ?? null,
+            referencia: paymentIntentId,
             total: totalRealCobrado,
             updated_at: new Date().toISOString(),
           })
@@ -180,7 +194,14 @@ serve(async (req) => {
       }
     }
 
-    // Normalizar PAGADOs con cs_* -> pi_*
+    // Normalizar PAGADOs con cs_* legados -> pi_*
+    const { data: pagadosCs } = await supabase
+      .from("inscripciones")
+      .select("id, torneo_id, referencia, total, equipo:equipos(nombre)")
+      .eq("metodo_pago", "stripe")
+      .eq("estado_pago", "PAGADO")
+      .like("referencia", "cs_%");
+
     for (const insc of pagadosCs || []) {
       try {
         if (!insc.referencia) continue;
