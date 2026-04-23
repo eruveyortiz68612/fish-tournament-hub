@@ -1,154 +1,56 @@
 
+
 ## Objetivo
 
-Restaurar el flujo de cobro para que la revisión use exactamente la misma ruta que usa la app, y regresar la integración Stripe a un patrón que ya existe en el proyecto y que es más estable.
+Limpiar la inscripción fantasma de Julio Lara y notificar al equipo por correo (no WhatsApp) para que reintente el pago real.
 
-## Diagnóstico
+## Acciones
 
-Sí: idealmente la auditoría debe entrar igual que la app. Y en este caso eso confirma que el problema es nuevo en la propia integración, no solo en el cuadre.
+### 1. Migración SQL — revertir el pago fantasma
+- `inscripciones` id `e203799f-342a-4cdc-bda6-9f0841670301` → `estado_pago='PENDIENTE_PAGO'`, `referencia=NULL`.
+- `participantes` del equipo `1a2d55c7-d01d-42a8-b7a1-e621ec84e2d9` → `estado_pago='PENDIENTE'` (el trigger `sync_participantes_pago` no revierte hacia atrás, hay que hacerlo a mano).
+- `DELETE FROM ingresos WHERE id='dfa6a600-1de9-42c9-8100-95ad373a1dca'` (ingreso fantasma de $1,308.11).
+- `INSERT INTO audit_log` con `accion='REVERTIR_PAGO_FANTASMA'`, detalles del PI compartido y razón.
+- `INSERT INTO notificaciones` para el equipo de Julio Lara avisando que su pago no se completó y debe reintentar.
 
-Hoy la app principal de inscripción usa un flujo distinto al patrón estable que todavía existe en `upgrade-pollas-checkout`:
-
-```text
-Flujo estable que aún existe:
-frontend -> create checkout session -> Stripe -> success page -> verificar pago
-
-Flujo actual de inscripción normal:
-frontend -> create-checkout
-           -> busca sessions con search()
-           -> guarda cs_* en referencia
-           -> webhook intenta convertir a pi_*
-           -> fallback verificar-pago
+### 2. Auditoría de duplicados (parte del mismo SQL, solo SELECT)
+Verificar que no haya más PIs compartidos:
+```sql
+SELECT referencia, COUNT(*) 
+FROM inscripciones 
+WHERE referencia LIKE 'pi_%' 
+GROUP BY referencia HAVING COUNT(*) > 1;
 ```
+Si aparecen más casos, los reporto y aplico el mismo procedimiento (mantener la más antigua como real).
 
-Las diferencias que apuntan a la regresión reciente son:
+### 3. Notificación por correo (NO WhatsApp)
+- Usar el sistema de correos de Lovable con `send-transactional-email` si ya está scaffolded, o `enviar-confirmacion-inscripcion` como referencia de patrón Resend ya existente en el proyecto.
+- Verificar primero qué infraestructura de email está activa (`enviar-confirmacion-inscripcion` ya usa Resend, así que reutilizo ese patrón para no scaffoldear nada nuevo).
+- Crear edge function corta `notificar-pago-no-completado` o invocar el patrón existente con un mensaje:
+  - Asunto: "Tu pago no se completó - Reintenta tu inscripción"
+  - Cuerpo: explicar que el cobro de Stripe no se procesó correctamente, que pueden reintentar desde la app en la sección "Inscripción Pendiente", y dejar el contacto de soporte.
+- Destinatario: email del responsable del equipo `1a2d55c7-d01d-42a8-b7a1-e621ec84e2d9` (julito7981@gmail.com según los datos previos, se confirma con SELECT).
 
-1. `create-checkout` ahora usa `checkout.sessions.search(...)`.
-   - Eso no formaba parte del patrón simple/estable.
-   - Ya hay evidencia en comentarios del propio archivo de que este cambio causó `parameter_unknown`.
+### 4. Verificación final
+Después de aplicar:
+- Confirmar `SELECT COUNT(*) FROM inscripciones WHERE estado_pago='PAGADO' AND metodo_pago='stripe' AND created_at::date = today` = **4** (cuadre con Stripe).
+- Confirmar que el ingreso fantasma ya no existe.
+- Confirmar que se envió el correo (revisar logs de la función).
 
-2. `create-checkout` guarda `session.id` (`cs_*`) en `inscripciones.referencia` antes de que el pago exista.
-   - Eso mezcla “sesión abierta” con “pago confirmado”.
-   - Después obliga a normalizar `cs_* -> pi_*` con lógica extra.
+## Archivos a tocar
 
-3. `stripe-webhook` usa una condición `.or(...)` sobre `estado_pago` y `referencia`.
-   - Ese patrón ya provocó el error `column inscripciones.estado_pago does not exist`.
-   - `verificar-pago` ya fue corregido para evitar justo ese problema, pero el webhook todavía conserva la versión frágil.
+- Nueva migración SQL (revertir + audit + notificación interna).
+- Reutilizar función existente de email (Resend ya configurado vía `enviar-confirmacion-inscripcion`); si requiere adaptarse, crear pequeña función `notificar-pago-no-completado` siguiendo el mismo patrón.
+- Sin cambios en UI ni en flujo de Stripe (ya quedó arreglado en el paso anterior).
 
-4. `stripe-reconciliar-pendientes` también depende de `checkout.sessions.search(...)`.
-   - O sea, el mismo cambio riesgoso se replicó al flujo de recuperación.
+## Por qué correo y no WhatsApp
 
-## Qué voy a restaurar
-
-### 1. Regresar `create-checkout` al patrón simple y estable
-Tomar como referencia el comportamiento de `upgrade-pollas-checkout`:
-
-- autenticar usuario
-- localizar customer por email
-- crear checkout session directamente
-- devolver `url` y `sessionId`
-- no hacer búsqueda previa con `checkout.sessions.search`
-- no depender de un query DSL de Stripe para idempotencia
-
-Resultado esperado:
-- la app volverá a “entrar” a Stripe de forma directa, como antes
-- desaparece la fuente del `parameter_unknown`
-
-### 2. Dejar de usar `inscripciones.referencia` para guardar `cs_*` provisional
-Cambiar el contrato funcional:
-
-- `referencia` debe representar el pago confirmado (`pi_*`) o quedar vacía mientras no se confirme
-- no guardar `session.id` al crear checkout
-- la sesión de checkout sigue viajando por URL (`session_id`) al success page, como ya hace la app
-
-Resultado esperado:
-- se elimina la ambigüedad entre sesión abierta y pago real
-- deja de ser necesaria la “normalización” posterior de `cs_*` a `pi_*`
-
-### 3. Alinear `stripe-webhook` con la lógica segura que ya tiene `verificar-pago`
-Reemplazar la actualización frágil por el mismo patrón robusto:
-
-- leer inscripción actual
-- decidir si necesita update
-- actualizar solo si hace falta
-- registrar ingreso con upsert idempotente
-
-También mantener logging útil por evento.
-
-Resultado esperado:
-- el webhook ya no fallará por el parser del `.or(...)`
-- webhook y fallback usarán la misma regla de sincronización
-
-### 4. Simplificar `stripe-reconciliar-pendientes`
-Quitar dependencia de `checkout.sessions.search(...)` y reconciliar con rutas más seguras:
-
-- si existe `session_id` en el retorno reciente o en registros trazables, verificar por `retrieve`
-- para pagos ya confirmados en Stripe pero no aterrizados en app, cruzar usando Payment Intents listados y metadata
-- actualizar inscripción a `PAGADO` y crear ingreso idempotente
-- eliminar la suposición de que `referencia` puede venir como `cs_*` en estado final
-
-Resultado esperado:
-- la recuperación de pagos pendientes deja de depender del mismo mecanismo que introdujo la regresión
-
-### 5. Validar el flujo exactamente como lo usa la app
-Haré la validación sobre el camino real:
-
-1. inscripción desde UI
-2. `create-checkout`
-3. apertura de Stripe
-4. pago exitoso
-5. regreso a `/inscripcion/success`
-6. `verificar-pago`
-7. confirmación en `inscripciones.estado_pago = PAGADO`
-8. `referencia = pi_*`
-9. `ingresos` creado una sola vez
-
-Y además:
-- revisar webhook logs para confirmar que también procesa sin error
-- probar reintento desde `InscripcionPendiente`
-- revisar reenvío de link desde admin en `Equipos`
-
-## Archivos a intervenir
-
-- `supabase/functions/create-checkout/index.ts`
-- `supabase/functions/stripe-webhook/index.ts`
-- `supabase/functions/stripe-reconciliar-pendientes/index.ts`
-- `supabase/functions/verificar-pago/index.ts` (solo para alinear o reutilizar helpers/lógica)
-- opcionalmente `src/components/admin/StripeReconcilePanel.tsx` si cambia el resumen esperado de conciliación
-
-## Referencia funcional ya existente dentro del proyecto
-
-El patrón “anterior/estable” todavía vive en estos archivos y se usará como base:
-
-- `supabase/functions/upgrade-pollas-checkout/index.ts`
-- `supabase/functions/verificar-upgrade-pago/index.ts`
-
-Ese flujo ya demuestra el comportamiento que conviene recuperar:
-- checkout directo
-- sin `search()`
-- sin guardar `cs_*` como referencia final
-- verificación posterior usando la sesión devuelta por Stripe
+Confirmado: el flujo de WhatsApp depende de Twilio Content Templates aprobados y ha tenido problemas recientes. El proyecto ya tiene Resend configurado y la función `enviar-confirmacion-inscripcion` funciona en producción. Voy directo a correo para asegurar entrega.
 
 ## Resultado esperado
 
-Al terminar:
+- App reporta 4 pagos Stripe hoy = Stripe reporta 4 PIs hoy. Cuadre exacto.
+- Julio Lara recibe correo con instrucciones para reintentar.
+- Inscripción de Julio queda como PENDIENTE_PAGO y puede pagar desde `/inscripcion/pendiente`.
+- Sin pérdida monetaria, sin doble cobro.
 
-- la app volverá a comunicarse con Stripe por una ruta simple y equivalente a la que antes funcionaba
-- dejarán de aparecer errores por `search()` o por parámetros inválidos
-- `referencia` volverá a representar el pago real y no una sesión temporal
-- webhook y success page quedarán alineados
-- el cuadre app vs Stripe será verificable sobre el mismo flujo que usa el usuario real
-
-## Detalle técnico
-
-El cambio más importante no es “ajustar el cuadre”, sino revertir la complejidad agregada recientemente:
-
-```text
-Antes estable:
-crear sesión -> pagar -> verificar -> guardar PI
-
-Ahora roto:
-buscar sesión -> reutilizar -> guardar CS -> webhook normaliza -> fallback corrige
-```
-
-La implementación debe regresar al primer modelo y dejar el segundo solo como antecedente a remover.
