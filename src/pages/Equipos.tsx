@@ -281,7 +281,14 @@ const Equipos = () => {
           
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
             <p className="text-muted-foreground">
-              {equipos.length} equipo{equipos.length !== 1 ? "s" : ""} registrado{equipos.length !== 1 ? "s" : ""}
+              {isJuniorView ? (
+                (() => {
+                  const totalHijos = equipos.reduce((sum, eq) => sum + getDisplayCount(eq), 0);
+                  return `${totalHijos} participante${totalHijos !== 1 ? "s" : ""} registrado${totalHijos !== 1 ? "s" : ""}`;
+                })()
+              ) : (
+                `${equipos.length} equipo${equipos.length !== 1 ? "s" : ""} registrado${equipos.length !== 1 ? "s" : ""}`
+              )}
             </p>
             
             <div className="w-full sm:w-auto sm:min-w-[300px]">
@@ -333,7 +340,11 @@ const Equipos = () => {
                   <CollapsibleTrigger className="flex items-center gap-3 w-full py-3 px-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors cursor-pointer">
                     {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     <Badge variant={statusBadgeVariant(status)}>{statusLabel(status)}</Badge>
-                    <span className="text-sm text-muted-foreground">({group.length})</span>
+                    <span className="text-sm text-muted-foreground">
+                      ({isJuniorView
+                        ? `${group.reduce((sum: number, eq: any) => sum + getDisplayCount(eq), 0)} participantes`
+                        : group.length})
+                    </span>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <Card className="mt-2">
