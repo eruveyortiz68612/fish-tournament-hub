@@ -944,6 +944,72 @@ const Finanzas = () => {
                         <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : "text-success"}`}>
                           {formatCurrency(ingreso.monto)}
                         </TableCell>
+                        {(() => {
+                          const ref = ingreso.referencia;
+                          const isStripe = typeof ref === "string" && ref.startsWith("pi_");
+                          const meta = isStripe ? stripeMetaMap[ref] : undefined;
+                          const transferido = getMontoTransferido(ingreso);
+
+                          // Cobro Stripe cell
+                          let stripeCell: JSX.Element;
+                          if (!isStripe) {
+                            stripeCell = <span className="text-muted-foreground/60 text-sm">—</span>;
+                          } else if (stripeMetaLoading && !meta) {
+                            stripeCell = <span className="text-muted-foreground/60 text-xs">…</span>;
+                          } else if (!meta || meta.error) {
+                            stripeCell = (
+                              <Badge variant="outline" className="text-xs border-muted-foreground/30 text-muted-foreground">
+                                ?
+                              </Badge>
+                            );
+                          } else if (meta.charge_status === "succeeded") {
+                            stripeCell = (
+                              <Badge variant="outline" className="text-xs border-success text-success">
+                                ✓ Cobrado
+                              </Badge>
+                            );
+                          } else {
+                            stripeCell = (
+                              <Badge variant="outline" className="text-xs border-warning text-warning">
+                                ⚠ {meta.charge_status || "No confirmado"}
+                              </Badge>
+                            );
+                          }
+
+                          // Transferido cell
+                          const transfClass = transferido.confirmado
+                            ? "text-success"
+                            : "text-warning";
+                          const transfTooltip =
+                            transferido.fuente === "stripe"
+                              ? meta?.payout_paid
+                                ? "Depositado por Stripe a la cuenta bancaria"
+                                : `Stripe aún no transfiere (${meta?.payout_status || "pending"})`
+                              : transferido.fuente === "banco"
+                              ? "Confirmado por movimiento bancario conciliado"
+                              : "Esperado — sin movimiento bancario conciliado todavía";
+
+                          return (
+                            <>
+                              <TableCell className="text-center">{stripeCell}</TableCell>
+                              <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : transfClass}`}>
+                                <TooltipProvider>
+                                  <UITooltip>
+                                    <TooltipTrigger asChild>
+                                      <span className="cursor-help">
+                                        {transferido.confirmado ? "✓ " : "⏳ "}
+                                        {formatCurrency(transferido.monto)}
+                                      </span>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      <p className="text-xs">{transfTooltip}</p>
+                                    </TooltipContent>
+                                  </UITooltip>
+                                </TooltipProvider>
+                              </TableCell>
+                            </>
+                          );
+                        })()}
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
                             {ingreso.tipo === "inscripcion" && ingreso.referencia && isUuid(ingreso.referencia) && (
