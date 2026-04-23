@@ -1001,6 +1001,30 @@ const Finanzas = () => {
                         {stripeMetaLoading && <span className="ml-1 inline-block h-2 w-2 rounded-full bg-muted-foreground/40 animate-pulse" />}
                       </TableHead>
                       <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Transferido</TableHead>
+                      <TableHead className="text-center text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">
+                        <div className="flex flex-col items-center gap-1">
+                          <span>Confirmado</span>
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setBulkConfirmacion(false)}
+                              className="text-[10px] text-success hover:underline normal-case"
+                              title="Marcar todos los manuales como confirmados"
+                            >
+                              ✓ todos
+                            </button>
+                            <span className="text-muted-foreground/40">·</span>
+                            <button
+                              type="button"
+                              onClick={() => setBulkConfirmacion(true)}
+                              className="text-[10px] text-muted-foreground hover:underline normal-case"
+                              title="Marcar todos los manuales como pendientes"
+                            >
+                              ⏳ todos
+                            </button>
+                          </div>
+                        </div>
+                      </TableHead>
                       <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
