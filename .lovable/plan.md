@@ -1,68 +1,101 @@
 
+## Diagnóstico actual
 
-# Cuadre Stripe vs App — diagnóstico de pagos pendientes
+Ya hay evidencia suficiente de que el problema principal sí está en el flujo del webhook:
 
-## Qué voy a hacer
+- La función `stripe-webhook` existe y está habilitada para recibir llamadas públicas.
+- El secreto `STRIPE_WEBHOOK_SECRET` sí está configurado.
+- `create-checkout` guarda primero un `cs_live_...` en `inscripciones.referencia`.
+- El sistema solo cambia eso a `pi_...`, marca `estado_pago = PAGADO` y crea el `ingreso` cuando corre:
+  - `stripe-webhook`, o
+  - el fallback `verificar-pago` cuando el usuario sí vuelve a la página de éxito.
+- Revisé logs y no hay registros de ejecución de `stripe-webhook`. Eso apunta a que Stripe no está entregando eventos a ese endpoint live, o está apuntando a otra URL/otro entorno.
 
-Comparar **uno por uno** los Payment Intents que aparecen en tu lista de Stripe contra el estado que tiene la app en la base de datos, y explicar qué pasó con cada caso (especialmente los que la app marca como `PENDIENTE_PAGO` aunque en Stripe sí hay cargo, y viceversa).
+También detecté un detalle secundario:
+- Hay pagos `PAGADO` con `referencia = cs_live_...`, lo que indica que algunos casos se cerraron por otra ruta (aprobación manual o flujo alterno) sin normalizar la referencia al `payment_intent`.
 
-## Pasos del análisis
+## Plan de corrección
 
-### 1. Extraer los datos de la app
-Consultar en la base:
-- Todas las inscripciones con `metodo_pago = 'stripe'` (últimos 30 días).
-- Campos: `id`, `equipo` (nombre), `total`, `estado_pago`, `referencia`, `created_at`, `updated_at`.
-- Cruce con `ingresos` por `referencia = inscripcion_id` para ver si quedó registrado el ingreso.
+### 1) Confirmar y corregir la configuración del webhook en Stripe
+Verificar en Stripe que el endpoint live del webhook:
+- exista,
+- apunte a la URL correcta del backend,
+- use el secreto de firma correcto,
+- y tenga al menos el evento `checkout.session.completed`.
 
-### 2. Extraer los datos de Stripe
-Para cada Payment Intent / sesión de tu lista (los `pi_...` y `cs_...` visibles en la captura):
-- Recuperar el objeto en Stripe (`fetch_stripe_resources`).
-- Leer: `status`, `amount`, `created`, `metadata.inscripcion_id`, `latest_charge`.
-- Si solo tengo `cs_...`, busco el Payment Intent asociado para confirmar el cobro real.
+Si Stripe está enviando a otra URL, a test mode, o a un endpoint viejo, esa es la causa raíz del bloqueo.
 
-### 3. Construir el cuadre
-Tabla comparativa con una fila por inscripción/intento de pago:
+### 2) Endurecer `stripe-webhook` para diagnóstico real
+Actualizar la función para que deje trazabilidad clara en logs:
+- registrar recepción del request,
+- registrar `event.id`, `event.type`, `session.id`, `inscripcion_id`,
+- registrar si la inscripción sí encontró match,
+- registrar si el update afectó filas o no,
+- registrar explícitamente errores de firma, metadata faltante y problemas de escritura.
 
-```text
-| Equipo | App estado | App ref | Stripe PI | Stripe status | Monto Stripe | Monto App | Diagnóstico |
-```
+Así, si vuelve a fallar, se verá exactamente dónde.
 
-Categorías de diagnóstico que voy a marcar:
-- **OK** — App PAGADO + Stripe succeeded + ingreso registrado.
-- **Stripe cobró, app no se enteró** — Stripe succeeded pero app sigue PENDIENTE (caso típico: webhook no llegó y usuario no volvió al success).
-- **App marca PAGADO pero sin Stripe** — registro inconsistente (raro pero hay que detectarlo).
-- **Intento abandonado** — App PENDIENTE + Stripe `requires_payment_method` o sesión expirada → cliente nunca pagó, normal.
-- **Cobro fallido** — Stripe `failed` / `canceled` → cliente intentó y le rechazaron tarjeta.
-- **Sin referencia en app** — inscripción stripe sin `referencia` guardada → no se puede cruzar automáticamente, requiere búsqueda por monto/fecha/email.
+### 3) Hacer el webhook más tolerante e idempotente
+Ajustar `stripe-webhook` para que:
+- procese de forma segura eventos repetidos,
+- no dependa de que `referencia` tenga cierto formato previo,
+- conserve la lógica de `upsert` en `ingresos`,
+- y normalice siempre `referencia` al `payment_intent` final cuando el pago quede confirmado.
 
-### 4. Análisis específico de los 3 conocidos
-Profundizar en:
-- Marcelo / Jose Eduardo Aldasoro Said (`cs_live_b1AfiaG3...`)
-- Julio Francisco Lara / Aureo Lara (`cs_live_b1laXFDT...`)
-- Mía Uribesalgo (sin referencia, 13 abr)
+### 4) Fortalecer el fallback de recuperación
+Mantener `verificar-pago` como respaldo, pero asegurar que:
+- siga funcionando si el webhook falla,
+- no genere duplicados,
+- y pueda completar correctamente pagos donde el usuario sí regresó al success URL.
 
-Para cada uno: timeline de qué pasó (sesión creada → ¿pagó? → ¿webhook? → ¿success page?) y qué acción correctiva aplica (reconciliar automático vs revisión manual).
+Esto cubre el caso navegador abierto; el webhook cubre el caso navegador cerrado.
 
-### 5. Conclusiones accionables
-Al final del cuadre te entrego:
-- **Lista de pagos a confirmar manualmente** (Stripe sí cobró, marcar PAGADO).
-- **Lista de pagos a descartar** (cliente abandonó, dejar PENDIENTE o cancelar).
-- **Lista de casos sin referencia** que necesitan que tú me confirmes a qué inscripción corresponden.
-- **Confirmación de si tu lista de Stripe está completa** o si hay cobros que no veo desde la API (esto descarta el miedo de "no se están realizando los pagos").
+### 5) Corregir la inconsistencia histórica detectada
+Agregar una rutina de reconciliación segura para:
+- localizar inscripciones Stripe pendientes con cobro confirmado,
+- marcarlas como `PAGADO`,
+- crear su `ingreso` si falta,
+- y normalizar la `referencia`.
 
-## Lo que NO hago en este paso
+También revisar registros `PAGADO` que todavía conservan `cs_live_...` para dejarlos consistentes.
 
-- No modifico código.
-- No marco nada como PAGADO automáticamente.
-- No corro la reconciliación masiva todavía — primero el diagnóstico, luego decides qué se aplica.
-
-## Qué necesito de ti
-
-Confirmar que avance con el cuadre. El análisis se hace solo con tools de lectura (Stripe + DB), no toca nada.
+### 6) Validación final
+Probar el flujo completo con una compra real o controlada:
+- crear checkout,
+- confirmar pago,
+- validar que llegue el webhook,
+- verificar que `inscripciones` cambie a `PAGADO`,
+- verificar que `referencia` quede en `pi_...`,
+- verificar que exista el `ingreso`,
+- y confirmar que el success page siga funcionando como respaldo.
 
 ## Resultado esperado
 
-Un reporte claro tipo:
+Después de esto, el sistema quedará así:
 
-> "De los 14 Payment Intents de tu lista, 11 están OK, 2 son cobros reales que la app no registró (acción: reconciliar), y 1 es un intento abandonado (acción: ninguna). La app NO tiene cobros fantasma. Lo que estás viendo en Admin como 'sin confirmar' corresponde 100% al problema del webhook, no a fallas de Stripe."
+- si Stripe cobra, la inscripción se paga aunque el usuario cierre el navegador;
+- ya no dependerá del regreso a la página de éxito;
+- los pagos pendientes reales podrán reconciliarse;
+- y cualquier nueva falla dejará evidencia clara en logs para diagnosticarla rápido.
 
+## Detalles técnicos
+
+Archivos implicados:
+- `supabase/functions/stripe-webhook/index.ts`
+- `supabase/functions/create-checkout/index.ts`
+- `supabase/functions/verificar-pago/index.ts`
+- `supabase/functions/stripe-reconciliar-pendientes/index.ts`
+- posiblemente `src/components/admin/StripeReconcilePanel.tsx` para reforzar el flujo operativo
+
+Hallazgos clave del código:
+- `create-checkout` escribe `referencia = session.id`
+- `stripe-webhook` debería convertirla a `payment_intent`
+- `InscripcionSuccess` invoca `verificar-pago` como fallback
+- no hay logs recientes de `stripe-webhook`, lo que hace más probable un problema de entrega/configuración que un error interno recurrente del código
+
+## Implementación concreta al aprobar
+
+1. Revisar y corregir la integración live del webhook.
+2. Mejorar `stripe-webhook` con logging y manejo más robusto.
+3. Normalizar referencias y reconciliar pendientes afectados.
+4. Validar punta a punta con un pago de prueba/controlado.
