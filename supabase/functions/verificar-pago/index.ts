@@ -44,24 +44,50 @@ serve(async (req) => {
     // Sincronizar el total con lo que Stripe realmente cobró
     const totalRealCobrado = session.amount_total;
 
-    // Idempotente: solo actualiza si aún no está PAGADO o la referencia no es el PI
-    const { data: updRows, error: updateError } = await supabaseClient
+    // Idempotente: leemos el estado actual y solo actualizamos si hace falta.
+    // Evitamos PostgREST .or() con valores que pueden contener caracteres especiales
+    // (cs_live_*, pi_*, etc.) y que rompían el parser con errores como
+    // "column inscripciones.estado_pago does not exist".
+    const { data: current, error: readError } = await supabaseClient
       .from("inscripciones")
-      .update({
-        estado_pago: "PAGADO",
-        referencia: paymentIntentId ?? null,
-        total: totalRealCobrado ?? undefined,
-        updated_at: new Date().toISOString(),
-      })
+      .select("id, estado_pago, referencia")
       .eq("id", inscripcionId)
-      .or(`estado_pago.neq.PAGADO,referencia.neq.${paymentIntentId ?? "__none__"}`)
-      .select("id");
+      .maybeSingle();
 
-    if (updateError) {
-      console.error("Error actualizando inscripción:", updateError);
-      throw new Error("Error al actualizar la inscripción");
+    if (readError) {
+      console.error("Error leyendo inscripción:", readError);
+      throw new Error("Error al leer la inscripción");
     }
-    console.log("verificar-pago update rows:", updRows?.length ?? 0, "inscripcion:", inscripcionId);
+
+    if (!current) {
+      console.error("Inscripción no encontrada:", inscripcionId);
+      throw new Error("Inscripción no encontrada");
+    }
+
+    const needsUpdate =
+      current.estado_pago !== "PAGADO" ||
+      (paymentIntentId && current.referencia !== paymentIntentId);
+
+    let updRowsCount = 0;
+    if (needsUpdate) {
+      const { data: updRows, error: updateError } = await supabaseClient
+        .from("inscripciones")
+        .update({
+          estado_pago: "PAGADO",
+          referencia: paymentIntentId ?? current.referencia,
+          total: totalRealCobrado ?? undefined,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", inscripcionId)
+        .select("id");
+
+      if (updateError) {
+        console.error("Error actualizando inscripción:", updateError);
+        throw new Error("Error al actualizar la inscripción");
+      }
+      updRowsCount = updRows?.length ?? 0;
+    }
+    console.log("verificar-pago update rows:", updRowsCount, "inscripcion:", inscripcionId);
 
     // Obtener inscripción completa para regresar datos al cliente sin depender de la sesión del navegador
     const { data: inscripcionData, error: inscripcionError } = await supabaseClient
