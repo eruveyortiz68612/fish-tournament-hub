@@ -1,56 +1,154 @@
 
+## Objetivo
 
-## Plan: arreglar el origen real de los pagos atorados
+Restaurar el flujo de cobro para que la revisión use exactamente la misma ruta que usa la app, y regresar la integración Stripe a un patrón que ya existe en el proyecto y que es más estable.
 
-### Diagnóstico confirmado por la captura de Stripe
-- Stripe Live reporta errores reales de API el 22 abr (día de los pagos atorados):
-  - `resource_missing` en `GET /v1/customers/:id` → se busca un customer que no existe.
-  - `parameter_unknown` en `GET` y `POST /v1/checkout/sessions/:id` → se manda un parámetro inválido.
-- El webhook activo muestra "No hay entregas en los últimos 7 días" → Stripe no está disparando eventos porque las sesiones de checkout están fallando o quedando inválidas antes de completarse.
-- En paralelo, `verificar-pago` rompe con `column inscripciones.estado_pago does not exist`, lo que impide el cierre por el camino de respaldo.
+## Diagnóstico
 
-Conclusión: el webhook sí existe y sí está bien configurado. El problema real son **errores de integración con la API de Stripe** y **una desincronización backend-esquema** que rompe el fallback.
+Sí: idealmente la auditoría debe entrar igual que la app. Y en este caso eso confirma que el problema es nuevo en la propia integración, no solo en el cuadre.
 
-### Qué voy a corregir
+Hoy la app principal de inscripción usa un flujo distinto al patrón estable que todavía existe en `upgrade-pollas-checkout`:
 
-1. **Revisar y corregir `create-checkout`**
-   - Identificar el parámetro inválido que Stripe Live rechaza (`parameter_unknown`).
-   - Revisar la lógica de búsqueda/creación de customer para evitar `resource_missing` cuando un ID viejo ya no existe.
-   - Asegurar que si el customer no se encuentra, se crea uno nuevo en vez de fallar.
-   - Confirmar versión de API consistente con Stripe Live.
+```text
+Flujo estable que aún existe:
+frontend -> create checkout session -> Stripe -> success page -> verificar pago
 
-2. **Reparar `verificar-pago`**
-   - Resolver el error `column inscripciones.estado_pago does not exist`.
-   - Validar que la función esté operando contra el esquema correcto.
-   - Mejorar el manejo de errores para que no rompa silenciosamente.
+Flujo actual de inscripción normal:
+frontend -> create-checkout
+           -> busca sessions con search()
+           -> guarda cs_* en referencia
+           -> webhook intenta convertir a pi_*
+           -> fallback verificar-pago
+```
 
-3. **Fortalecer `stripe-webhook`**
-   - Agregar logging detallado por tipo de evento recibido.
-   - Confirmar qué eventos están suscritos en Stripe (`checkout.session.completed`, `payment_intent.succeeded`).
-   - Asegurar que la firma se valide correctamente con `STRIPE_WEBHOOK_SECRET`.
+Las diferencias que apuntan a la regresión reciente son:
 
-4. **Recuperar pagos atorados**
-   - Ejecutar `stripe-reconciliar-pendientes` para sincronizar las 3 inscripciones en `PENDIENTE_PAGO` con referencia `cs_live_...`.
-   - Confirmar que cada una pase a `PAGADO` y se registre el ingreso correspondiente.
+1. `create-checkout` ahora usa `checkout.sessions.search(...)`.
+   - Eso no formaba parte del patrón simple/estable.
+   - Ya hay evidencia en comentarios del propio archivo de que este cambio causó `parameter_unknown`.
 
-5. **Validación end-to-end**
-   - Hacer una inscripción de prueba real de monto bajo.
-   - Confirmar el flujo completo: checkout → pago en Stripe → webhook recibido → inscripción `PAGADO` → ingreso registrado → success page funciona.
-   - Verificar que el panel de Salud de Stripe ya no muestre errores nuevos.
+2. `create-checkout` guarda `session.id` (`cs_*`) en `inscripciones.referencia` antes de que el pago exista.
+   - Eso mezcla “sesión abierta” con “pago confirmado”.
+   - Después obliga a normalizar `cs_* -> pi_*` con lógica extra.
 
-### Resultado esperado
-- Stripe deja de generar errores `resource_missing` y `parameter_unknown`.
-- El webhook empieza a recibir entregas reales.
-- `verificar-pago` funciona como respaldo sin romper.
-- Los 3 pagos atorados quedan resueltos.
-- Los nuevos pagos se cierran solos sin intervención manual.
+3. `stripe-webhook` usa una condición `.or(...)` sobre `estado_pago` y `referencia`.
+   - Ese patrón ya provocó el error `column inscripciones.estado_pago does not exist`.
+   - `verificar-pago` ya fue corregido para evitar justo ese problema, pero el webhook todavía conserva la versión frágil.
 
-### Archivos a tocar
-- `supabase/functions/create-checkout/index.ts` (causa raíz del `parameter_unknown` y `resource_missing`)
-- `supabase/functions/verificar-pago/index.ts` (causa raíz del `estado_pago does not exist`)
-- `supabase/functions/stripe-webhook/index.ts` (logging y robustez)
-- `supabase/functions/stripe-reconciliar-pendientes/index.ts` (recuperación de los 3 pagos)
+4. `stripe-reconciliar-pendientes` también depende de `checkout.sessions.search(...)`.
+   - O sea, el mismo cambio riesgoso se replicó al flujo de recuperación.
 
-### Detalle técnico clave
-La pista más fuerte es que los errores de Stripe ocurren en el momento de crear/consultar la sesión, no al recibir el webhook. Eso significa que el cobro probablemente sí se completó en Stripe, pero la integración local está fallando al manejar la respuesta. Por eso quedan registros como `cs_live_...` en `referencia` en lugar del `pi_...` esperado.
+## Qué voy a restaurar
 
+### 1. Regresar `create-checkout` al patrón simple y estable
+Tomar como referencia el comportamiento de `upgrade-pollas-checkout`:
+
+- autenticar usuario
+- localizar customer por email
+- crear checkout session directamente
+- devolver `url` y `sessionId`
+- no hacer búsqueda previa con `checkout.sessions.search`
+- no depender de un query DSL de Stripe para idempotencia
+
+Resultado esperado:
+- la app volverá a “entrar” a Stripe de forma directa, como antes
+- desaparece la fuente del `parameter_unknown`
+
+### 2. Dejar de usar `inscripciones.referencia` para guardar `cs_*` provisional
+Cambiar el contrato funcional:
+
+- `referencia` debe representar el pago confirmado (`pi_*`) o quedar vacía mientras no se confirme
+- no guardar `session.id` al crear checkout
+- la sesión de checkout sigue viajando por URL (`session_id`) al success page, como ya hace la app
+
+Resultado esperado:
+- se elimina la ambigüedad entre sesión abierta y pago real
+- deja de ser necesaria la “normalización” posterior de `cs_*` a `pi_*`
+
+### 3. Alinear `stripe-webhook` con la lógica segura que ya tiene `verificar-pago`
+Reemplazar la actualización frágil por el mismo patrón robusto:
+
+- leer inscripción actual
+- decidir si necesita update
+- actualizar solo si hace falta
+- registrar ingreso con upsert idempotente
+
+También mantener logging útil por evento.
+
+Resultado esperado:
+- el webhook ya no fallará por el parser del `.or(...)`
+- webhook y fallback usarán la misma regla de sincronización
+
+### 4. Simplificar `stripe-reconciliar-pendientes`
+Quitar dependencia de `checkout.sessions.search(...)` y reconciliar con rutas más seguras:
+
+- si existe `session_id` en el retorno reciente o en registros trazables, verificar por `retrieve`
+- para pagos ya confirmados en Stripe pero no aterrizados en app, cruzar usando Payment Intents listados y metadata
+- actualizar inscripción a `PAGADO` y crear ingreso idempotente
+- eliminar la suposición de que `referencia` puede venir como `cs_*` en estado final
+
+Resultado esperado:
+- la recuperación de pagos pendientes deja de depender del mismo mecanismo que introdujo la regresión
+
+### 5. Validar el flujo exactamente como lo usa la app
+Haré la validación sobre el camino real:
+
+1. inscripción desde UI
+2. `create-checkout`
+3. apertura de Stripe
+4. pago exitoso
+5. regreso a `/inscripcion/success`
+6. `verificar-pago`
+7. confirmación en `inscripciones.estado_pago = PAGADO`
+8. `referencia = pi_*`
+9. `ingresos` creado una sola vez
+
+Y además:
+- revisar webhook logs para confirmar que también procesa sin error
+- probar reintento desde `InscripcionPendiente`
+- revisar reenvío de link desde admin en `Equipos`
+
+## Archivos a intervenir
+
+- `supabase/functions/create-checkout/index.ts`
+- `supabase/functions/stripe-webhook/index.ts`
+- `supabase/functions/stripe-reconciliar-pendientes/index.ts`
+- `supabase/functions/verificar-pago/index.ts` (solo para alinear o reutilizar helpers/lógica)
+- opcionalmente `src/components/admin/StripeReconcilePanel.tsx` si cambia el resumen esperado de conciliación
+
+## Referencia funcional ya existente dentro del proyecto
+
+El patrón “anterior/estable” todavía vive en estos archivos y se usará como base:
+
+- `supabase/functions/upgrade-pollas-checkout/index.ts`
+- `supabase/functions/verificar-upgrade-pago/index.ts`
+
+Ese flujo ya demuestra el comportamiento que conviene recuperar:
+- checkout directo
+- sin `search()`
+- sin guardar `cs_*` como referencia final
+- verificación posterior usando la sesión devuelta por Stripe
+
+## Resultado esperado
+
+Al terminar:
+
+- la app volverá a comunicarse con Stripe por una ruta simple y equivalente a la que antes funcionaba
+- dejarán de aparecer errores por `search()` o por parámetros inválidos
+- `referencia` volverá a representar el pago real y no una sesión temporal
+- webhook y success page quedarán alineados
+- el cuadre app vs Stripe será verificable sobre el mismo flujo que usa el usuario real
+
+## Detalle técnico
+
+El cambio más importante no es “ajustar el cuadre”, sino revertir la complejidad agregada recientemente:
+
+```text
+Antes estable:
+crear sesión -> pagar -> verificar -> guardar PI
+
+Ahora roto:
+buscar sesión -> reutilizar -> guardar CS -> webhook normaliza -> fallback corrige
+```
+
+La implementación debe regresar al primer modelo y dejar el segundo solo como antecedente a remover.
