@@ -282,8 +282,9 @@ const Equipos = () => {
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
             <p className="text-muted-foreground">
               {(() => {
-                const totalParticipantes = equipos.reduce((sum, eq) => sum + getDisplayCount(eq), 0);
-                return `${totalParticipantes} participante${totalParticipantes !== 1 ? "s" : ""} registrado${totalParticipantes !== 1 ? "s" : ""}`;
+                const pagados = equipos.filter(eq => getEstadoPago(eq.id) === 'PAGADO');
+                const totalParticipantes = pagados.reduce((sum, eq) => sum + getDisplayCount(eq), 0);
+                return `${totalParticipantes} participante${totalParticipantes !== 1 ? "s" : ""} pagado${totalParticipantes !== 1 ? "s" : ""}`;
               })()}
             </p>
             
@@ -337,7 +338,7 @@ const Equipos = () => {
                     {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     <Badge variant={statusBadgeVariant(status)}>{statusLabel(status)}</Badge>
                     <span className="text-sm text-muted-foreground">
-                      ({group.reduce((sum: number, eq: any) => sum + getDisplayCount(eq), 0)} participantes)
+                      ({group.filter((eq: any) => getEstadoPago(eq.id) === 'PAGADO').reduce((sum: number, eq: any) => sum + getDisplayCount(eq), 0)} participantes pagados)
                     </span>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
