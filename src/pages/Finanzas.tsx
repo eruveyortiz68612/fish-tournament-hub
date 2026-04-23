@@ -1085,10 +1085,15 @@ const Finanzas = () => {
                               transfIcon = "✓ ";
                               transfTooltip = "Confirmado por movimiento bancario conciliado";
                               break;
-                            case "esperado":
+                            case "manual_confirmado":
+                              transfClass = "text-success";
+                              transfIcon = "✓ ";
+                              transfTooltip = "Confirmado manualmente como recibido en cuenta MDG";
+                              break;
+                            case "pendiente":
                               showDash = true;
                               transfClass = "text-muted-foreground";
-                              transfTooltip = "Pendiente de conciliar con movimiento bancario";
+                              transfTooltip = "Marcado como pendiente. Destilda el checkbox 'Confirmado' cuando llegue el dinero a MDG.";
                               break;
                           }
 
