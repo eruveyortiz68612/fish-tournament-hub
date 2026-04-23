@@ -74,3 +74,6 @@ verify_jwt = true
 
 [functions.stripe-refund-sync]
 verify_jwt = true
+
+[functions.notificar-pago-no-completado]
+verify_jwt = true
