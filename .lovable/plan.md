@@ -1,101 +1,72 @@
 
-## Diagnóstico actual
 
-Ya hay evidencia suficiente de que el problema principal sí está en el flujo del webhook:
+## Plan: Crear el webhook de Stripe Live y dejar el sistema cerrando pagos solo
 
-- La función `stripe-webhook` existe y está habilitada para recibir llamadas públicas.
-- El secreto `STRIPE_WEBHOOK_SECRET` sí está configurado.
-- `create-checkout` guarda primero un `cs_live_...` en `inscripciones.referencia`.
-- El sistema solo cambia eso a `pi_...`, marca `estado_pago = PAGADO` y crea el `ingreso` cuando corre:
-  - `stripe-webhook`, o
-  - el fallback `verificar-pago` cuando el usuario sí vuelve a la página de éxito.
-- Revisé logs y no hay registros de ejecución de `stripe-webhook`. Eso apunta a que Stripe no está entregando eventos a ese endpoint live, o está apuntando a otra URL/otro entorno.
+### Paso 1 — Crear el endpoint webhook en Stripe (modo Live)
+Te guío en la pantalla que ya tienes abierta:
 
-También detecté un detalle secundario:
-- Hay pagos `PAGADO` con `referencia = cs_live_...`, lo que indica que algunos casos se cerraron por otra ruta (aprobación manual o flujo alterno) sin normalizar la referencia al `payment_intent`.
+1. Confirmar arriba a la derecha que estás en modo **Live** (no en "Cambiar a entorno de prueba").
+2. Click en **"+ Añade un destino"**.
+3. Seleccionar tipo: **Endpoint de webhook** (Webhook endpoint).
+4. **URL del endpoint** (pegar exactamente esto):
+   `https://bckylcmrcnejpnqezcwr.supabase.co/functions/v1/stripe-webhook`
+5. **Eventos a escuchar** (seleccionar estos tres):
+   - `checkout.session.completed`
+   - `checkout.session.async_payment_succeeded`
+   - `payment_intent.succeeded`
+6. Crear el endpoint.
 
-## Plan de corrección
+### Paso 2 — Copiar el Signing Secret y guardarlo en el backend
+Una vez creado, Stripe muestra un **Signing secret** que empieza con `whsec_...`. Hay que copiarlo y reemplazar el valor actual de `STRIPE_WEBHOOK_SECRET` en el backend mediante el formulario seguro.
 
-### 1) Confirmar y corregir la configuración del webhook en Stripe
-Verificar en Stripe que el endpoint live del webhook:
-- exista,
-- apunte a la URL correcta del backend,
-- use el secreto de firma correcto,
-- y tenga al menos el evento `checkout.session.completed`.
+Esto es lo que permite que el backend valide que la petición realmente viene de Stripe.
 
-Si Stripe está enviando a otra URL, a test mode, o a un endpoint viejo, esa es la causa raíz del bloqueo.
+### Paso 3 — Disparar un evento de prueba desde Stripe
+Dentro del endpoint recién creado, usar el botón **"Enviar evento de prueba"** con `checkout.session.completed`. Esto sirve para confirmar:
+- que la URL responde 200,
+- que la firma valida correctamente,
+- que aparecen logs reales del webhook.
 
-### 2) Endurecer `stripe-webhook` para diagnóstico real
-Actualizar la función para que deje trazabilidad clara en logs:
-- registrar recepción del request,
-- registrar `event.id`, `event.type`, `session.id`, `inscripcion_id`,
-- registrar si la inscripción sí encontró match,
-- registrar si el update afectó filas o no,
-- registrar explícitamente errores de firma, metadata faltante y problemas de escritura.
+Si Stripe reporta error, el código exacto (401, 400, 404) cierra el diagnóstico de inmediato.
 
-Así, si vuelve a fallar, se verá exactamente dónde.
+### Paso 4 — Reconciliar los pagos colgados
+Una vez confirmado que el webhook funciona, ejecutar `stripe-reconciliar-pendientes` para:
+- marcar como `PAGADO` los pagos cobrados que quedaron pendientes (`adri.avina.ruz@gmail.com`, `julito7981@gmail.com`, etc.),
+- crear los `ingresos` faltantes,
+- normalizar las `referencia` que quedaron como `cs_live_...` a su `pi_...` correspondiente.
 
-### 3) Hacer el webhook más tolerante e idempotente
-Ajustar `stripe-webhook` para que:
-- procese de forma segura eventos repetidos,
-- no dependa de que `referencia` tenga cierto formato previo,
-- conserve la lógica de `upsert` en `ingresos`,
-- y normalice siempre `referencia` al `payment_intent` final cuando el pago quede confirmado.
+### Paso 5 — Validación punta a punta con un cobro real controlado
+Hacer una compra de prueba con monto bajo en producción para verificar:
+- el webhook recibe el POST,
+- la inscripción cambia sola a `PAGADO`,
+- la `referencia` queda en formato `pi_...`,
+- el `ingreso` se crea automáticamente,
+- todo funciona aunque el usuario cierre el navegador.
 
-### 4) Fortalecer el fallback de recuperación
-Mantener `verificar-pago` como respaldo, pero asegurar que:
-- siga funcionando si el webhook falla,
-- no genere duplicados,
-- y pueda completar correctamente pagos donde el usuario sí regresó al success URL.
+### Paso 6 — Limpieza de secretos duplicados
+Revisar si el secreto `Stripe_secret_live` sigue siendo necesario o si se puede eliminar para evitar confusión futura entre `STRIPE_SECRET_KEY` y `Stripe_secret_live`.
 
-Esto cubre el caso navegador abierto; el webhook cubre el caso navegador cerrado.
+## Lo que necesito de ti durante la implementación
 
-### 5) Corregir la inconsistencia histórica detectada
-Agregar una rutina de reconciliación segura para:
-- localizar inscripciones Stripe pendientes con cobro confirmado,
-- marcarlas como `PAGADO`,
-- crear su `ingreso` si falta,
-- y normalizar la `referencia`.
+1. Crear el endpoint en Stripe (Paso 1) — yo te guío click por click.
+2. Pegar el `whsec_...` en el formulario seguro cuando te lo abra (Paso 2).
+3. Confirmar cuando hayas mandado el evento de prueba (Paso 3) para revisar logs.
 
-También revisar registros `PAGADO` que todavía conservan `cs_live_...` para dejarlos consistentes.
-
-### 6) Validación final
-Probar el flujo completo con una compra real o controlada:
-- crear checkout,
-- confirmar pago,
-- validar que llegue el webhook,
-- verificar que `inscripciones` cambie a `PAGADO`,
-- verificar que `referencia` quede en `pi_...`,
-- verificar que exista el `ingreso`,
-- y confirmar que el success page siga funcionando como respaldo.
+No tienes que tocar código en ningún momento.
 
 ## Resultado esperado
 
-Después de esto, el sistema quedará así:
-
-- si Stripe cobra, la inscripción se paga aunque el usuario cierre el navegador;
-- ya no dependerá del regreso a la página de éxito;
-- los pagos pendientes reales podrán reconciliarse;
-- y cualquier nueva falla dejará evidencia clara en logs para diagnosticarla rápido.
+- Pagos Stripe se cierran solos vía webhook, sin depender del navegador del usuario.
+- `inscripciones.referencia` queda normalizada en `pi_...`.
+- Los pagos atrasados se reconcilian automáticamente.
+- Cualquier falla futura queda registrada en logs claros.
 
 ## Detalles técnicos
 
-Archivos implicados:
-- `supabase/functions/stripe-webhook/index.ts`
-- `supabase/functions/create-checkout/index.ts`
-- `supabase/functions/verificar-pago/index.ts`
-- `supabase/functions/stripe-reconciliar-pendientes/index.ts`
-- posiblemente `src/components/admin/StripeReconcilePanel.tsx` para reforzar el flujo operativo
+- **URL exacta del webhook**: `https://bckylcmrcnejpnqezcwr.supabase.co/functions/v1/stripe-webhook`
+- **Healthcheck ya verificado**: el endpoint responde 200 a GET.
+- **Código ya preparado**: `stripe-webhook/index.ts` ya tiene logging robusto, validación de firma, idempotencia y normalización de referencia.
+- **Fallback ya preparado**: `verificar-pago` sigue funcionando como respaldo si el usuario regresa al success page.
+- **Reconciliación ya preparada**: `stripe-reconciliar-pendientes` ya cubre los casos históricos colgados.
+- **Causa raíz confirmada**: ausencia total del endpoint webhook en Stripe Live (no es bug de código).
 
-Hallazgos clave del código:
-- `create-checkout` escribe `referencia = session.id`
-- `stripe-webhook` debería convertirla a `payment_intent`
-- `InscripcionSuccess` invoca `verificar-pago` como fallback
-- no hay logs recientes de `stripe-webhook`, lo que hace más probable un problema de entrega/configuración que un error interno recurrente del código
-
-## Implementación concreta al aprobar
-
-1. Revisar y corregir la integración live del webhook.
-2. Mejorar `stripe-webhook` con logging y manejo más robusto.
-3. Normalizar referencias y reconciliar pendientes afectados.
-4. Validar punta a punta con un pago de prueba/controlado.
