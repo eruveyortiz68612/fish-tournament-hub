@@ -31,7 +31,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  estimarNetoStripe,
   getStripeChargeStatusInfo,
   STRIPE_FAILED_STATUSES,
 } from "@/lib/torneoConfig";
@@ -407,17 +406,18 @@ const Finanzas = () => {
   };
 
   // Helper: calcular monto efectivamente transferido a la cuenta de Masters del Golfo.
-  // - Stripe `succeeded` con net real → usar net real.
-  // - Stripe `succeeded` sin net (carrera) o estados pendientes → estimar bruto − 3.6% − $3 − IVA.
-  // - Stripe en estados de fallo → 0 (no llega dinero).
+  // Regla estricta: solo cuenta dinero realmente depositado o en tránsito confirmado por Stripe/Banco.
+  // - Stripe con net real (succeeded) → usar net real (cuenta como dinero de MDG, payout puede estar en tránsito).
+  // - Stripe en estados de fallo → 0.
+  // - Stripe sin net (succeeded sin propagar, pending, processing, etc.) → 0 (pendiente de confirmar).
   // - Manual con movimiento bancario conciliado → monto del movimiento.
-  // - Manual sin conciliar → monto bruto como esperado.
+  // - Manual sin conciliar → 0 (pendiente de confirmar).
   const getMontoTransferido = (
     ing: any
   ): {
     monto: number;
     confirmado: boolean;
-    fuente: "stripe" | "stripe_estimado" | "banco" | "esperado" | "fallido";
+    fuente: "stripe" | "stripe_pendiente" | "banco" | "esperado" | "fallido";
   } => {
     const ref = ing.referencia;
     const isStripe = typeof ref === "string" && ref.startsWith("pi_");
@@ -427,27 +427,29 @@ const Finanzas = () => {
       if (meta && meta.charge_status && STRIPE_FAILED_STATUSES.has(meta.charge_status)) {
         return { monto: 0, confirmado: false, fuente: "fallido" };
       }
-      // Net real disponible
+      // Net real disponible → cuenta como transferido (payout_paid indica si ya llegó al banco)
       if (meta && typeof meta.net_amount === "number") {
         return { monto: meta.net_amount, confirmado: meta.payout_paid, fuente: "stripe" };
       }
-      // No hay net (succeeded sin propagar, pending, processing, error de API o sin meta aún) → estimar
-      return {
-        monto: estimarNetoStripe(ing.monto),
-        confirmado: false,
-        fuente: "stripe_estimado",
-      };
+      // Sin net real → no sumar a totales hasta que Stripe confirme
+      return { monto: 0, confirmado: false, fuente: "stripe_pendiente" };
     }
     const mov = movBancarioMap[ing.id];
     if (mov) {
       return { monto: mov.monto, confirmado: true, fuente: "banco" };
     }
-    return { monto: ing.monto, confirmado: false, fuente: "esperado" };
+    // Manual sin conciliar → no sumar hasta que se concilie con un movimiento bancario
+    return { monto: 0, confirmado: false, fuente: "esperado" };
   };
 
   // Calcular totales sobre monto TRANSFERIDO (no reembolsados)
   const ingresosNoReembolsados = ingresos.filter((i) => !i.reembolsado_at);
   const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + getMontoTransferido(i).monto, 0);
+  // Bruto pendiente de confirmar (no se transfirió aún): suma del monto cobrado de los que retornan 0
+  const totalPendienteConfirmar = ingresosNoReembolsados.reduce((sum, i) => {
+    const t = getMontoTransferido(i);
+    return t.fuente === "stripe_pendiente" || t.fuente === "esperado" ? sum + i.monto : sum;
+  }, 0);
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
 
@@ -688,10 +690,15 @@ const Finanzas = () => {
             <CardContent>
               <div className="text-2xl font-bold text-success">{formatCurrency(totalIngresos)}</div>
               <p className="text-xs text-muted-foreground">
-                Neto a MDG · {ingresos.length} transacciones
+                Transferido a MDG · {ingresos.length} transacciones
               </p>
+              {totalPendienteConfirmar > 0 && (
+                <p className="text-[10px] mt-1 text-warning">
+                  {formatCurrency(totalPendienteConfirmar)} pendiente de confirmar
+                </p>
+              )}
               {stripeIngresos.length > 0 && (
-                <p className={`text-[10px] mt-1 ${stripeVerificados < stripeIngresos.length - stripeFallidos ? "text-warning" : "text-muted-foreground"}`}>
+                <p className={`text-[10px] mt-0.5 ${stripeVerificados < stripeIngresos.length - stripeFallidos ? "text-warning" : "text-muted-foreground"}`}>
                   {stripeVerificados}/{stripeIngresos.length} pagos Stripe verificados
                   {stripeFallidos > 0 && ` · ${stripeFallidos} fallidos`}
                 </p>
@@ -1040,9 +1047,13 @@ const Finanzas = () => {
                           }
 
                           // ---- Transferido cell ----
-                          let transfClass = "text-warning";
-                          let transfIcon = "⏳ ";
-                          let transfTooltip = "Esperado — sin movimiento bancario conciliado todavía";
+                          // Casos con dinero real (stripe con net, banco): mostrar monto + icono.
+                          // Casos pendientes (stripe_pendiente, esperado): mostrar — gris.
+                          // Caso fallido: $0 con ✗ rojo.
+                          let transfClass = "text-success";
+                          let transfIcon = "✓ ";
+                          let transfTooltip = "";
+                          let showDash = false;
 
                           switch (transferido.fuente) {
                             case "stripe":
@@ -1050,12 +1061,14 @@ const Finanzas = () => {
                               transfIcon = transferido.confirmado ? "✓ " : "⏳ ";
                               transfTooltip = transferido.confirmado
                                 ? `Depositado por Stripe a la cuenta bancaria. Bruto: ${formatCurrency(ingreso.monto)} · Comisión + IVA: ${formatCurrency(ingreso.monto - transferido.monto)}`
-                                : `Stripe aún no transfiere (${meta?.payout_status || "pending"}). Bruto: ${formatCurrency(ingreso.monto)} · Neto: ${formatCurrency(transferido.monto)}`;
+                                : `En tránsito a banco (${meta?.payout_status || "pending"}). Bruto: ${formatCurrency(ingreso.monto)} · Neto: ${formatCurrency(transferido.monto)}`;
                               break;
-                            case "stripe_estimado":
-                              transfClass = "text-warning";
-                              transfIcon = "~ ";
-                              transfTooltip = `Estimado (Stripe aún no reporta neto). Bruto: ${formatCurrency(ingreso.monto)} · Comisión estimada: ${formatCurrency(ingreso.monto - transferido.monto)} (3.6% + $3 + IVA)`;
+                            case "stripe_pendiente":
+                              showDash = true;
+                              transfClass = "text-muted-foreground";
+                              transfTooltip = meta?.charge_status
+                                ? `Stripe aún no confirma neto (${meta.charge_status}). No se cuenta hasta que se confirme el cobro.`
+                                : "Stripe aún no reporta neto. No se cuenta hasta que se confirme el cobro.";
                               break;
                             case "fallido":
                               transfClass = "text-destructive";
@@ -1068,9 +1081,9 @@ const Finanzas = () => {
                               transfTooltip = "Confirmado por movimiento bancario conciliado";
                               break;
                             case "esperado":
-                              transfClass = "text-warning";
-                              transfIcon = "⏳ ";
-                              transfTooltip = "Esperado — sin movimiento bancario conciliado todavía";
+                              showDash = true;
+                              transfClass = "text-muted-foreground";
+                              transfTooltip = "Pendiente de conciliar con movimiento bancario";
                               break;
                           }
 
@@ -1082,8 +1095,7 @@ const Finanzas = () => {
                                   <UITooltip>
                                     <TooltipTrigger asChild>
                                       <span className="cursor-help">
-                                        {transfIcon}
-                                        {formatCurrency(transferido.monto)}
+                                        {showDash ? "—" : `${transfIcon}${formatCurrency(transferido.monto)}`}
                                       </span>
                                     </TooltipTrigger>
                                     <TooltipContent>
