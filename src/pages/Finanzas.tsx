@@ -446,6 +446,11 @@ const Finanzas = () => {
   // Calcular totales sobre monto TRANSFERIDO (no reembolsados)
   const ingresosNoReembolsados = ingresos.filter((i) => !i.reembolsado_at);
   const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + getMontoTransferido(i).monto, 0);
+  // Bruto pendiente de confirmar (no se transfirió aún): suma del monto cobrado de los que retornan 0
+  const totalPendienteConfirmar = ingresosNoReembolsados.reduce((sum, i) => {
+    const t = getMontoTransferido(i);
+    return t.fuente === "stripe_pendiente" || t.fuente === "esperado" ? sum + i.monto : sum;
+  }, 0);
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
 
