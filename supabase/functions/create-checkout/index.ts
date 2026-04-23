@@ -17,14 +17,14 @@ serve(async (req) => {
     Deno.env.get("SUPABASE_ANON_KEY") ?? ""
   );
 
-  // Service-role client to update inscripciones.referencia (bypass RLS)
-  const supabaseAdmin = createClient(
-    Deno.env.get("SUPABASE_URL") ?? "",
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
-  );
-
   try {
-    const authHeader = req.headers.get("Authorization")!;
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     const token = authHeader.replace("Bearer ", "");
     const { data } = await supabaseClient.auth.getUser(token);
     const user = data.user;
@@ -43,44 +43,12 @@ serve(async (req) => {
       apiVersion: "2025-08-27.basil",
     });
 
-    // IDEMPOTENCY: buscar sesión abierta existente para esta inscripción antes de crear otra.
-    // NOTA: el query DSL de Stripe NO soporta el campo `status` para checkout sessions
-    // (causaba errores `parameter_unknown` en Stripe). Buscamos solo por metadata
-    // y filtramos por `status === "open"` y `expires_at` en código.
-    try {
-      const existing = await stripe.checkout.sessions.search({
-        query: `metadata['inscripcion_id']:'${inscripcionId}'`,
-        limit: 5,
-      });
-
-      const nowMs = Date.now();
-      const reusable = existing.data.find((s) => {
-        const isOpen = s.status === "open";
-        const notExpired = !s.expires_at || s.expires_at * 1000 > nowMs;
-        return isOpen && notExpired && !!s.url;
-      });
-
-      if (reusable) {
-        console.log("Reutilizando checkout session existente:", reusable.id);
-        return new Response(
-          JSON.stringify({ url: reusable.url, sessionId: reusable.id, reused: true }),
-          { headers: { ...corsHeaders, "Content-Type": "application/json" }, status: 200 }
-        );
-      }
-    } catch (searchError) {
-      // Si search falla (p.ej. cuenta sin acceso a search API), continuamos creando una nueva
-      const msg = searchError instanceof Error ? searchError.message : String(searchError);
-      console.warn("No se pudo buscar sesiones existentes, creando una nueva:", msg);
-    }
-
-    // Buscar o crear cliente de Stripe
+    // Buscar customer existente por email; si no existe, Stripe Checkout lo creará vía customer_email
     const customers = await stripe.customers.list({ email: user.email, limit: 1 });
-    let customerId;
-    if (customers.data.length > 0) {
-      customerId = customers.data[0].id;
-    }
+    const customerId = customers.data.length > 0 ? customers.data[0].id : undefined;
 
-    // Crear sesión de checkout
+    // Crear sesión de checkout DIRECTAMENTE — sin search() previo, sin guardar cs_* en DB.
+    // La sesión viaja al success_url vía session_id en query, donde verificar-pago la confirma.
     const session = await stripe.checkout.sessions.create({
       customer: customerId,
       customer_email: customerId ? undefined : user.email,
@@ -94,19 +62,9 @@ serve(async (req) => {
       },
     });
 
-    console.log("Checkout session created:", session.id);
+    console.log("Checkout session created:", session.id, "for inscripcion:", inscripcionId);
 
-    // Guardar session.id en inscripciones.referencia para reintentos
-    try {
-      await supabaseAdmin
-        .from("inscripciones")
-        .update({ referencia: session.id })
-        .eq("id", inscripcionId);
-    } catch (updateError) {
-      console.warn("No se pudo guardar session.id en inscripcion:", updateError);
-    }
-
-    return new Response(JSON.stringify({ url: session.url, sessionId: session.id, reused: false }), {
+    return new Response(JSON.stringify({ url: session.url, sessionId: session.id }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
       status: 200,
     });
