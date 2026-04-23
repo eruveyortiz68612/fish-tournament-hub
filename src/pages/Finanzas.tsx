@@ -598,6 +598,71 @@ const Finanzas = () => {
     }
   };
 
+  // Toggle marca de confirmación manual de un ingreso (solo para no-Stripe).
+  const toggleConfirmacionManual = async (ingreso: any) => {
+    const isStripe = typeof ingreso.referencia === "string" && ingreso.referencia.startsWith("pi_");
+    if (isStripe) return;
+    const nuevoPendiente = !(ingreso.pendiente_confirmacion === true);
+    // Actualización optimista del estado local
+    setIngresos((prev) =>
+      prev.map((i) =>
+        i.id === ingreso.id
+          ? {
+              ...i,
+              pendiente_confirmacion: nuevoPendiente,
+              confirmado_at: nuevoPendiente ? null : new Date().toISOString(),
+            }
+          : i
+      )
+    );
+    const { data: { user } } = await supabase.auth.getUser();
+    const { error } = await supabase
+      .from("ingresos")
+      .update({
+        pendiente_confirmacion: nuevoPendiente,
+        confirmado_at: nuevoPendiente ? null : new Date().toISOString(),
+        confirmado_por: nuevoPendiente ? null : user?.id || null,
+      })
+      .eq("id", ingreso.id);
+    if (error) {
+      toast.error("No se pudo actualizar el estado de confirmación");
+      fetchData();
+    } else {
+      toast.success(nuevoPendiente ? "Marcado como pendiente" : "Confirmado como recibido");
+    }
+  };
+
+  const setBulkConfirmacion = async (pendiente: boolean) => {
+    // Solo aplica a ingresos manuales (no Stripe) visibles en el filtro actual.
+    const manualIds = ingresos
+      .filter((i) => !(typeof i.referencia === "string" && i.referencia.startsWith("pi_")))
+      .map((i) => i.id);
+    if (manualIds.length === 0) {
+      toast.info("No hay ingresos manuales para actualizar");
+      return;
+    }
+    const { data: { user } } = await supabase.auth.getUser();
+    const nowIso = new Date().toISOString();
+    const { error } = await supabase
+      .from("ingresos")
+      .update({
+        pendiente_confirmacion: pendiente,
+        confirmado_at: pendiente ? null : nowIso,
+        confirmado_por: pendiente ? null : user?.id || null,
+      })
+      .in("id", manualIds);
+    if (error) {
+      toast.error("Error al actualizar masivamente");
+      return;
+    }
+    toast.success(
+      pendiente
+        ? `${manualIds.length} ingresos marcados como pendientes`
+        : `${manualIds.length} ingresos marcados como confirmados`
+    );
+    fetchData();
+  };
+
   const handleDialogClose = (dialogType: string) => {
     if (dialogType === "ingreso") {
       setIngresoDialogOpen(false);
