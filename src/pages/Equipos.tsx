@@ -282,16 +282,8 @@ const Equipos = () => {
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
             <p className="text-muted-foreground">
               {(() => {
-                const juniorEquipos = equipos.filter(eq => isEquipoJunior(eq.id));
-                const otrosEquipos = equipos.filter(eq => !isEquipoJunior(eq.id));
-                const totalParticipantesJunior = juniorEquipos.reduce((sum, eq) => sum + getDisplayCount(eq), 0);
-                if (juniorEquipos.length > 0 && otrosEquipos.length > 0) {
-                  return `${otrosEquipos.length} equipo${otrosEquipos.length !== 1 ? "s" : ""} · ${totalParticipantesJunior} participante${totalParticipantesJunior !== 1 ? "s" : ""} (Junior)`;
-                }
-                if (juniorEquipos.length > 0) {
-                  return `${totalParticipantesJunior} participante${totalParticipantesJunior !== 1 ? "s" : ""} registrado${totalParticipantesJunior !== 1 ? "s" : ""}`;
-                }
-                return `${equipos.length} equipo${equipos.length !== 1 ? "s" : ""} registrado${equipos.length !== 1 ? "s" : ""}`;
+                const totalParticipantes = equipos.reduce((sum, eq) => sum + getDisplayCount(eq), 0);
+                return `${totalParticipantes} participante${totalParticipantes !== 1 ? "s" : ""} registrado${totalParticipantes !== 1 ? "s" : ""}`;
               })()}
             </p>
             
@@ -345,18 +337,7 @@ const Equipos = () => {
                     {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     <Badge variant={statusBadgeVariant(status)}>{statusLabel(status)}</Badge>
                     <span className="text-sm text-muted-foreground">
-                      ({(() => {
-                        const juniorEqs = group.filter((eq: any) => isEquipoJunior(eq.id));
-                        const otrosEqs = group.filter((eq: any) => !isEquipoJunior(eq.id));
-                        const partsJunior = juniorEqs.reduce((sum: number, eq: any) => sum + getDisplayCount(eq), 0);
-                        if (juniorEqs.length > 0 && otrosEqs.length > 0) {
-                          return `${otrosEqs.length} eq · ${partsJunior} part`;
-                        }
-                        if (juniorEqs.length > 0) {
-                          return `${partsJunior} participantes`;
-                        }
-                        return group.length;
-                      })()})
+                      ({group.reduce((sum: number, eq: any) => sum + getDisplayCount(eq), 0)} participantes)
                     </span>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
