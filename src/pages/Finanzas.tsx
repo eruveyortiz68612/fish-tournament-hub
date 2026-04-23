@@ -492,7 +492,7 @@ const Finanzas = () => {
     
     ingresosNoReembolsados.forEach(ing => {
       if (porTorneo[ing.torneo_id]) {
-        porTorneo[ing.torneo_id].ingresos += ing.monto;
+        porTorneo[ing.torneo_id].ingresos += getMontoTransferido(ing).monto;
       }
     });
 
