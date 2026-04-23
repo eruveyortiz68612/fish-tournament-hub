@@ -401,16 +401,37 @@ const Finanzas = () => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
   };
 
-  // Calcular totales (excluyendo ingresos reembolsados)
+  // Helper: calcular monto efectivamente transferido a la cuenta de Masters del Golfo
+  // Stripe → balance_transaction.net (cobro - comisión - IVA)
+  // Otros → movimiento bancario conciliado, fallback al monto bruto (esperado)
+  const getMontoTransferido = (ing: any): { monto: number; confirmado: boolean; fuente: "stripe" | "banco" | "esperado" } => {
+    const ref = ing.referencia;
+    const isStripe = typeof ref === "string" && ref.startsWith("pi_");
+    if (isStripe) {
+      const meta = stripeMetaMap[ref];
+      if (meta && typeof meta.net_amount === "number") {
+        return { monto: meta.net_amount, confirmado: meta.payout_paid, fuente: "stripe" };
+      }
+      // sin info de Stripe aún → esperado = bruto
+      return { monto: ing.monto, confirmado: false, fuente: "esperado" };
+    }
+    const mov = movBancarioMap[ing.id];
+    if (mov) {
+      return { monto: mov.monto, confirmado: true, fuente: "banco" };
+    }
+    return { monto: ing.monto, confirmado: false, fuente: "esperado" };
+  };
+
+  // Calcular totales sobre monto TRANSFERIDO (no reembolsados)
   const ingresosNoReembolsados = ingresos.filter((i) => !i.reembolsado_at);
-  const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + i.monto, 0);
+  const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + getMontoTransferido(i).monto, 0);
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
 
-  // Agrupar ingresos por tipo (solo no reembolsados)
+  // Agrupar ingresos por tipo (sobre transferido)
   const ingresosPorTipo = ingresosNoReembolsados.reduce((acc, ing) => {
     const tipo = ing.tipo || "Otro";
-    acc[tipo] = (acc[tipo] || 0) + ing.monto;
+    acc[tipo] = (acc[tipo] || 0) + getMontoTransferido(ing).monto;
     return acc;
   }, {} as Record<string, number>);
 
