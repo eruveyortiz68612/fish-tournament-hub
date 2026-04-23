@@ -453,7 +453,7 @@ const Finanzas = () => {
   // Bruto pendiente de confirmar (no se transfirió aún): suma del monto cobrado de los que retornan 0
   const totalPendienteConfirmar = ingresosNoReembolsados.reduce((sum, i) => {
     const t = getMontoTransferido(i);
-    return t.fuente === "stripe_pendiente" || t.fuente === "esperado" ? sum + i.monto : sum;
+    return t.fuente === "stripe_pendiente" || t.fuente === "pendiente" ? sum + i.monto : sum;
   }, 0);
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
