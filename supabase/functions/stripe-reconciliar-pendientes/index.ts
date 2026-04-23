@@ -60,33 +60,61 @@ serve(async (req) => {
       apiVersion: "2025-08-27.basil",
     });
 
-    // Obtener inscripciones Stripe pendientes
+    // 1) Pendientes (PENDIENTE_PAGO o EN_REVISION) en Stripe
     const { data: pendientes, error: pendError } = await supabase
       .from("inscripciones")
-      .select("id, equipo_id, torneo_id, total, created_at, equipo:equipos(nombre, email)")
+      .select("id, equipo_id, torneo_id, total, referencia, created_at, equipo:equipos(nombre, email)")
       .eq("metodo_pago", "stripe")
-      .eq("estado_pago", "PENDIENTE_PAGO");
+      .in("estado_pago", ["PENDIENTE_PAGO", "EN_REVISION"]);
 
     if (pendError) throw pendError;
 
+    // 2) PAGADOs que aún tienen referencia cs_* (normalizar a pi_*)
+    const { data: pagadosCs, error: pagadosError } = await supabase
+      .from("inscripciones")
+      .select("id, torneo_id, referencia, total, equipo:equipos(nombre)")
+      .eq("metodo_pago", "stripe")
+      .eq("estado_pago", "PAGADO")
+      .like("referencia", "cs_%");
+
+    if (pagadosError) throw pagadosError;
+
     const summary = {
-      total: pendientes?.length || 0,
+      pendientes_total: pendientes?.length || 0,
       reconciliadas: 0,
       no_pagadas: 0,
       errores: 0,
+      normalizadas_pi: 0,
       detalles: [] as any[],
     };
 
+    // Procesar pendientes
     for (const insc of pendientes || []) {
       try {
-        // Buscar sessions de Stripe con esta inscripcion_id en metadata
-        // Stripe permite buscar por metadata, pero requiere search API
-        const result = await stripe.checkout.sessions.search({
-          query: `metadata['inscripcion_id']:'${insc.id}'`,
-          limit: 5,
-        });
+        let paidSession: Stripe.Checkout.Session | null = null;
 
-        const paidSession = result.data.find((s) => s.payment_status === "paid");
+        // Intento 1: si tenemos cs_* en referencia, retrieve directo
+        if (typeof insc.referencia === "string" && insc.referencia.startsWith("cs_")) {
+          try {
+            const s = await stripe.checkout.sessions.retrieve(insc.referencia);
+            if (s.payment_status === "paid") paidSession = s;
+          } catch (e) {
+            console.warn("retrieve session falló para", insc.referencia, e);
+          }
+        }
+
+        // Intento 2: search por metadata
+        if (!paidSession) {
+          try {
+            const result = await stripe.checkout.sessions.search({
+              query: `metadata['inscripcion_id']:'${insc.id}'`,
+              limit: 5,
+            });
+            paidSession = result.data.find((s) => s.payment_status === "paid") ?? null;
+          } catch (e) {
+            console.warn("search sessions falló para", insc.id, e);
+          }
+        }
 
         if (!paidSession) {
           summary.no_pagadas++;
@@ -103,7 +131,6 @@ serve(async (req) => {
           : paidSession.payment_intent?.id;
         const totalRealCobrado = paidSession.amount_total || insc.total;
 
-        // Update inscripción (idempotente: solo si no es PAGADO)
         const { error: updError } = await supabase
           .from("inscripciones")
           .update({
@@ -117,11 +144,8 @@ serve(async (req) => {
 
         if (updError) throw updError;
 
-        // Registrar ingreso (idempotente con upsert)
         const equipoNombre = insc.equipo?.nombre || "";
-        const origenLabel = equipoNombre
-          ? `Inscripción - ${equipoNombre}`
-          : "Stripe";
+        const origenLabel = equipoNombre ? `Inscripción - ${equipoNombre}` : "Stripe";
 
         await supabase.from("ingresos").upsert(
           {
@@ -153,6 +177,31 @@ serve(async (req) => {
           estado: "error",
           error: msg,
         });
+      }
+    }
+
+    // Normalizar PAGADOs con cs_* -> pi_*
+    for (const insc of pagadosCs || []) {
+      try {
+        if (!insc.referencia) continue;
+        const s = await stripe.checkout.sessions.retrieve(insc.referencia);
+        const pi = typeof s.payment_intent === "string" ? s.payment_intent : s.payment_intent?.id;
+        if (pi) {
+          await supabase
+            .from("inscripciones")
+            .update({ referencia: pi, updated_at: new Date().toISOString() })
+            .eq("id", insc.id);
+          summary.normalizadas_pi++;
+          summary.detalles.push({
+            inscripcion_id: insc.id,
+            equipo: insc.equipo?.nombre,
+            estado: "normalizada_pi",
+            payment_intent: pi,
+          });
+        }
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "unknown";
+        console.warn(`No se pudo normalizar ${insc.id}:`, msg);
       }
     }
 
