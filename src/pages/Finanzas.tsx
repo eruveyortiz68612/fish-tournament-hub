@@ -31,7 +31,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  estimarNetoStripe,
   getStripeChargeStatusInfo,
   STRIPE_FAILED_STATUSES,
 } from "@/lib/torneoConfig";
