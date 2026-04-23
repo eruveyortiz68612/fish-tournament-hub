@@ -591,41 +591,51 @@ const Equipos = () => {
                 )}
 
                 {/* Participantes */}
-                {selectedEquipo.participantes && selectedEquipo.participantes.length > 0 && (
-                  <>
-                    <Separator />
-                    <div>
-                      <h4 className="text-sm font-semibold mb-3 flex items-center">
-                        <Users className="h-4 w-4 mr-2" />
-                        Participantes ({selectedEquipo.participantes.length})
-                      </h4>
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Nombre</TableHead>
-                            <TableHead>Rol</TableHead>
-                            <TableHead>Reglamento</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {selectedEquipo.participantes.map((participante: any) => (
-                            <TableRow key={participante.id}>
-                              <TableCell className="font-medium">{participante.nombre}</TableCell>
-                              <TableCell>{participante.rol_en_equipo}</TableCell>
-                              <TableCell>
-                                {participante.acepta_reglamento ? (
-                                  <Badge variant="default" className="text-xs">Aceptado</Badge>
-                                ) : (
-                                  <Badge variant="outline" className="text-xs">Pendiente</Badge>
-                                )}
-                              </TableCell>
+                {(() => {
+                  const allParts = selectedEquipo.participantes || [];
+                  const isJunior = isEquipoJunior(selectedEquipo.id);
+                  const visibles = isJunior
+                    ? allParts.filter((p: any) => !p.es_responsable)
+                    : allParts;
+
+                  if (visibles.length === 0) return null;
+
+                  return (
+                    <>
+                      <Separator />
+                      <div>
+                        <h4 className="text-sm font-semibold mb-3 flex items-center">
+                          <Users className="h-4 w-4 mr-2" />
+                          Participantes ({visibles.length})
+                        </h4>
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Nombre</TableHead>
+                              <TableHead>Rol</TableHead>
+                              <TableHead>Reglamento</TableHead>
                             </TableRow>
-                          ))}
-                        </TableBody>
-                      </Table>
-                    </div>
-                  </>
-                )}
+                          </TableHeader>
+                          <TableBody>
+                            {visibles.map((participante: any) => (
+                              <TableRow key={participante.id}>
+                                <TableCell className="font-medium">{participante.nombre}</TableCell>
+                                <TableCell>{participante.rol_en_equipo}</TableCell>
+                                <TableCell>
+                                  {participante.acepta_reglamento ? (
+                                    <Badge variant="default" className="text-xs">Aceptado</Badge>
+                                  ) : (
+                                    <Badge variant="outline" className="text-xs">Pendiente</Badge>
+                                  )}
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
+                      </div>
+                    </>
+                  );
+                })()}
 
                 <div className="flex items-center text-xs text-muted-foreground">
                   <Calendar className="h-3 w-3 mr-1" />
