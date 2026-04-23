@@ -345,9 +345,18 @@ const Equipos = () => {
                     {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                     <Badge variant={statusBadgeVariant(status)}>{statusLabel(status)}</Badge>
                     <span className="text-sm text-muted-foreground">
-                      ({isJuniorView
-                        ? `${group.reduce((sum: number, eq: any) => sum + getDisplayCount(eq), 0)} participantes`
-                        : group.length})
+                      ({(() => {
+                        const juniorEqs = group.filter((eq: any) => isEquipoJunior(eq.id));
+                        const otrosEqs = group.filter((eq: any) => !isEquipoJunior(eq.id));
+                        const partsJunior = juniorEqs.reduce((sum: number, eq: any) => sum + getDisplayCount(eq), 0);
+                        if (juniorEqs.length > 0 && otrosEqs.length > 0) {
+                          return `${otrosEqs.length} eq · ${partsJunior} part`;
+                        }
+                        if (juniorEqs.length > 0) {
+                          return `${partsJunior} participantes`;
+                        }
+                        return group.length;
+                      })()})
                     </span>
                   </CollapsibleTrigger>
                   <CollapsibleContent>
