@@ -44,7 +44,8 @@ serve(async (req) => {
     // Sincronizar el total con lo que Stripe realmente cobró
     const totalRealCobrado = session.amount_total;
 
-    const { error: updateError } = await supabaseClient
+    // Idempotente: solo actualiza si aún no está PAGADO o la referencia no es el PI
+    const { data: updRows, error: updateError } = await supabaseClient
       .from("inscripciones")
       .update({
         estado_pago: "PAGADO",
@@ -52,12 +53,15 @@ serve(async (req) => {
         total: totalRealCobrado ?? undefined,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", inscripcionId);
+      .eq("id", inscripcionId)
+      .or(`estado_pago.neq.PAGADO,referencia.neq.${paymentIntentId ?? "__none__"}`)
+      .select("id");
 
     if (updateError) {
       console.error("Error actualizando inscripción:", updateError);
       throw new Error("Error al actualizar la inscripción");
     }
+    console.log("verificar-pago update rows:", updRows?.length ?? 0, "inscripcion:", inscripcionId);
 
     // Obtener inscripción completa para regresar datos al cliente sin depender de la sesión del navegador
     const { data: inscripcionData, error: inscripcionError } = await supabaseClient
