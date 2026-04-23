@@ -406,19 +406,37 @@ const Finanzas = () => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
   };
 
-  // Helper: calcular monto efectivamente transferido a la cuenta de Masters del Golfo
-  // Stripe → balance_transaction.net (cobro - comisión - IVA)
-  // Otros → movimiento bancario conciliado, fallback al monto bruto (esperado)
-  const getMontoTransferido = (ing: any): { monto: number; confirmado: boolean; fuente: "stripe" | "banco" | "esperado" } => {
+  // Helper: calcular monto efectivamente transferido a la cuenta de Masters del Golfo.
+  // - Stripe `succeeded` con net real → usar net real.
+  // - Stripe `succeeded` sin net (carrera) o estados pendientes → estimar bruto − 3.6% − $3 − IVA.
+  // - Stripe en estados de fallo → 0 (no llega dinero).
+  // - Manual con movimiento bancario conciliado → monto del movimiento.
+  // - Manual sin conciliar → monto bruto como esperado.
+  const getMontoTransferido = (
+    ing: any
+  ): {
+    monto: number;
+    confirmado: boolean;
+    fuente: "stripe" | "stripe_estimado" | "banco" | "esperado" | "fallido";
+  } => {
     const ref = ing.referencia;
     const isStripe = typeof ref === "string" && ref.startsWith("pi_");
     if (isStripe) {
       const meta = stripeMetaMap[ref];
+      // Estado de fallo conocido → no llega dinero
+      if (meta && meta.charge_status && STRIPE_FAILED_STATUSES.has(meta.charge_status)) {
+        return { monto: 0, confirmado: false, fuente: "fallido" };
+      }
+      // Net real disponible
       if (meta && typeof meta.net_amount === "number") {
         return { monto: meta.net_amount, confirmado: meta.payout_paid, fuente: "stripe" };
       }
-      // sin info de Stripe aún → esperado = bruto
-      return { monto: ing.monto, confirmado: false, fuente: "esperado" };
+      // No hay net (succeeded sin propagar, pending, processing, error de API o sin meta aún) → estimar
+      return {
+        monto: estimarNetoStripe(ing.monto),
+        confirmado: false,
+        fuente: "stripe_estimado",
+      };
     }
     const mov = movBancarioMap[ing.id];
     if (mov) {
