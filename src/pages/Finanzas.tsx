@@ -171,6 +171,9 @@ const Finanzas = () => {
   const [ingresoEquipoMap, setIngresoEquipoMap] = useState<Record<string, string>>({});
   const [ingresoComprobanteMap, setIngresoComprobanteMap] = useState<Record<string, boolean>>({});
   const [reembolsosMap, setReembolsosMap] = useState<Record<string, { refund_id: string; status: string; created_at: string }>>({});
+  const [stripeMetaMap, setStripeMetaMap] = useState<Record<string, { charge_status: string | null; net_amount: number | null; payout_paid: boolean; payout_status: string | null; error?: string }>>({});
+  const [stripeMetaLoading, setStripeMetaLoading] = useState(false);
+  const [movBancarioMap, setMovBancarioMap] = useState<Record<string, { monto: number; fecha: string }>>({});
 
   const fetchData = async () => {
     setLoading(true);
