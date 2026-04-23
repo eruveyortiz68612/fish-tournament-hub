@@ -1,0 +1,1 @@
+UPDATE public.participantes SET es_responsable = true WHERE rol_en_equipo = 'Adulto Responsable' AND es_responsable = false;
