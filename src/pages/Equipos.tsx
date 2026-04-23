@@ -281,7 +281,14 @@ const Equipos = () => {
           
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
             <p className="text-muted-foreground">
-              {equipos.length} equipo{equipos.length !== 1 ? "s" : ""} registrado{equipos.length !== 1 ? "s" : ""}
+              {isJuniorView ? (
+                (() => {
+                  const totalHijos = equipos.reduce((sum, eq) => sum + getDisplayCount(eq), 0);
+                  return `${totalHijos} participante${totalHijos !== 1 ? "s" : ""} registrado${totalHijos !== 1 ? "s" : ""}`;
+                })()
+              ) : (
+                `${equipos.length} equipo${equipos.length !== 1 ? "s" : ""} registrado${equipos.length !== 1 ? "s" : ""}`
+              )}
             </p>
             
             <div className="w-full sm:w-auto sm:min-w-[300px]">
