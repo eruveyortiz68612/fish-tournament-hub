@@ -1038,9 +1038,13 @@ const Finanzas = () => {
                           }
 
                           // ---- Transferido cell ----
-                          let transfClass = "text-warning";
-                          let transfIcon = "⏳ ";
-                          let transfTooltip = "Esperado — sin movimiento bancario conciliado todavía";
+                          // Casos con dinero real (stripe con net, banco): mostrar monto + icono.
+                          // Casos pendientes (stripe_pendiente, esperado): mostrar — gris.
+                          // Caso fallido: $0 con ✗ rojo.
+                          let transfClass = "text-success";
+                          let transfIcon = "✓ ";
+                          let transfTooltip = "";
+                          let showDash = false;
 
                           switch (transferido.fuente) {
                             case "stripe":
@@ -1048,12 +1052,14 @@ const Finanzas = () => {
                               transfIcon = transferido.confirmado ? "✓ " : "⏳ ";
                               transfTooltip = transferido.confirmado
                                 ? `Depositado por Stripe a la cuenta bancaria. Bruto: ${formatCurrency(ingreso.monto)} · Comisión + IVA: ${formatCurrency(ingreso.monto - transferido.monto)}`
-                                : `Stripe aún no transfiere (${meta?.payout_status || "pending"}). Bruto: ${formatCurrency(ingreso.monto)} · Neto: ${formatCurrency(transferido.monto)}`;
+                                : `En tránsito a banco (${meta?.payout_status || "pending"}). Bruto: ${formatCurrency(ingreso.monto)} · Neto: ${formatCurrency(transferido.monto)}`;
                               break;
-                            case "stripe_estimado":
-                              transfClass = "text-warning";
-                              transfIcon = "~ ";
-                              transfTooltip = `Estimado (Stripe aún no reporta neto). Bruto: ${formatCurrency(ingreso.monto)} · Comisión estimada: ${formatCurrency(ingreso.monto - transferido.monto)} (3.6% + $3 + IVA)`;
+                            case "stripe_pendiente":
+                              showDash = true;
+                              transfClass = "text-muted-foreground";
+                              transfTooltip = meta?.charge_status
+                                ? `Stripe aún no confirma neto (${meta.charge_status}). No se cuenta hasta que se confirme el cobro.`
+                                : "Stripe aún no reporta neto. No se cuenta hasta que se confirme el cobro.";
                               break;
                             case "fallido":
                               transfClass = "text-destructive";
@@ -1066,9 +1072,9 @@ const Finanzas = () => {
                               transfTooltip = "Confirmado por movimiento bancario conciliado";
                               break;
                             case "esperado":
-                              transfClass = "text-warning";
-                              transfIcon = "⏳ ";
-                              transfTooltip = "Esperado — sin movimiento bancario conciliado todavía";
+                              showDash = true;
+                              transfClass = "text-muted-foreground";
+                              transfTooltip = "Pendiente de conciliar con movimiento bancario";
                               break;
                           }
 
@@ -1080,8 +1086,7 @@ const Finanzas = () => {
                                   <UITooltip>
                                     <TooltipTrigger asChild>
                                       <span className="cursor-help">
-                                        {transfIcon}
-                                        {formatCurrency(transferido.monto)}
+                                        {showDash ? "—" : `${transfIcon}${formatCurrency(transferido.monto)}`}
                                       </span>
                                     </TooltipTrigger>
                                     <TooltipContent>
