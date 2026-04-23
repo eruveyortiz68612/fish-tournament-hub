@@ -30,6 +30,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  estimarNetoStripe,
+  getStripeChargeStatusInfo,
+  STRIPE_FAILED_STATUSES,
+} from "@/lib/torneoConfig";
 
 const COLORS = ['hsl(var(--primary))', 'hsl(var(--secondary))', 'hsl(var(--accent))', 'hsl(var(--muted))'];
 
@@ -401,19 +406,37 @@ const Finanzas = () => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
   };
 
-  // Helper: calcular monto efectivamente transferido a la cuenta de Masters del Golfo
-  // Stripe → balance_transaction.net (cobro - comisión - IVA)
-  // Otros → movimiento bancario conciliado, fallback al monto bruto (esperado)
-  const getMontoTransferido = (ing: any): { monto: number; confirmado: boolean; fuente: "stripe" | "banco" | "esperado" } => {
+  // Helper: calcular monto efectivamente transferido a la cuenta de Masters del Golfo.
+  // - Stripe `succeeded` con net real → usar net real.
+  // - Stripe `succeeded` sin net (carrera) o estados pendientes → estimar bruto − 3.6% − $3 − IVA.
+  // - Stripe en estados de fallo → 0 (no llega dinero).
+  // - Manual con movimiento bancario conciliado → monto del movimiento.
+  // - Manual sin conciliar → monto bruto como esperado.
+  const getMontoTransferido = (
+    ing: any
+  ): {
+    monto: number;
+    confirmado: boolean;
+    fuente: "stripe" | "stripe_estimado" | "banco" | "esperado" | "fallido";
+  } => {
     const ref = ing.referencia;
     const isStripe = typeof ref === "string" && ref.startsWith("pi_");
     if (isStripe) {
       const meta = stripeMetaMap[ref];
+      // Estado de fallo conocido → no llega dinero
+      if (meta && meta.charge_status && STRIPE_FAILED_STATUSES.has(meta.charge_status)) {
+        return { monto: 0, confirmado: false, fuente: "fallido" };
+      }
+      // Net real disponible
       if (meta && typeof meta.net_amount === "number") {
         return { monto: meta.net_amount, confirmado: meta.payout_paid, fuente: "stripe" };
       }
-      // sin info de Stripe aún → esperado = bruto
-      return { monto: ing.monto, confirmado: false, fuente: "esperado" };
+      // No hay net (succeeded sin propagar, pending, processing, error de API o sin meta aún) → estimar
+      return {
+        monto: estimarNetoStripe(ing.monto),
+        confirmado: false,
+        fuente: "stripe_estimado",
+      };
     }
     const mov = movBancarioMap[ing.id];
     if (mov) {
@@ -427,6 +450,19 @@ const Finanzas = () => {
   const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + getMontoTransferido(i).monto, 0);
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
+
+  // Cobertura de verificación Stripe (para indicador bajo el KPI de ingresos)
+  const stripeIngresos = ingresosNoReembolsados.filter(
+    (i) => typeof i.referencia === "string" && i.referencia.startsWith("pi_")
+  );
+  const stripeVerificados = stripeIngresos.filter((i) => {
+    const meta = stripeMetaMap[i.referencia];
+    return meta && typeof meta.net_amount === "number";
+  }).length;
+  const stripeFallidos = stripeIngresos.filter((i) => {
+    const meta = stripeMetaMap[i.referencia];
+    return meta?.charge_status && STRIPE_FAILED_STATUSES.has(meta.charge_status);
+  }).length;
 
   // Agrupar ingresos por tipo (sobre transferido)
   const ingresosPorTipo = ingresosNoReembolsados.reduce((acc, ing) => {
@@ -651,7 +687,15 @@ const Finanzas = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-success">{formatCurrency(totalIngresos)}</div>
-              <p className="text-xs text-muted-foreground">{ingresos.length} transacciones</p>
+              <p className="text-xs text-muted-foreground">
+                Neto a MDG · {ingresos.length} transacciones
+              </p>
+              {stripeIngresos.length > 0 && (
+                <p className={`text-[10px] mt-1 ${stripeVerificados < stripeIngresos.length - stripeFallidos ? "text-warning" : "text-muted-foreground"}`}>
+                  {stripeVerificados}/{stripeIngresos.length} pagos Stripe verificados
+                  {stripeFallidos > 0 && ` · ${stripeFallidos} fallidos`}
+                </p>
+              )}
             </CardContent>
           </Card>
 
@@ -950,44 +994,85 @@ const Finanzas = () => {
                           const meta = isStripe ? stripeMetaMap[ref] : undefined;
                           const transferido = getMontoTransferido(ingreso);
 
-                          // Cobro Stripe cell
+                          // ---- Cobro Stripe cell ----
                           let stripeCell: JSX.Element;
                           if (!isStripe) {
                             stripeCell = <span className="text-muted-foreground/60 text-sm">—</span>;
                           } else if (stripeMetaLoading && !meta) {
                             stripeCell = <span className="text-muted-foreground/60 text-xs">…</span>;
-                          } else if (!meta || meta.error) {
-                            stripeCell = (
-                              <Badge variant="outline" className="text-xs border-muted-foreground/30 text-muted-foreground">
-                                ?
-                              </Badge>
-                            );
-                          } else if (meta.charge_status === "succeeded") {
-                            stripeCell = (
-                              <Badge variant="outline" className="text-xs border-success text-success">
-                                ✓ Cobrado
-                              </Badge>
-                            );
                           } else {
+                            const info = getStripeChargeStatusInfo(
+                              meta?.charge_status,
+                              !!meta?.error,
+                              !meta // sin entrada en el mapa = no encontrado en Stripe
+                            );
+                            const variantClass = {
+                              success: "border-success text-success",
+                              warning: "border-warning text-warning",
+                              destructive: "border-destructive text-destructive",
+                              info: "border-primary text-primary",
+                              muted: "border-muted-foreground/30 text-muted-foreground",
+                            }[info.variant];
+                            const tooltipText = [
+                              `PaymentIntent: ${ref}`,
+                              `Estado del cargo: ${meta?.charge_status || (meta?.error ? "error API" : "sin datos")}`,
+                              meta?.error ? `Error: ${meta.error}` : null,
+                            ]
+                              .filter(Boolean)
+                              .join("\n");
                             stripeCell = (
-                              <Badge variant="outline" className="text-xs border-warning text-warning">
-                                ⚠ {meta.charge_status || "No confirmado"}
-                              </Badge>
+                              <TooltipProvider>
+                                <UITooltip>
+                                  <TooltipTrigger asChild>
+                                    <Badge
+                                      variant="outline"
+                                      className={`text-xs cursor-help ${variantClass}`}
+                                    >
+                                      {info.label}
+                                    </Badge>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p className="text-xs whitespace-pre-line">{tooltipText}</p>
+                                  </TooltipContent>
+                                </UITooltip>
+                              </TooltipProvider>
                             );
                           }
 
-                          // Transferido cell
-                          const transfClass = transferido.confirmado
-                            ? "text-success"
-                            : "text-warning";
-                          const transfTooltip =
-                            transferido.fuente === "stripe"
-                              ? meta?.payout_paid
-                                ? "Depositado por Stripe a la cuenta bancaria"
-                                : `Stripe aún no transfiere (${meta?.payout_status || "pending"})`
-                              : transferido.fuente === "banco"
-                              ? "Confirmado por movimiento bancario conciliado"
-                              : "Esperado — sin movimiento bancario conciliado todavía";
+                          // ---- Transferido cell ----
+                          let transfClass = "text-warning";
+                          let transfIcon = "⏳ ";
+                          let transfTooltip = "Esperado — sin movimiento bancario conciliado todavía";
+
+                          switch (transferido.fuente) {
+                            case "stripe":
+                              transfClass = transferido.confirmado ? "text-success" : "text-warning";
+                              transfIcon = transferido.confirmado ? "✓ " : "⏳ ";
+                              transfTooltip = transferido.confirmado
+                                ? `Depositado por Stripe a la cuenta bancaria. Bruto: ${formatCurrency(ingreso.monto)} · Comisión + IVA: ${formatCurrency(ingreso.monto - transferido.monto)}`
+                                : `Stripe aún no transfiere (${meta?.payout_status || "pending"}). Bruto: ${formatCurrency(ingreso.monto)} · Neto: ${formatCurrency(transferido.monto)}`;
+                              break;
+                            case "stripe_estimado":
+                              transfClass = "text-warning";
+                              transfIcon = "~ ";
+                              transfTooltip = `Estimado (Stripe aún no reporta neto). Bruto: ${formatCurrency(ingreso.monto)} · Comisión estimada: ${formatCurrency(ingreso.monto - transferido.monto)} (3.6% + $3 + IVA)`;
+                              break;
+                            case "fallido":
+                              transfClass = "text-destructive";
+                              transfIcon = "✗ ";
+                              transfTooltip = `Cobro en estado de fallo (${meta?.charge_status}). No se transferirá dinero.`;
+                              break;
+                            case "banco":
+                              transfClass = "text-success";
+                              transfIcon = "✓ ";
+                              transfTooltip = "Confirmado por movimiento bancario conciliado";
+                              break;
+                            case "esperado":
+                              transfClass = "text-warning";
+                              transfIcon = "⏳ ";
+                              transfTooltip = "Esperado — sin movimiento bancario conciliado todavía";
+                              break;
+                          }
 
                           return (
                             <>
@@ -997,12 +1082,12 @@ const Finanzas = () => {
                                   <UITooltip>
                                     <TooltipTrigger asChild>
                                       <span className="cursor-help">
-                                        {transferido.confirmado ? "✓ " : "⏳ "}
+                                        {transfIcon}
                                         {formatCurrency(transferido.monto)}
                                       </span>
                                     </TooltipTrigger>
                                     <TooltipContent>
-                                      <p className="text-xs">{transfTooltip}</p>
+                                      <p className="text-xs whitespace-pre-line">{transfTooltip}</p>
                                     </TooltipContent>
                                   </UITooltip>
                                 </TooltipProvider>
