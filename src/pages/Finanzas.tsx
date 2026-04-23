@@ -417,7 +417,7 @@ const Finanzas = () => {
   ): {
     monto: number;
     confirmado: boolean;
-    fuente: "stripe" | "stripe_pendiente" | "banco" | "esperado" | "fallido";
+    fuente: "stripe" | "stripe_pendiente" | "banco" | "manual_confirmado" | "pendiente" | "fallido";
   } => {
     const ref = ing.referencia;
     const isStripe = typeof ref === "string" && ref.startsWith("pi_");
@@ -434,12 +434,17 @@ const Finanzas = () => {
       // Sin net real → no sumar a totales hasta que Stripe confirme
       return { monto: 0, confirmado: false, fuente: "stripe_pendiente" };
     }
+    // Manual: si está conciliado contra movimiento bancario, usar ese monto (prioridad).
     const mov = movBancarioMap[ing.id];
     if (mov) {
       return { monto: mov.monto, confirmado: true, fuente: "banco" };
     }
-    // Manual sin conciliar → no sumar hasta que se concilie con un movimiento bancario
-    return { monto: 0, confirmado: false, fuente: "esperado" };
+    // Manual marcado como pendiente de confirmación → no suma.
+    if (ing.pendiente_confirmacion === true) {
+      return { monto: 0, confirmado: false, fuente: "pendiente" };
+    }
+    // Manual confirmado por default → cuenta el bruto registrado.
+    return { monto: ing.monto, confirmado: true, fuente: "manual_confirmado" };
   };
 
   // Calcular totales sobre monto TRANSFERIDO (no reembolsados)
