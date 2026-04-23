@@ -455,11 +455,14 @@ export type Database = {
       ingresos: {
         Row: {
           comprobante_url: string | null
+          confirmado_at: string | null
+          confirmado_por: string | null
           created_at: string
           fecha: string
           id: string
           monto: number
           origen: string
+          pendiente_confirmacion: boolean
           reembolsado_at: string | null
           referencia: string | null
           tipo: string
@@ -467,11 +470,14 @@ export type Database = {
         }
         Insert: {
           comprobante_url?: string | null
+          confirmado_at?: string | null
+          confirmado_por?: string | null
           created_at?: string
           fecha?: string
           id?: string
           monto: number
           origen: string
+          pendiente_confirmacion?: boolean
           reembolsado_at?: string | null
           referencia?: string | null
           tipo: string
@@ -479,11 +485,14 @@ export type Database = {
         }
         Update: {
           comprobante_url?: string | null
+          confirmado_at?: string | null
+          confirmado_por?: string | null
           created_at?: string
           fecha?: string
           id?: string
           monto?: number
           origen?: string
+          pendiente_confirmacion?: boolean
           reembolsado_at?: string | null
           referencia?: string | null
           tipo?: string

@@ -7,7 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer, RotateCcw } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer, RotateCcw, CheckCircle2, Circle } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Tooltip as UITooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
@@ -417,7 +418,7 @@ const Finanzas = () => {
   ): {
     monto: number;
     confirmado: boolean;
-    fuente: "stripe" | "stripe_pendiente" | "banco" | "esperado" | "fallido";
+    fuente: "stripe" | "stripe_pendiente" | "banco" | "manual_confirmado" | "pendiente" | "fallido";
   } => {
     const ref = ing.referencia;
     const isStripe = typeof ref === "string" && ref.startsWith("pi_");
@@ -434,12 +435,17 @@ const Finanzas = () => {
       // Sin net real → no sumar a totales hasta que Stripe confirme
       return { monto: 0, confirmado: false, fuente: "stripe_pendiente" };
     }
+    // Manual: si está conciliado contra movimiento bancario, usar ese monto (prioridad).
     const mov = movBancarioMap[ing.id];
     if (mov) {
       return { monto: mov.monto, confirmado: true, fuente: "banco" };
     }
-    // Manual sin conciliar → no sumar hasta que se concilie con un movimiento bancario
-    return { monto: 0, confirmado: false, fuente: "esperado" };
+    // Manual marcado como pendiente de confirmación → no suma.
+    if (ing.pendiente_confirmacion === true) {
+      return { monto: 0, confirmado: false, fuente: "pendiente" };
+    }
+    // Manual confirmado por default → cuenta el bruto registrado.
+    return { monto: ing.monto, confirmado: true, fuente: "manual_confirmado" };
   };
 
   // Calcular totales sobre monto TRANSFERIDO (no reembolsados)
@@ -448,7 +454,7 @@ const Finanzas = () => {
   // Bruto pendiente de confirmar (no se transfirió aún): suma del monto cobrado de los que retornan 0
   const totalPendienteConfirmar = ingresosNoReembolsados.reduce((sum, i) => {
     const t = getMontoTransferido(i);
-    return t.fuente === "stripe_pendiente" || t.fuente === "esperado" ? sum + i.monto : sum;
+    return t.fuente === "stripe_pendiente" || t.fuente === "pendiente" ? sum + i.monto : sum;
   }, 0);
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
@@ -590,6 +596,71 @@ const Finanzas = () => {
     } finally {
       setDeleteDialog({ open: false, type: "", id: "" });
     }
+  };
+
+  // Toggle marca de confirmación manual de un ingreso (solo para no-Stripe).
+  const toggleConfirmacionManual = async (ingreso: any) => {
+    const isStripe = typeof ingreso.referencia === "string" && ingreso.referencia.startsWith("pi_");
+    if (isStripe) return;
+    const nuevoPendiente = !(ingreso.pendiente_confirmacion === true);
+    // Actualización optimista del estado local
+    setIngresos((prev) =>
+      prev.map((i) =>
+        i.id === ingreso.id
+          ? {
+              ...i,
+              pendiente_confirmacion: nuevoPendiente,
+              confirmado_at: nuevoPendiente ? null : new Date().toISOString(),
+            }
+          : i
+      )
+    );
+    const { data: { user } } = await supabase.auth.getUser();
+    const { error } = await supabase
+      .from("ingresos")
+      .update({
+        pendiente_confirmacion: nuevoPendiente,
+        confirmado_at: nuevoPendiente ? null : new Date().toISOString(),
+        confirmado_por: nuevoPendiente ? null : user?.id || null,
+      })
+      .eq("id", ingreso.id);
+    if (error) {
+      toast.error("No se pudo actualizar el estado de confirmación");
+      fetchData();
+    } else {
+      toast.success(nuevoPendiente ? "Marcado como pendiente" : "Confirmado como recibido");
+    }
+  };
+
+  const setBulkConfirmacion = async (pendiente: boolean) => {
+    // Solo aplica a ingresos manuales (no Stripe) visibles en el filtro actual.
+    const manualIds = ingresos
+      .filter((i) => !(typeof i.referencia === "string" && i.referencia.startsWith("pi_")))
+      .map((i) => i.id);
+    if (manualIds.length === 0) {
+      toast.info("No hay ingresos manuales para actualizar");
+      return;
+    }
+    const { data: { user } } = await supabase.auth.getUser();
+    const nowIso = new Date().toISOString();
+    const { error } = await supabase
+      .from("ingresos")
+      .update({
+        pendiente_confirmacion: pendiente,
+        confirmado_at: pendiente ? null : nowIso,
+        confirmado_por: pendiente ? null : user?.id || null,
+      })
+      .in("id", manualIds);
+    if (error) {
+      toast.error("Error al actualizar masivamente");
+      return;
+    }
+    toast.success(
+      pendiente
+        ? `${manualIds.length} ingresos marcados como pendientes`
+        : `${manualIds.length} ingresos marcados como confirmados`
+    );
+    fetchData();
   };
 
   const handleDialogClose = (dialogType: string) => {
@@ -930,6 +1001,30 @@ const Finanzas = () => {
                         {stripeMetaLoading && <span className="ml-1 inline-block h-2 w-2 rounded-full bg-muted-foreground/40 animate-pulse" />}
                       </TableHead>
                       <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Transferido</TableHead>
+                      <TableHead className="text-center text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">
+                        <div className="flex flex-col items-center gap-1">
+                          <span>Confirmado</span>
+                          <div className="flex gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setBulkConfirmacion(false)}
+                              className="text-[10px] text-success hover:underline normal-case"
+                              title="Marcar todos los manuales como confirmados"
+                            >
+                              ✓ todos
+                            </button>
+                            <span className="text-muted-foreground/40">·</span>
+                            <button
+                              type="button"
+                              onClick={() => setBulkConfirmacion(true)}
+                              className="text-[10px] text-muted-foreground hover:underline normal-case"
+                              title="Marcar todos los manuales como pendientes"
+                            >
+                              ⏳ todos
+                            </button>
+                          </div>
+                        </div>
+                      </TableHead>
                       <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -1080,11 +1175,64 @@ const Finanzas = () => {
                               transfIcon = "✓ ";
                               transfTooltip = "Confirmado por movimiento bancario conciliado";
                               break;
-                            case "esperado":
+                            case "manual_confirmado":
+                              transfClass = "text-success";
+                              transfIcon = "✓ ";
+                              transfTooltip = "Confirmado manualmente como recibido en cuenta MDG";
+                              break;
+                            case "pendiente":
                               showDash = true;
                               transfClass = "text-muted-foreground";
-                              transfTooltip = "Pendiente de conciliar con movimiento bancario";
+                              transfTooltip = "Marcado como pendiente. Destilda el checkbox 'Confirmado' cuando llegue el dinero a MDG.";
                               break;
+                          }
+
+                          // ---- Confirmado cell (solo manual) ----
+                          let confirmadoCell: JSX.Element;
+                          if (isStripe) {
+                            confirmadoCell = (
+                              <TooltipProvider>
+                                <UITooltip>
+                                  <TooltipTrigger asChild>
+                                    <span className="text-muted-foreground/40 text-xs cursor-help">N/A</span>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p className="text-xs">Stripe se confirma automáticamente vía API</p>
+                                  </TooltipContent>
+                                </UITooltip>
+                              </TooltipProvider>
+                            );
+                          } else {
+                            const conciliadoBanco = transferido.fuente === "banco";
+                            const isPendiente = ingreso.pendiente_confirmacion === true;
+                            confirmadoCell = (
+                              <TooltipProvider>
+                                <UITooltip>
+                                  <TooltipTrigger asChild>
+                                    <div className="flex justify-center">
+                                      <Checkbox
+                                        checked={!isPendiente}
+                                        disabled={conciliadoBanco || isRefunded}
+                                        onCheckedChange={() => toggleConfirmacionManual(ingreso)}
+                                        className="cursor-pointer"
+                                      />
+                                    </div>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p className="text-xs max-w-[220px]">
+                                      {conciliadoBanco
+                                        ? "Conciliado con movimiento bancario (no requiere confirmación manual)"
+                                        : isPendiente
+                                          ? "Marcado como pendiente. Marca cuando llegue el dinero a la cuenta MDG."
+                                          : "Confirmado como recibido. Destilda si el dinero aún no llega a MDG."}
+                                      {ingreso.confirmado_at && !isPendiente && (
+                                        <><br /><span className="text-muted-foreground">Confirmado: {new Date(ingreso.confirmado_at).toLocaleString("es-MX")}</span></>
+                                      )}
+                                    </p>
+                                  </TooltipContent>
+                                </UITooltip>
+                              </TooltipProvider>
+                            );
                           }
 
                           return (
@@ -1104,6 +1252,7 @@ const Finanzas = () => {
                                   </UITooltip>
                                 </TooltipProvider>
                               </TableCell>
+                              <TableCell className="text-center">{confirmadoCell}</TableCell>
                             </>
                           );
                         })()}
