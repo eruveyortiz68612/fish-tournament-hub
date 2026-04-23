@@ -77,3 +77,6 @@ verify_jwt = true
 
 [functions.notificar-pago-no-completado]
 verify_jwt = true
+
+[functions.stripe-bulk-net-amounts]
+verify_jwt = true

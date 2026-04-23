@@ -171,6 +171,9 @@ const Finanzas = () => {
   const [ingresoEquipoMap, setIngresoEquipoMap] = useState<Record<string, string>>({});
   const [ingresoComprobanteMap, setIngresoComprobanteMap] = useState<Record<string, boolean>>({});
   const [reembolsosMap, setReembolsosMap] = useState<Record<string, { refund_id: string; status: string; created_at: string }>>({});
+  const [stripeMetaMap, setStripeMetaMap] = useState<Record<string, { charge_status: string | null; net_amount: number | null; payout_paid: boolean; payout_status: string | null; error?: string }>>({});
+  const [stripeMetaLoading, setStripeMetaLoading] = useState(false);
+  const [movBancarioMap, setMovBancarioMap] = useState<Record<string, { monto: number; fecha: string }>>({});
 
   const fetchData = async () => {
     setLoading(true);
@@ -225,6 +228,55 @@ const Finanzas = () => {
         setReembolsosMap(rmap);
       } else {
         setReembolsosMap({});
+      }
+
+      // Cargar movimientos bancarios conciliados con los ingresos no-Stripe
+      const ingresoIds = (ingresosData.data || [])
+        .filter((i: any) => !(typeof i.referencia === "string" && i.referencia.startsWith("pi_")))
+        .map((i: any) => i.id);
+      if (ingresoIds.length > 0) {
+        const { data: movs } = await supabase
+          .from("movimientos_bancarios")
+          .select("monto, fecha, registro_conciliado_id, registro_conciliado_tipo")
+          .eq("registro_conciliado_tipo", "ingreso")
+          .in("registro_conciliado_id", ingresoIds);
+        const mmap: Record<string, { monto: number; fecha: string }> = {};
+        (movs || []).forEach((m: any) => {
+          if (m.registro_conciliado_id) {
+            mmap[m.registro_conciliado_id] = { monto: m.monto, fecha: m.fecha };
+          }
+        });
+        setMovBancarioMap(mmap);
+      } else {
+        setMovBancarioMap({});
+      }
+
+      // Verificar en vivo contra Stripe (no bloqueante)
+      if (piRefs.length > 0) {
+        setStripeMetaLoading(true);
+        supabase.functions
+          .invoke("stripe-bulk-net-amounts", { body: { payment_intents: piRefs } })
+          .then(({ data: stripeData, error: stripeErr }) => {
+            if (stripeErr) {
+              setStripeMetaMap({});
+            } else {
+              const smap: Record<string, any> = {};
+              (stripeData?.results || []).forEach((r: any) => {
+                smap[r.pi] = {
+                  charge_status: r.charge_status,
+                  net_amount: r.net_amount,
+                  payout_paid: r.payout_paid,
+                  payout_status: r.payout_status,
+                  error: r.error,
+                };
+              });
+              setStripeMetaMap(smap);
+            }
+          })
+          .catch(() => setStripeMetaMap({}))
+          .finally(() => setStripeMetaLoading(false));
+      } else {
+        setStripeMetaMap({});
       }
 
       const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -349,16 +401,37 @@ const Finanzas = () => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
   };
 
-  // Calcular totales (excluyendo ingresos reembolsados)
+  // Helper: calcular monto efectivamente transferido a la cuenta de Masters del Golfo
+  // Stripe → balance_transaction.net (cobro - comisión - IVA)
+  // Otros → movimiento bancario conciliado, fallback al monto bruto (esperado)
+  const getMontoTransferido = (ing: any): { monto: number; confirmado: boolean; fuente: "stripe" | "banco" | "esperado" } => {
+    const ref = ing.referencia;
+    const isStripe = typeof ref === "string" && ref.startsWith("pi_");
+    if (isStripe) {
+      const meta = stripeMetaMap[ref];
+      if (meta && typeof meta.net_amount === "number") {
+        return { monto: meta.net_amount, confirmado: meta.payout_paid, fuente: "stripe" };
+      }
+      // sin info de Stripe aún → esperado = bruto
+      return { monto: ing.monto, confirmado: false, fuente: "esperado" };
+    }
+    const mov = movBancarioMap[ing.id];
+    if (mov) {
+      return { monto: mov.monto, confirmado: true, fuente: "banco" };
+    }
+    return { monto: ing.monto, confirmado: false, fuente: "esperado" };
+  };
+
+  // Calcular totales sobre monto TRANSFERIDO (no reembolsados)
   const ingresosNoReembolsados = ingresos.filter((i) => !i.reembolsado_at);
-  const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + i.monto, 0);
+  const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + getMontoTransferido(i).monto, 0);
   const totalGastos = gastos.reduce((sum, g) => sum + g.monto, 0);
   const balance = totalIngresos - totalGastos;
 
-  // Agrupar ingresos por tipo (solo no reembolsados)
+  // Agrupar ingresos por tipo (sobre transferido)
   const ingresosPorTipo = ingresosNoReembolsados.reduce((acc, ing) => {
     const tipo = ing.tipo || "Otro";
-    acc[tipo] = (acc[tipo] || 0) + ing.monto;
+    acc[tipo] = (acc[tipo] || 0) + getMontoTransferido(ing).monto;
     return acc;
   }, {} as Record<string, number>);
 
@@ -390,7 +463,7 @@ const Finanzas = () => {
         const key = `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}`;
         const label = fecha.toLocaleDateString('es-MX', { month: 'short', year: 'numeric' });
         if (!porMes[key]) porMes[key] = { mes: label, ingresos: 0, gastos: 0 };
-        porMes[key].ingresos += ing.monto;
+        porMes[key].ingresos += getMontoTransferido(ing).monto;
       });
 
       gastos.forEach(g => {
@@ -419,7 +492,7 @@ const Finanzas = () => {
     
     ingresosNoReembolsados.forEach(ing => {
       if (porTorneo[ing.torneo_id]) {
-        porTorneo[ing.torneo_id].ingresos += ing.monto;
+        porTorneo[ing.torneo_id].ingresos += getMontoTransferido(ing).monto;
       }
     });
 
@@ -794,14 +867,19 @@ const Finanzas = () => {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Fecha</TableHead>
-                      <TableHead>Tipo</TableHead>
-                      <TableHead>{equipoLabel}</TableHead>
-                      <TableHead>Origen</TableHead>
-                      <TableHead>Referencia</TableHead>
-                      <TableHead>Comprobante</TableHead>
-                      <TableHead className="text-right">Monto</TableHead>
-                      <TableHead className="text-right">Acciones</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Fecha</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Tipo</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">{equipoLabel}</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Origen</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Referencia</TableHead>
+                      <TableHead className="text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Comprobante</TableHead>
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Monto cobrado</TableHead>
+                      <TableHead className="text-center text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">
+                        Cobro Stripe
+                        {stripeMetaLoading && <span className="ml-1 inline-block h-2 w-2 rounded-full bg-muted-foreground/40 animate-pulse" />}
+                      </TableHead>
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Transferido</TableHead>
+                      <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -866,6 +944,72 @@ const Finanzas = () => {
                         <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : "text-success"}`}>
                           {formatCurrency(ingreso.monto)}
                         </TableCell>
+                        {(() => {
+                          const ref = ingreso.referencia;
+                          const isStripe = typeof ref === "string" && ref.startsWith("pi_");
+                          const meta = isStripe ? stripeMetaMap[ref] : undefined;
+                          const transferido = getMontoTransferido(ingreso);
+
+                          // Cobro Stripe cell
+                          let stripeCell: JSX.Element;
+                          if (!isStripe) {
+                            stripeCell = <span className="text-muted-foreground/60 text-sm">—</span>;
+                          } else if (stripeMetaLoading && !meta) {
+                            stripeCell = <span className="text-muted-foreground/60 text-xs">…</span>;
+                          } else if (!meta || meta.error) {
+                            stripeCell = (
+                              <Badge variant="outline" className="text-xs border-muted-foreground/30 text-muted-foreground">
+                                ?
+                              </Badge>
+                            );
+                          } else if (meta.charge_status === "succeeded") {
+                            stripeCell = (
+                              <Badge variant="outline" className="text-xs border-success text-success">
+                                ✓ Cobrado
+                              </Badge>
+                            );
+                          } else {
+                            stripeCell = (
+                              <Badge variant="outline" className="text-xs border-warning text-warning">
+                                ⚠ {meta.charge_status || "No confirmado"}
+                              </Badge>
+                            );
+                          }
+
+                          // Transferido cell
+                          const transfClass = transferido.confirmado
+                            ? "text-success"
+                            : "text-warning";
+                          const transfTooltip =
+                            transferido.fuente === "stripe"
+                              ? meta?.payout_paid
+                                ? "Depositado por Stripe a la cuenta bancaria"
+                                : `Stripe aún no transfiere (${meta?.payout_status || "pending"})`
+                              : transferido.fuente === "banco"
+                              ? "Confirmado por movimiento bancario conciliado"
+                              : "Esperado — sin movimiento bancario conciliado todavía";
+
+                          return (
+                            <>
+                              <TableCell className="text-center">{stripeCell}</TableCell>
+                              <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : transfClass}`}>
+                                <TooltipProvider>
+                                  <UITooltip>
+                                    <TooltipTrigger asChild>
+                                      <span className="cursor-help">
+                                        {transferido.confirmado ? "✓ " : "⏳ "}
+                                        {formatCurrency(transferido.monto)}
+                                      </span>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      <p className="text-xs">{transfTooltip}</p>
+                                    </TooltipContent>
+                                  </UITooltip>
+                                </TooltipProvider>
+                              </TableCell>
+                            </>
+                          );
+                        })()}
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
                             {ingreso.tipo === "inscripcion" && ingreso.referencia && isUuid(ingreso.referencia) && (
