@@ -1187,6 +1187,54 @@ const Finanzas = () => {
                               break;
                           }
 
+                          // ---- Confirmado cell (solo manual) ----
+                          let confirmadoCell: JSX.Element;
+                          if (isStripe) {
+                            confirmadoCell = (
+                              <TooltipProvider>
+                                <UITooltip>
+                                  <TooltipTrigger asChild>
+                                    <span className="text-muted-foreground/40 text-xs cursor-help">N/A</span>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p className="text-xs">Stripe se confirma automáticamente vía API</p>
+                                  </TooltipContent>
+                                </UITooltip>
+                              </TooltipProvider>
+                            );
+                          } else {
+                            const conciliadoBanco = transferido.fuente === "banco";
+                            const isPendiente = ingreso.pendiente_confirmacion === true;
+                            confirmadoCell = (
+                              <TooltipProvider>
+                                <UITooltip>
+                                  <TooltipTrigger asChild>
+                                    <div className="flex justify-center">
+                                      <Checkbox
+                                        checked={!isPendiente}
+                                        disabled={conciliadoBanco || isRefunded}
+                                        onCheckedChange={() => toggleConfirmacionManual(ingreso)}
+                                        className="cursor-pointer"
+                                      />
+                                    </div>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p className="text-xs max-w-[220px]">
+                                      {conciliadoBanco
+                                        ? "Conciliado con movimiento bancario (no requiere confirmación manual)"
+                                        : isPendiente
+                                          ? "Marcado como pendiente. Marca cuando llegue el dinero a la cuenta MDG."
+                                          : "Confirmado como recibido. Destilda si el dinero aún no llega a MDG."}
+                                      {ingreso.confirmado_at && !isPendiente && (
+                                        <><br /><span className="text-muted-foreground">Confirmado: {new Date(ingreso.confirmado_at).toLocaleString("es-MX")}</span></>
+                                      )}
+                                    </p>
+                                  </TooltipContent>
+                                </UITooltip>
+                              </TooltipProvider>
+                            );
+                          }
+
                           return (
                             <>
                               <TableCell className="text-center">{stripeCell}</TableCell>
@@ -1204,6 +1252,7 @@ const Finanzas = () => {
                                   </UITooltip>
                                 </TooltipProvider>
                               </TableCell>
+                              <TableCell className="text-center">{confirmadoCell}</TableCell>
                             </>
                           );
                         })()}
