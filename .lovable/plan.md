@@ -1,62 +1,55 @@
 
 
-## Plan
+## Problema
 
-Eliminar el equipo de Paco Ruíz (no se inscribirá) y dejar a Luis Alonso Aguirre como está (su badge "Stripe sin confirmar" es comportamiento correcto).
+En el modal de detalle de un equipo JUNIOR, la sección titulada **"Participantes"** lista a TODOS los registros de `participantes`, incluyendo al **Adulto Responsable** (ej: tu screenshot muestra "Aureo Lara Valerio - Adulto Responsable" junto al hijo).
 
-## Acciones
+El conteo principal y la lista de la tabla principal ya excluyen al responsable correctamente vía `getDisplayCount` / `getDisplayNombre`, pero el modal no aplica el mismo filtro.
 
-### 1. Migración SQL — eliminar equipo de Paco Ruíz
+## Cambio a realizar
 
-```sql
--- Borrar pollas (si hubiera)
-DELETE FROM inscripcion_pollas 
-WHERE inscripcion_id = 'befe1ac3-5761-4e0d-9fae-7dc86c0dc600';
+Archivo: `src/pages/Equipos.tsx` — sección "Participantes" del modal (líneas 593-628).
 
--- Borrar participantes
-DELETE FROM participantes 
-WHERE equipo_id = '8afb2a8b-5d2a-4032-95e5-c9a82629941a';
+### Lógica nueva
+1. Detectar si el equipo abierto es JUNIOR (reusar `isEquipoJunior(selectedEquipo.id)`).
+2. Si es JUNIOR → filtrar `participantes` para incluir solo `es_responsable === false`.
+3. Si NO es JUNIOR (MARLIN/SABALO) → mantener comportamiento actual (mostrar todos los integrantes del equipo, ya que no existe rol "responsable" separado).
+4. El título y el contador usan la lista filtrada: `Participantes (N)` donde N = solo participantes reales.
 
--- Borrar inscripción
-DELETE FROM inscripciones 
-WHERE id = 'befe1ac3-5761-4e0d-9fae-7dc86c0dc600';
+### Resultado esperado en el screenshot
+- Antes: `Participantes (2)` → Julio Francisco Lara Reyes + Aureo Lara Valerio (Adulto Responsable)
+- Después: `Participantes (1)` → solo Julio Francisco Lara Reyes
 
--- Borrar equipo
-DELETE FROM equipos 
-WHERE id = '8afb2a8b-5d2a-4032-95e5-c9a82629941a';
+El Adulto Responsable seguirá visible en la sección superior del modal ("Adulto Responsable: Aureo Lara Valerio"), por lo que no se pierde información — solo deja de duplicarse.
 
--- Audit log
-INSERT INTO audit_log (accion, entidad, entidad_id, detalles_json)
-VALUES (
-  'ELIMINAR_EQUIPO_NO_INSCRITO',
-  'equipos',
-  '8afb2a8b-5d2a-4032-95e5-c9a82629941a',
-  jsonb_build_object(
-    'equipo_nombre', 'Equipo Francisco Ruíz Anitua',
-    'capitan', 'Francisco Ruíz Anitua',
-    'email', 'pakolrd@hotmail.com',
-    'motivo', 'Confirmado por administración: no se inscribirá. Inscripción nunca pagó.'
-  )
-);
+## Detalles técnicos
+
+```tsx
+// Reemplazar bloque líneas 593-628
+{(() => {
+  const allParts = selectedEquipo.participantes || [];
+  const isJunior = isEquipoJunior(selectedEquipo.id);
+  const visibles = isJunior 
+    ? allParts.filter((p: any) => !p.es_responsable) 
+    : allParts;
+  
+  if (visibles.length === 0) return null;
+  
+  return (
+    <>
+      <Separator />
+      <div>
+        <h4>Participantes ({visibles.length})</h4>
+        <Table>... map sobre `visibles` ...</Table>
+      </div>
+    </>
+  );
+})()}
 ```
 
-Nota: NO borro el usuario de auth (`77d44182…`) por si Paco quiere inscribirse a torneos futuros.
+## Fuera de alcance
 
-### 2. Luis Alonso Aguirre — sin cambios
-
-Su inscripción `2fdb7a63…` está correcta: creada al iniciar checkout, sin pago confirmado, sin referencia. El badge "Stripe sin confirmar" es informativo, no es bug. Puede reintentar desde `/inscripcion/pendiente` cuando quiera.
-
-### 3. Verificación final
-
-```sql
-SELECT COUNT(*) FROM equipos WHERE id = '8afb2a8b-5d2a-4032-95e5-c9a82629941a'; -- 0
-SELECT COUNT(*) FROM inscripciones WHERE estado_pago='PAGADO' AND metodo_pago='stripe' AND created_at::date = '2026-04-23'; -- sigue 4
-```
-
-## Resultado esperado
-
-- Equipo de Paco Ruíz desaparece de la lista de equipos.
-- Luis Alonso Aguirre sigue visible con badge "Stripe sin confirmar" (correcto).
-- 4 pagos Stripe del día siguen cuadrando con Stripe.
-- Sin pérdida de datos en otros equipos.
+- No se modifica la BD ni el modelo de datos.
+- No se modifican equipos MARLIN/SABALO (siguen viendo a todos sus integrantes).
+- No se modifica la lista principal (ya estaba correcta).
 
