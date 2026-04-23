@@ -282,16 +282,8 @@ const Equipos = () => {
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
             <p className="text-muted-foreground">
               {(() => {
-                const juniorEquipos = equipos.filter(eq => isEquipoJunior(eq.id));
-                const otrosEquipos = equipos.filter(eq => !isEquipoJunior(eq.id));
-                const totalParticipantesJunior = juniorEquipos.reduce((sum, eq) => sum + getDisplayCount(eq), 0);
-                if (juniorEquipos.length > 0 && otrosEquipos.length > 0) {
-                  return `${otrosEquipos.length} equipo${otrosEquipos.length !== 1 ? "s" : ""} · ${totalParticipantesJunior} participante${totalParticipantesJunior !== 1 ? "s" : ""} (Junior)`;
-                }
-                if (juniorEquipos.length > 0) {
-                  return `${totalParticipantesJunior} participante${totalParticipantesJunior !== 1 ? "s" : ""} registrado${totalParticipantesJunior !== 1 ? "s" : ""}`;
-                }
-                return `${equipos.length} equipo${equipos.length !== 1 ? "s" : ""} registrado${equipos.length !== 1 ? "s" : ""}`;
+                const totalParticipantes = equipos.reduce((sum, eq) => sum + getDisplayCount(eq), 0);
+                return `${totalParticipantes} participante${totalParticipantes !== 1 ? "s" : ""} registrado${totalParticipantes !== 1 ? "s" : ""}`;
               })()}
             </p>
             
