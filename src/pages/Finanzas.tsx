@@ -1204,6 +1204,59 @@ const Finanzas = () => {
           </TabsContent>
 
           <TabsContent value="ingresos">
+            {problemCharges.length > 0 && (
+              <Card className="mb-4 border-destructive/50 bg-destructive/5">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold text-destructive flex items-center gap-2">
+                    ⚠ {problemCharges.length} cobro{problemCharges.length === 1 ? "" : "s"} con problemas en Stripe
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Revisa estos cargos: pueden no haberse depositado o requerir acción del cliente.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-0">
+                  <ul className="space-y-1 text-xs">
+                    {problemCharges.slice(0, 6).map((p: any) => {
+                      const label =
+                        p.disputed
+                          ? "En disputa"
+                          : p.payout_status === "failed" || p.payout_status === "canceled"
+                          ? "Payout fallido"
+                          : p.status === "failed" || p.status === "canceled"
+                          ? `Cobro fallido${p.last_payment_error?.code ? ` (${p.last_payment_error.code})` : ""}`
+                          : p.status === "requires_action" || p.status === "requires_payment_method"
+                          ? "Acción requerida del cliente"
+                          : `Estado: ${p.status}`;
+                      return (
+                        <li key={p.pi} className="flex items-center justify-between gap-2 p-2 rounded bg-background/50">
+                          <span className="font-mono text-[10px] text-muted-foreground truncate max-w-[200px]">{p.pi}</span>
+                          <span className="text-foreground/80">{label}</span>
+                          <span className="text-muted-foreground">{formatCurrency(p.amount || 0)}</span>
+                          <button
+                            type="button"
+                            className="text-primary hover:underline text-[10px]"
+                            onClick={() => {
+                              const cs = chargeStatusMap[p.pi];
+                              if (cs) {
+                                setStripeDetailData(cs);
+                                setStripeDetailOpen(true);
+                              }
+                            }}
+                          >
+                            Ver detalle
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {problemCharges.length > 6 && (
+                    <p className="text-[10px] text-muted-foreground mt-2">
+                      …y {problemCharges.length - 6} más. Filtra la tabla para revisarlos todos.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            )}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
