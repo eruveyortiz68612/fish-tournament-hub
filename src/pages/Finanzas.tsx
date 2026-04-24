@@ -1267,12 +1267,12 @@ const Finanzas = () => {
                 </div>
                 <div className="flex gap-2">
                   <Button
-                    onClick={() => fetchData()}
+                    onClick={() => { fetchData(); fetchPayoutsSummary(); }}
                     size="sm"
                     variant="outline"
-                    disabled={loading}
+                    disabled={loading || payoutsLoading}
                   >
-                    <RotateCcw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+                    <RotateCcw className={`h-4 w-4 mr-2 ${loading || payoutsLoading ? "animate-spin" : ""}`} />
                     Refrescar
                   </Button>
                   <Button 
