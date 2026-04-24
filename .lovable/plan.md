@@ -1,66 +1,92 @@
 
 
-## Plan: Opción D Híbrida + Conciliación manual rápida
+## Plan: Columna "Payout" universal con todos los estados posibles
 
-### Regla de "Transferido"
+Se amplía el plan anterior para que la columna **"Payout"** del Historial de Ingresos cubra **todas las filas** (Stripe y manuales) y refleje cualquier problema de cobro, no solo los depósitos exitosos.
 
-**Stripe** (estricto, sin cambios): solo cuenta cuando hay `net_amount` real de la API. Sin neto = `—` y suma 0.
+### Estados que mostrará la columna "Payout"
 
-**Manual** (relajado por default): cuenta como transferido el monto bruto **a menos que** el ingreso esté marcado como `pendiente_confirmacion = true`.
+| Caso | Badge | Color | Tooltip |
+|---|---|---|---|
+| Stripe + payout `paid` | `✓ po_1ABC · 22-abr` | Verde | "Depositado en cuenta MDG el 22-abr-2026 · Monto neto $X" |
+| Stripe + payout `pending`/`in_transit` | `⏳ po_2DEF · llega 24-abr` | Ámbar | "En camino al banco, fecha estimada 24-abr" |
+| Stripe + payout `failed` o `canceled` | `⚠ Payout fallido` | Rojo | "El depósito po_X falló: <reason>. Revisar Stripe." |
+| Stripe `succeeded` sin payout aún | `⏸ Sin programar` | Gris | "Cobro recibido en Stripe, aún no se programa depósito" |
+| Stripe `pending`/`processing` (cobro no completado) | `⏱ Cobro en proceso` | Azul claro | "Stripe aún no confirma el cobro" |
+| Stripe `requires_action` / `requires_payment_method` | `⚠ Acción requerida` | Naranja | "El cliente necesita completar autenticación 3DS o cambiar método" |
+| Stripe `failed` / `canceled` | `✗ Cobro fallido` | Rojo | "El cargo en Stripe falló: <last_payment_error>" |
+| Stripe con disputa (`disputed`) | `⚠ En disputa` | Rojo oscuro | "Hay una disputa abierta en Stripe, monto retenido" |
+| Stripe reembolsado total | `↩ Reembolsado` | Morado | "Cargo reembolsado el <fecha>, no aplica payout" |
+| Stripe reembolsado parcial | `↩ Reembolso parcial` | Morado claro | "Reembolso parcial $X de $Y" |
+| Manual SPEI confirmado | `✓ SPEI recibido` | Verde | "Confirmado manualmente como recibido" |
+| Manual SPEI conciliado con `movimientos_bancarios` | `✓ Conciliado banco · 21-abr` | Verde brillante | "Match con movimiento bancario id=X" |
+| Manual SPEI pendiente (`pendiente_confirmacion = true`) | `⏳ SPEI pendiente` | Gris | "Aún no se ha confirmado la recepción" |
+| Manual efectivo / otro | `💵 Efectivo` | Neutro | "Pago en efectivo, no aplica payout" |
+| Sin clasificar / error de datos | `❓ Desconocido` | Gris oscuro | "No se pudo determinar el estado del pago" |
 
-### Conciliación manual rápida (checklist)
+Cada badge es clickeable cuando aplique:
+- Stripe: abre modal lateral con detalle del PaymentIntent (estado, charges, refunds, payout, last_error).
+- Conciliado banco: abre el movimiento bancario relacionado.
+- Manual pendiente: muestra el checkbox de confirmación rápida.
 
-Nueva columna `confirmado_manual` en cada fila de la tabla "Historial de Ingresos" (solo para ingresos manuales):
-- **Checkbox verde ✓** si está confirmado (default para registros nuevos y existentes).
-- **Checkbox vacío** si está pendiente. Al destildarlo, se marca como `pendiente_confirmacion = true` y deja de sumar al KPI.
-- Tooltip: "Marcar como pendiente si aún no llega el dinero a la cuenta de MDG".
-- Click registra `confirmado_at` (timestamp) y `confirmado_por` (user_id) para auditoría.
+### Datos que devuelve `stripe-payouts-summary` (ampliado)
 
-Bonus: botón en el header de la columna **"Marcar todos como confirmados"** / **"Desmarcar todos"** para operación masiva mientras se hace la migración inicial de los 23 registros.
-
-### Comportamiento detallado
-
-| Caso | Valor mostrado | Suma a totales |
-|---|---|---|
-| Stripe `succeeded` con `net_amount` + payout pagado | Neto real `✓` verde | Sí |
-| Stripe `succeeded` con `net_amount` + payout en tránsito | Neto real `⏳` ámbar | Sí |
-| Stripe `succeeded` sin `net_amount` propagado | `—` gris | No |
-| Stripe `pending`/`processing`/etc. | `—` gris | No |
-| Stripe en fallo | `$0` rojo `✗` | No |
-| Manual con `pendiente_confirmacion = false` (default) | Monto bruto `✓` verde | Sí |
-| Manual con `pendiente_confirmacion = true` | Monto bruto en gris + `⏳` "Pendiente de confirmar" | No |
-| Manual conciliado contra `movimientos_bancarios` | Monto del movimiento `✓` verde brillante | Sí |
-
-### Cambios técnicos
-
-**Migración SQL** (nueva tabla schema):
-```sql
-ALTER TABLE public.ingresos
-  ADD COLUMN pendiente_confirmacion boolean NOT NULL DEFAULT false,
-  ADD COLUMN confirmado_at timestamptz,
-  ADD COLUMN confirmado_por uuid;
+Para **cada cobro Stripe** (no solo los exitosos), incluir ahora:
+```json
+{
+  "pi": "pi_...",
+  "status": "succeeded|processing|requires_action|requires_payment_method|canceled|failed",
+  "last_payment_error": { "code": "...", "message": "..." } | null,
+  "disputed": false,
+  "refunded": false,
+  "amount_refunded": 0,
+  "gross": 130811,
+  "net": 126150,
+  "fee": 4661,
+  "payout": {
+    "id": "po_..." | null,
+    "status": "paid|pending|in_transit|failed|canceled" | null,
+    "arrival_date": "2026-04-24" | null,
+    "failure_message": "..." | null
+  }
+}
 ```
-- Default `false` = todos los 23 registros existentes quedan automáticamente como "confirmados" → KPIs vuelven a verse normales de inmediato.
-- Solo aplica a ingresos manuales; los Stripe ignoran este campo (siguen reglas estrictas).
 
-**`src/pages/Finanzas.tsx`:**
-- `getMontoTransferido` para manual:
-  - Si hay `movimiento_bancario` conciliado → usar ese monto, fuente `banco`.
-  - Si `pendiente_confirmacion = true` → `monto: 0`, fuente `pendiente`.
-  - Default → `monto: ing.monto`, fuente `manual_confirmado`.
-- Render de celda "Transferido": agregar caso `pendiente` en gris con tooltip.
-- Nueva columna **"Confirmado"** en la tabla con checkbox interactivo (solo manual). Al click hace `UPDATE ingresos SET pendiente_confirmacion = !$1, confirmado_at = now(), confirmado_por = auth.uid()`.
-- Botones en header de columna para acción masiva.
-- KPI sub-texto: `"$X transferido · $Y pendiente de confirmar"` (manuales pendientes + Stripe sin neto).
+La función ahora pagina también `paymentIntents.list` (no solo balance transactions) para capturar **PI con estados no exitosos** que no producen balance transaction. El merge en cliente garantiza que cualquier PI registrado en `inscripciones.referencia` tenga su entrada en `chargeMap` con el estado correcto.
 
-**`src/lib/torneoConfig.ts`:** sin cambios funcionales.
+### Cambios técnicos adicionales sobre el plan anterior
+
+**`supabase/functions/stripe-payouts-summary/index.ts`**:
+- Además de `balanceTransactions.list`, listar `paymentIntents.list({ limit: 100, created: { gte } })` con expansión `data.latest_charge.balance_transaction`, `data.latest_charge.refunds`, `data.charges.data.dispute`.
+- Construir un mapa unificado por `pi_` con todos los campos arriba.
+- Para sesiones `cs_...`, expandir `payment_intent` y aplicar misma lógica.
+- Devolver también un array `problem_charges` con los PI que tengan `failed`, `requires_action`, `disputed`, o payout `failed` para alimentar una tarjeta de alertas.
+
+**`src/pages/Finanzas.tsx`**:
+- Renombrar la idea de la columna a **"Estado / Payout"** (o mantener "Payout" si entra en el ancho).
+- Función helper `renderPayoutBadge(ingreso, isStripe, stripeData, movimientoBancario)` que produce el badge correcto según los 14 casos de la tabla.
+- Construir `chargeStatusMap` (Map<pi_, fullStripeData>) en lugar de solo `chargeToPayoutMap`, para poder pintar fallidos, disputas y reembolsos.
+- Para manuales, usar la lógica existente (`pendiente_confirmacion`, conciliación con `movimientos_bancarios`, tipo de pago).
+- Modal lateral reutilizable `StripeChargeDetailDialog` que muestra el JSON resumido del PI cuando se hace click en el badge Stripe (estado, errores, refunds, payout, fees).
+
+**Nueva tarjeta de alertas (opcional, encima del KPI)**:
+```
+⚠ 2 cobros con problemas
+  • pi_X · Equipo Marlins · Tarjeta declinada (card_declined)
+  • pi_Y · Equipo Vela · Disputa abierta el 20-abr — $1,308.11 retenido
+```
+Solo aparece si `problem_charges.length > 0`. Click sobre un item enfoca la fila correspondiente en el historial.
 
 ### Resultado esperado
-- Hoy mismo: los 23 ingresos manuales suman como confirmados → KPI vuelve a `~$38k`.
-- Operativamente: si registras un ingreso "esperado" que aún no llega, lo destildas y deja de sumar.
-- A futuro: cuando llegue la conciliación automática, los registros con `movimiento_bancario` conciliado tendrán prioridad y mostrarán el monto real depositado.
+
+- La columna "Payout" deja de mostrar `—` ambiguo: **siempre** dice algo accionable (recibido, en camino, fallido, en proceso, pendiente, reembolsado, etc.).
+- Los problemas de cobro Stripe (declines, 3DS sin completar, disputas, payouts fallidos) se ven inmediatamente en la fila y en la tarjeta de alertas.
+- Los SPEI mantienen su flujo de confirmación manual con checkbox.
+- La sección colapsable de "Payouts de Stripe" sigue mostrando el desglose por depósito; los cobros con problema aparecen también ahí en una sección "Sin payout — con problema".
 
 ### Archivos
-- **Nueva migración SQL** en `supabase/migrations/` — agregar 3 columnas a `ingresos`.
-- **Modificar** `src/pages/Finanzas.tsx` — lógica de `getMontoTransferido`, nueva columna checkbox, handler de toggle, acciones masivas en header, sub-texto del KPI.
+
+- **Nueva**: `supabase/functions/stripe-payouts-summary/index.ts` — agrega listado de PaymentIntents, expansión de refunds/disputes/last_payment_error, y array `problem_charges`.
+- **Modificar**: `src/pages/Finanzas.tsx` — `chargeStatusMap` unificado, helper `renderPayoutBadge` con 14 casos, columna "Payout" universal, tarjeta de alertas, modal de detalle Stripe.
+- **Modificar**: `supabase/config.toml` — bloque `[functions.stripe-payouts-summary]` con `verify_jwt = true`.
 
