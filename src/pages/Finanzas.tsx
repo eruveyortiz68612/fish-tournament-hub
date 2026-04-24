@@ -180,6 +180,52 @@ const Finanzas = () => {
   const [stripeMetaLoading, setStripeMetaLoading] = useState(false);
   const [movBancarioMap, setMovBancarioMap] = useState<Record<string, { monto: number; fecha: string }>>({});
 
+  // Nuevo: charge status detallado desde stripe-payouts-summary (incluye payout, refunds, disputes, etc.)
+  type ChargeStatus = {
+    pi: string;
+    status: string;
+    amount: number;
+    net: number | null;
+    fee: number | null;
+    last_payment_error: { code: string | null; message: string | null } | null;
+    disputed: boolean;
+    refunded: boolean;
+    amount_refunded: number;
+    payout: { id: string | null; status: string | null; arrival_date: string | null; failure_message: string | null };
+  };
+  const [chargeStatusMap, setChargeStatusMap] = useState<Record<string, ChargeStatus>>({});
+  const [problemCharges, setProblemCharges] = useState<any[]>([]);
+  const [payoutsLoading, setPayoutsLoading] = useState(false);
+  const [stripeDetailOpen, setStripeDetailOpen] = useState(false);
+  const [stripeDetailData, setStripeDetailData] = useState<ChargeStatus | null>(null);
+
+  const fetchPayoutsSummary = useCallback(async () => {
+    setPayoutsLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("stripe-payouts-summary", { body: {} });
+      if (error || !data) {
+        setChargeStatusMap({});
+        setProblemCharges([]);
+        return;
+      }
+      const map: Record<string, ChargeStatus> = {};
+      (data.charges || []).forEach((c: ChargeStatus) => {
+        map[c.pi] = c;
+      });
+      setChargeStatusMap(map);
+      setProblemCharges(data.problem_charges || []);
+    } catch {
+      setChargeStatusMap({});
+      setProblemCharges([]);
+    } finally {
+      setPayoutsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchPayoutsSummary();
+  }, [fetchPayoutsSummary]);
+
   const fetchData = async () => {
     setLoading(true);
     try {
