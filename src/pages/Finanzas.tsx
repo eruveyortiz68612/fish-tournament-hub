@@ -1508,6 +1508,7 @@ const Finanzas = () => {
                                   </UITooltip>
                                 </TooltipProvider>
                               </TableCell>
+                              <TableCell className="text-center">{renderPayoutBadge(ingreso)}</TableCell>
                               <TableCell className="text-center">{confirmadoCell}</TableCell>
                             </>
                           );
