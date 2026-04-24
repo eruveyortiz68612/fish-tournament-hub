@@ -80,3 +80,6 @@ verify_jwt = true
 
 [functions.stripe-bulk-net-amounts]
 verify_jwt = true
+
+[functions.stripe-payouts-summary]
+verify_jwt = true
