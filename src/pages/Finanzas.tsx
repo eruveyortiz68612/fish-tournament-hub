@@ -32,9 +32,48 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   getStripeChargeStatusInfo,
   STRIPE_FAILED_STATUSES,
 } from "@/lib/torneoConfig";
+
+// Pequeño helper local: badge clickeable con tooltip, para la columna "Estado / Payout"
+const BadgeBtn = ({
+  children,
+  onClick,
+  className,
+  tooltip,
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  className?: string;
+  tooltip?: string;
+}) => (
+  <TooltipProvider>
+    <UITooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onClick}
+          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors hover:opacity-80 cursor-pointer ${className || ""}`}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      {tooltip && (
+        <TooltipContent>
+          <p className="text-xs whitespace-pre-line max-w-[260px]">{tooltip}</p>
+        </TooltipContent>
+      )}
+    </UITooltip>
+  </TooltipProvider>
+);
 
 const COLORS = ['hsl(var(--primary))', 'hsl(var(--secondary))', 'hsl(var(--accent))', 'hsl(var(--muted))'];
 
