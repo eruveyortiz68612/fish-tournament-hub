@@ -2025,6 +2025,103 @@ const Finanzas = () => {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        {/* Detalle Stripe (PaymentIntent) */}
+        <Dialog open={stripeDetailOpen} onOpenChange={setStripeDetailOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Detalle del cargo Stripe</DialogTitle>
+              <DialogDescription>
+                {stripeDetailData?.pi}
+              </DialogDescription>
+            </DialogHeader>
+            {stripeDetailData && (
+              <div className="space-y-3 text-sm">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Estado del cargo</p>
+                    <p className="font-medium">{stripeDetailData.status}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Bruto</p>
+                    <p className="font-medium">{formatCurrency(stripeDetailData.amount)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Comisión + IVA</p>
+                    <p className="font-medium text-destructive">
+                      {stripeDetailData.fee != null ? formatCurrency(stripeDetailData.fee) : "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Neto</p>
+                    <p className="font-medium text-success">
+                      {stripeDetailData.net != null ? formatCurrency(stripeDetailData.net) : "—"}
+                    </p>
+                  </div>
+                </div>
+
+                {stripeDetailData.last_payment_error && (
+                  <div className="border border-destructive/30 bg-destructive/5 rounded p-2 text-xs">
+                    <p className="font-semibold text-destructive">Error de cobro</p>
+                    <p className="text-foreground/80">
+                      {stripeDetailData.last_payment_error.code && (
+                        <code className="text-[10px]">{stripeDetailData.last_payment_error.code}</code>
+                      )}
+                      {" "}
+                      {stripeDetailData.last_payment_error.message}
+                    </p>
+                  </div>
+                )}
+
+                {stripeDetailData.disputed && (
+                  <div className="border border-destructive/40 bg-destructive/5 rounded p-2 text-xs">
+                    <p className="font-semibold text-destructive">⚠ Cargo en disputa</p>
+                  </div>
+                )}
+
+                {stripeDetailData.amount_refunded > 0 && (
+                  <div className="border border-[hsl(280_60%_50%_/_0.3)] bg-[hsl(280_60%_50%_/_0.05)] rounded p-2 text-xs">
+                    <p className="font-semibold">Reembolso</p>
+                    <p>
+                      {formatCurrency(stripeDetailData.amount_refunded)} reembolsado de {formatCurrency(stripeDetailData.amount)}
+                    </p>
+                  </div>
+                )}
+
+                <div className="border-t pt-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">Payout</p>
+                  {stripeDetailData.payout.id ? (
+                    <div className="space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">ID</span>
+                        <code className="text-[10px]">{stripeDetailData.payout.id}</code>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Estado</span>
+                        <span className="font-medium">{stripeDetailData.payout.status || "—"}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Fecha estimada</span>
+                        <span className="font-medium">
+                          {stripeDetailData.payout.arrival_date
+                            ? new Date(stripeDetailData.payout.arrival_date).toLocaleDateString("es-MX")
+                            : "—"}
+                        </span>
+                      </div>
+                      {stripeDetailData.payout.failure_message && (
+                        <p className="text-destructive mt-2">{stripeDetailData.payout.failure_message}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Aún no asignado a un payout. Stripe agrupará este cobro en el próximo depósito.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </Layout>
   );
