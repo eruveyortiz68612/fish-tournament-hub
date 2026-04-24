@@ -1254,6 +1254,10 @@ const Finanzas = () => {
                       </TableHead>
                       <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Transferido</TableHead>
                       <TableHead className="text-center text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">
+                        Estado / Payout
+                        {payoutsLoading && <span className="ml-1 inline-block h-2 w-2 rounded-full bg-muted-foreground/40 animate-pulse" />}
+                      </TableHead>
+                      <TableHead className="text-center text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">
                         <div className="flex flex-col items-center gap-1">
                           <span>Confirmado</span>
                           <div className="flex gap-1">
