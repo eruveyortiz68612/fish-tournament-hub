@@ -494,7 +494,174 @@ const Finanzas = () => {
     return { monto: ing.monto, confirmado: true, fuente: "manual_confirmado" };
   };
 
-  // Calcular totales sobre monto TRANSFERIDO (no reembolsados)
+  // Helper: Renderiza el badge "Estado / Payout" universal para cualquier ingreso.
+  // Cubre 14 casos descritos en el plan: Stripe (paid, en tránsito, sin programar, fallido,
+  // requires_action, en proceso, disputado, reembolsado total/parcial, payout fallido) y
+  // manuales (SPEI confirmado, conciliado banco, pendiente, efectivo, desconocido).
+  const formatShortDate = (iso?: string | null) => {
+    if (!iso) return "";
+    try {
+      return new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "short" });
+    } catch {
+      return "";
+    }
+  };
+
+  const renderPayoutBadge = (ingreso: any) => {
+    const ref = ingreso.referencia;
+    const isStripe = typeof ref === "string" && ref.startsWith("pi_");
+    const isRefundedDb = !!ingreso.reembolsado_at;
+
+    // ----- STRIPE -----
+    if (isStripe) {
+      const cs = chargeStatusMap[ref];
+      // Si no tenemos respuesta aún
+      if (!cs) {
+        if (payoutsLoading) {
+          return <span className="text-muted-foreground/60 text-xs">…</span>;
+        }
+        return (
+          <Badge variant="outline" className="text-[10px] cursor-help border-muted-foreground/40 text-muted-foreground">
+            ❓ Desconocido
+          </Badge>
+        );
+      }
+
+      const onClick = () => {
+        setStripeDetailData(cs);
+        setStripeDetailOpen(true);
+      };
+
+      // Reembolso total
+      if (cs.refunded || isRefundedDb) {
+        const fechaReem = ingreso.reembolsado_at ? formatShortDate(ingreso.reembolsado_at) : "";
+        return (
+          <BadgeBtn onClick={onClick} className="border-[hsl(280_60%_50%)] text-[hsl(280_60%_50%)]" tooltip={`Cargo reembolsado${fechaReem ? ` el ${fechaReem}` : ""}. No aplica payout.`}>
+            ↩ Reembolsado{fechaReem ? ` · ${fechaReem}` : ""}
+          </BadgeBtn>
+        );
+      }
+      // Reembolso parcial
+      if (cs.amount_refunded > 0 && cs.amount_refunded < cs.amount) {
+        return (
+          <BadgeBtn onClick={onClick} className="border-[hsl(280_50%_65%)] text-[hsl(280_50%_65%)]" tooltip={`Reembolso parcial ${formatCurrency(cs.amount_refunded)} de ${formatCurrency(cs.amount)}.`}>
+            ↩ Reembolso parcial
+          </BadgeBtn>
+        );
+      }
+      // Disputa
+      if (cs.disputed) {
+        return (
+          <BadgeBtn onClick={onClick} className="border-destructive bg-destructive/10 text-destructive" tooltip="Hay una disputa abierta en Stripe, monto retenido.">
+            ⚠ En disputa
+          </BadgeBtn>
+        );
+      }
+      // Estados fallidos del cobro
+      if (cs.status === "failed" || cs.status === "canceled") {
+        const errMsg = cs.last_payment_error?.message || cs.last_payment_error?.code || "sin detalle";
+        return (
+          <BadgeBtn onClick={onClick} className="border-destructive text-destructive" tooltip={`El cargo en Stripe falló: ${errMsg}`}>
+            ✗ Cobro fallido
+          </BadgeBtn>
+        );
+      }
+      if (cs.status === "requires_action" || cs.status === "requires_payment_method" || cs.status === "requires_confirmation") {
+        return (
+          <BadgeBtn onClick={onClick} className="border-[hsl(25_90%_55%)] text-[hsl(25_90%_55%)]" tooltip="El cliente necesita completar autenticación 3DS o cambiar método de pago.">
+            ⚠ Acción requerida
+          </BadgeBtn>
+        );
+      }
+      if (cs.status === "processing") {
+        return (
+          <BadgeBtn onClick={onClick} className="border-primary text-primary" tooltip="Stripe aún no confirma el cobro.">
+            ⏱ Cobro en proceso
+          </BadgeBtn>
+        );
+      }
+      // succeeded → revisar payout
+      if (cs.status === "succeeded") {
+        const po = cs.payout;
+        if (po.status === "failed" || po.status === "canceled") {
+          return (
+            <BadgeBtn onClick={onClick} className="border-destructive bg-destructive/10 text-destructive" tooltip={`El depósito ${po.id} falló: ${po.failure_message || "sin detalle"}.`}>
+              ⚠ Payout fallido
+            </BadgeBtn>
+          );
+        }
+        if (po.status === "paid") {
+          const arr = formatShortDate(po.arrival_date);
+          const shortPo = po.id ? po.id.slice(0, 9) + "…" : "";
+          return (
+            <BadgeBtn onClick={onClick} className="border-success text-success" tooltip={`Depositado en cuenta MDG el ${arr || "—"} · Neto ${formatCurrency(cs.net || 0)} · ${po.id}`}>
+              ✓ {shortPo}{arr ? ` · ${arr}` : ""}
+            </BadgeBtn>
+          );
+        }
+        if (po.status === "pending" || po.status === "in_transit") {
+          const arr = formatShortDate(po.arrival_date);
+          return (
+            <BadgeBtn onClick={onClick} className="border-warning text-warning" tooltip={`En camino al banco${arr ? `, fecha estimada ${arr}` : ""}. Neto ${formatCurrency(cs.net || 0)}.`}>
+              ⏳ En tránsito{arr ? ` · ${arr}` : ""}
+            </BadgeBtn>
+          );
+        }
+        // succeeded sin payout aún
+        return (
+          <BadgeBtn onClick={onClick} className="border-muted-foreground/40 text-muted-foreground" tooltip="Cobro recibido en Stripe, aún no se programa depósito.">
+            ⏸ Sin programar
+          </BadgeBtn>
+        );
+      }
+      // Fallback
+      return (
+        <BadgeBtn onClick={onClick} className="border-muted-foreground/40 text-muted-foreground" tooltip={`Estado: ${cs.status}`}>
+          ❓ {cs.status}
+        </BadgeBtn>
+      );
+    }
+
+    // ----- MANUAL -----
+    const mov = movBancarioMap[ingreso.id];
+    if (mov) {
+      const arr = formatShortDate(mov.fecha);
+      return (
+        <Badge variant="outline" className="text-[10px] border-success bg-success/10 text-success">
+          ✓ Conciliado banco{arr ? ` · ${arr}` : ""}
+        </Badge>
+      );
+    }
+    if (ingreso.pendiente_confirmacion === true) {
+      return (
+        <Badge variant="outline" className="text-[10px] border-muted-foreground/40 text-muted-foreground">
+          ⏳ SPEI pendiente
+        </Badge>
+      );
+    }
+    // Reembolsado manual
+    if (isRefundedDb) {
+      return (
+        <Badge variant="outline" className="text-[10px] border-[hsl(280_60%_50%)] text-[hsl(280_60%_50%)]">
+          ↩ Reembolsado
+        </Badge>
+      );
+    }
+    const origenLower = String(ingreso.origen || "").toLowerCase();
+    const tipoLower = String(ingreso.tipo || "").toLowerCase();
+    if (origenLower.includes("efectivo") || tipoLower.includes("efectivo")) {
+      return (
+        <Badge variant="outline" className="text-[10px] border-muted-foreground/40 text-foreground/80">
+          💵 Efectivo
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="outline" className="text-[10px] border-success text-success">
+        ✓ SPEI recibido
+      </Badge>
+    );
+  };
   const ingresosNoReembolsados = ingresos.filter((i) => !i.reembolsado_at);
   const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + getMontoTransferido(i).monto, 0);
   // Bruto pendiente de confirmar (no se transfirió aún): suma del monto cobrado de los que retornan 0
