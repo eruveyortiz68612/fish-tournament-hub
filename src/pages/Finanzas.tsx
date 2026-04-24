@@ -32,9 +32,48 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   getStripeChargeStatusInfo,
   STRIPE_FAILED_STATUSES,
 } from "@/lib/torneoConfig";
+
+// Pequeño helper local: badge clickeable con tooltip, para la columna "Estado / Payout"
+const BadgeBtn = ({
+  children,
+  onClick,
+  className,
+  tooltip,
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  className?: string;
+  tooltip?: string;
+}) => (
+  <TooltipProvider>
+    <UITooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onClick}
+          className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors hover:opacity-80 cursor-pointer ${className || ""}`}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      {tooltip && (
+        <TooltipContent>
+          <p className="text-xs whitespace-pre-line max-w-[260px]">{tooltip}</p>
+        </TooltipContent>
+      )}
+    </UITooltip>
+  </TooltipProvider>
+);
 
 const COLORS = ['hsl(var(--primary))', 'hsl(var(--secondary))', 'hsl(var(--accent))', 'hsl(var(--muted))'];
 
@@ -179,6 +218,52 @@ const Finanzas = () => {
   const [stripeMetaMap, setStripeMetaMap] = useState<Record<string, { charge_status: string | null; net_amount: number | null; payout_paid: boolean; payout_status: string | null; error?: string }>>({});
   const [stripeMetaLoading, setStripeMetaLoading] = useState(false);
   const [movBancarioMap, setMovBancarioMap] = useState<Record<string, { monto: number; fecha: string }>>({});
+
+  // Nuevo: charge status detallado desde stripe-payouts-summary (incluye payout, refunds, disputes, etc.)
+  type ChargeStatus = {
+    pi: string;
+    status: string;
+    amount: number;
+    net: number | null;
+    fee: number | null;
+    last_payment_error: { code: string | null; message: string | null } | null;
+    disputed: boolean;
+    refunded: boolean;
+    amount_refunded: number;
+    payout: { id: string | null; status: string | null; arrival_date: string | null; failure_message: string | null };
+  };
+  const [chargeStatusMap, setChargeStatusMap] = useState<Record<string, ChargeStatus>>({});
+  const [problemCharges, setProblemCharges] = useState<any[]>([]);
+  const [payoutsLoading, setPayoutsLoading] = useState(false);
+  const [stripeDetailOpen, setStripeDetailOpen] = useState(false);
+  const [stripeDetailData, setStripeDetailData] = useState<ChargeStatus | null>(null);
+
+  const fetchPayoutsSummary = useCallback(async () => {
+    setPayoutsLoading(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("stripe-payouts-summary", { body: {} });
+      if (error || !data) {
+        setChargeStatusMap({});
+        setProblemCharges([]);
+        return;
+      }
+      const map: Record<string, ChargeStatus> = {};
+      (data.charges || []).forEach((c: ChargeStatus) => {
+        map[c.pi] = c;
+      });
+      setChargeStatusMap(map);
+      setProblemCharges(data.problem_charges || []);
+    } catch {
+      setChargeStatusMap({});
+      setProblemCharges([]);
+    } finally {
+      setPayoutsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchPayoutsSummary();
+  }, [fetchPayoutsSummary]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -448,7 +533,174 @@ const Finanzas = () => {
     return { monto: ing.monto, confirmado: true, fuente: "manual_confirmado" };
   };
 
-  // Calcular totales sobre monto TRANSFERIDO (no reembolsados)
+  // Helper: Renderiza el badge "Estado / Payout" universal para cualquier ingreso.
+  // Cubre 14 casos descritos en el plan: Stripe (paid, en tránsito, sin programar, fallido,
+  // requires_action, en proceso, disputado, reembolsado total/parcial, payout fallido) y
+  // manuales (SPEI confirmado, conciliado banco, pendiente, efectivo, desconocido).
+  const formatShortDate = (iso?: string | null) => {
+    if (!iso) return "";
+    try {
+      return new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "short" });
+    } catch {
+      return "";
+    }
+  };
+
+  const renderPayoutBadge = (ingreso: any) => {
+    const ref = ingreso.referencia;
+    const isStripe = typeof ref === "string" && ref.startsWith("pi_");
+    const isRefundedDb = !!ingreso.reembolsado_at;
+
+    // ----- STRIPE -----
+    if (isStripe) {
+      const cs = chargeStatusMap[ref];
+      // Si no tenemos respuesta aún
+      if (!cs) {
+        if (payoutsLoading) {
+          return <span className="text-muted-foreground/60 text-xs">…</span>;
+        }
+        return (
+          <Badge variant="outline" className="text-[10px] cursor-help border-muted-foreground/40 text-muted-foreground">
+            ❓ Desconocido
+          </Badge>
+        );
+      }
+
+      const onClick = () => {
+        setStripeDetailData(cs);
+        setStripeDetailOpen(true);
+      };
+
+      // Reembolso total
+      if (cs.refunded || isRefundedDb) {
+        const fechaReem = ingreso.reembolsado_at ? formatShortDate(ingreso.reembolsado_at) : "";
+        return (
+          <BadgeBtn onClick={onClick} className="border-[hsl(280_60%_50%)] text-[hsl(280_60%_50%)]" tooltip={`Cargo reembolsado${fechaReem ? ` el ${fechaReem}` : ""}. No aplica payout.`}>
+            ↩ Reembolsado{fechaReem ? ` · ${fechaReem}` : ""}
+          </BadgeBtn>
+        );
+      }
+      // Reembolso parcial
+      if (cs.amount_refunded > 0 && cs.amount_refunded < cs.amount) {
+        return (
+          <BadgeBtn onClick={onClick} className="border-[hsl(280_50%_65%)] text-[hsl(280_50%_65%)]" tooltip={`Reembolso parcial ${formatCurrency(cs.amount_refunded)} de ${formatCurrency(cs.amount)}.`}>
+            ↩ Reembolso parcial
+          </BadgeBtn>
+        );
+      }
+      // Disputa
+      if (cs.disputed) {
+        return (
+          <BadgeBtn onClick={onClick} className="border-destructive bg-destructive/10 text-destructive" tooltip="Hay una disputa abierta en Stripe, monto retenido.">
+            ⚠ En disputa
+          </BadgeBtn>
+        );
+      }
+      // Estados fallidos del cobro
+      if (cs.status === "failed" || cs.status === "canceled") {
+        const errMsg = cs.last_payment_error?.message || cs.last_payment_error?.code || "sin detalle";
+        return (
+          <BadgeBtn onClick={onClick} className="border-destructive text-destructive" tooltip={`El cargo en Stripe falló: ${errMsg}`}>
+            ✗ Cobro fallido
+          </BadgeBtn>
+        );
+      }
+      if (cs.status === "requires_action" || cs.status === "requires_payment_method" || cs.status === "requires_confirmation") {
+        return (
+          <BadgeBtn onClick={onClick} className="border-[hsl(25_90%_55%)] text-[hsl(25_90%_55%)]" tooltip="El cliente necesita completar autenticación 3DS o cambiar método de pago.">
+            ⚠ Acción requerida
+          </BadgeBtn>
+        );
+      }
+      if (cs.status === "processing") {
+        return (
+          <BadgeBtn onClick={onClick} className="border-primary text-primary" tooltip="Stripe aún no confirma el cobro.">
+            ⏱ Cobro en proceso
+          </BadgeBtn>
+        );
+      }
+      // succeeded → revisar payout
+      if (cs.status === "succeeded") {
+        const po = cs.payout;
+        if (po.status === "failed" || po.status === "canceled") {
+          return (
+            <BadgeBtn onClick={onClick} className="border-destructive bg-destructive/10 text-destructive" tooltip={`El depósito ${po.id} falló: ${po.failure_message || "sin detalle"}.`}>
+              ⚠ Payout fallido
+            </BadgeBtn>
+          );
+        }
+        if (po.status === "paid") {
+          const arr = formatShortDate(po.arrival_date);
+          const shortPo = po.id ? po.id.slice(0, 9) + "…" : "";
+          return (
+            <BadgeBtn onClick={onClick} className="border-success text-success" tooltip={`Depositado en cuenta MDG el ${arr || "—"} · Neto ${formatCurrency(cs.net || 0)} · ${po.id}`}>
+              ✓ {shortPo}{arr ? ` · ${arr}` : ""}
+            </BadgeBtn>
+          );
+        }
+        if (po.status === "pending" || po.status === "in_transit") {
+          const arr = formatShortDate(po.arrival_date);
+          return (
+            <BadgeBtn onClick={onClick} className="border-warning text-warning" tooltip={`En camino al banco${arr ? `, fecha estimada ${arr}` : ""}. Neto ${formatCurrency(cs.net || 0)}.`}>
+              ⏳ En tránsito{arr ? ` · ${arr}` : ""}
+            </BadgeBtn>
+          );
+        }
+        // succeeded sin payout aún
+        return (
+          <BadgeBtn onClick={onClick} className="border-muted-foreground/40 text-muted-foreground" tooltip="Cobro recibido en Stripe, aún no se programa depósito.">
+            ⏸ Sin programar
+          </BadgeBtn>
+        );
+      }
+      // Fallback
+      return (
+        <BadgeBtn onClick={onClick} className="border-muted-foreground/40 text-muted-foreground" tooltip={`Estado: ${cs.status}`}>
+          ❓ {cs.status}
+        </BadgeBtn>
+      );
+    }
+
+    // ----- MANUAL -----
+    const mov = movBancarioMap[ingreso.id];
+    if (mov) {
+      const arr = formatShortDate(mov.fecha);
+      return (
+        <Badge variant="outline" className="text-[10px] border-success bg-success/10 text-success">
+          ✓ Conciliado banco{arr ? ` · ${arr}` : ""}
+        </Badge>
+      );
+    }
+    if (ingreso.pendiente_confirmacion === true) {
+      return (
+        <Badge variant="outline" className="text-[10px] border-muted-foreground/40 text-muted-foreground">
+          ⏳ SPEI pendiente
+        </Badge>
+      );
+    }
+    // Reembolsado manual
+    if (isRefundedDb) {
+      return (
+        <Badge variant="outline" className="text-[10px] border-[hsl(280_60%_50%)] text-[hsl(280_60%_50%)]">
+          ↩ Reembolsado
+        </Badge>
+      );
+    }
+    const origenLower = String(ingreso.origen || "").toLowerCase();
+    const tipoLower = String(ingreso.tipo || "").toLowerCase();
+    if (origenLower.includes("efectivo") || tipoLower.includes("efectivo")) {
+      return (
+        <Badge variant="outline" className="text-[10px] border-muted-foreground/40 text-foreground/80">
+          💵 Efectivo
+        </Badge>
+      );
+    }
+    return (
+      <Badge variant="outline" className="text-[10px] border-success text-success">
+        ✓ SPEI recibido
+      </Badge>
+    );
+  };
   const ingresosNoReembolsados = ingresos.filter((i) => !i.reembolsado_at);
   const totalIngresos = ingresosNoReembolsados.reduce((sum, i) => sum + getMontoTransferido(i).monto, 0);
   // Bruto pendiente de confirmar (no se transfirió aún): suma del monto cobrado de los que retornan 0
@@ -952,6 +1204,59 @@ const Finanzas = () => {
           </TabsContent>
 
           <TabsContent value="ingresos">
+            {problemCharges.length > 0 && (
+              <Card className="mb-4 border-destructive/50 bg-destructive/5">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-semibold text-destructive flex items-center gap-2">
+                    ⚠ {problemCharges.length} cobro{problemCharges.length === 1 ? "" : "s"} con problemas en Stripe
+                  </CardTitle>
+                  <CardDescription className="text-xs">
+                    Revisa estos cargos: pueden no haberse depositado o requerir acción del cliente.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="pt-0">
+                  <ul className="space-y-1 text-xs">
+                    {problemCharges.slice(0, 6).map((p: any) => {
+                      const label =
+                        p.disputed
+                          ? "En disputa"
+                          : p.payout_status === "failed" || p.payout_status === "canceled"
+                          ? "Payout fallido"
+                          : p.status === "failed" || p.status === "canceled"
+                          ? `Cobro fallido${p.last_payment_error?.code ? ` (${p.last_payment_error.code})` : ""}`
+                          : p.status === "requires_action" || p.status === "requires_payment_method"
+                          ? "Acción requerida del cliente"
+                          : `Estado: ${p.status}`;
+                      return (
+                        <li key={p.pi} className="flex items-center justify-between gap-2 p-2 rounded bg-background/50">
+                          <span className="font-mono text-[10px] text-muted-foreground truncate max-w-[200px]">{p.pi}</span>
+                          <span className="text-foreground/80">{label}</span>
+                          <span className="text-muted-foreground">{formatCurrency(p.amount || 0)}</span>
+                          <button
+                            type="button"
+                            className="text-primary hover:underline text-[10px]"
+                            onClick={() => {
+                              const cs = chargeStatusMap[p.pi];
+                              if (cs) {
+                                setStripeDetailData(cs);
+                                setStripeDetailOpen(true);
+                              }
+                            }}
+                          >
+                            Ver detalle
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {problemCharges.length > 6 && (
+                    <p className="text-[10px] text-muted-foreground mt-2">
+                      …y {problemCharges.length - 6} más. Filtra la tabla para revisarlos todos.
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            )}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
@@ -962,12 +1267,12 @@ const Finanzas = () => {
                 </div>
                 <div className="flex gap-2">
                   <Button
-                    onClick={() => fetchData()}
+                    onClick={() => { fetchData(); fetchPayoutsSummary(); }}
                     size="sm"
                     variant="outline"
-                    disabled={loading}
+                    disabled={loading || payoutsLoading}
                   >
-                    <RotateCcw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
+                    <RotateCcw className={`h-4 w-4 mr-2 ${loading || payoutsLoading ? "animate-spin" : ""}`} />
                     Refrescar
                   </Button>
                   <Button 
@@ -1001,6 +1306,10 @@ const Finanzas = () => {
                         {stripeMetaLoading && <span className="ml-1 inline-block h-2 w-2 rounded-full bg-muted-foreground/40 animate-pulse" />}
                       </TableHead>
                       <TableHead className="text-right text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">Transferido</TableHead>
+                      <TableHead className="text-center text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">
+                        Estado / Payout
+                        {payoutsLoading && <span className="ml-1 inline-block h-2 w-2 rounded-full bg-muted-foreground/40 animate-pulse" />}
+                      </TableHead>
                       <TableHead className="text-center text-xs uppercase tracking-wider text-muted-foreground/70 font-normal">
                         <div className="flex flex-col items-center gap-1">
                           <span>Confirmado</span>
@@ -1252,6 +1561,7 @@ const Finanzas = () => {
                                   </UITooltip>
                                 </TooltipProvider>
                               </TableCell>
+                              <TableCell className="text-center">{renderPayoutBadge(ingreso)}</TableCell>
                               <TableCell className="text-center">{confirmadoCell}</TableCell>
                             </>
                           );
@@ -1715,6 +2025,103 @@ const Finanzas = () => {
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+
+        {/* Detalle Stripe (PaymentIntent) */}
+        <Dialog open={stripeDetailOpen} onOpenChange={setStripeDetailOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Detalle del cargo Stripe</DialogTitle>
+              <DialogDescription>
+                {stripeDetailData?.pi}
+              </DialogDescription>
+            </DialogHeader>
+            {stripeDetailData && (
+              <div className="space-y-3 text-sm">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Estado del cargo</p>
+                    <p className="font-medium">{stripeDetailData.status}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Bruto</p>
+                    <p className="font-medium">{formatCurrency(stripeDetailData.amount)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Comisión + IVA</p>
+                    <p className="font-medium text-destructive">
+                      {stripeDetailData.fee != null ? formatCurrency(stripeDetailData.fee) : "—"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Neto</p>
+                    <p className="font-medium text-success">
+                      {stripeDetailData.net != null ? formatCurrency(stripeDetailData.net) : "—"}
+                    </p>
+                  </div>
+                </div>
+
+                {stripeDetailData.last_payment_error && (
+                  <div className="border border-destructive/30 bg-destructive/5 rounded p-2 text-xs">
+                    <p className="font-semibold text-destructive">Error de cobro</p>
+                    <p className="text-foreground/80">
+                      {stripeDetailData.last_payment_error.code && (
+                        <code className="text-[10px]">{stripeDetailData.last_payment_error.code}</code>
+                      )}
+                      {" "}
+                      {stripeDetailData.last_payment_error.message}
+                    </p>
+                  </div>
+                )}
+
+                {stripeDetailData.disputed && (
+                  <div className="border border-destructive/40 bg-destructive/5 rounded p-2 text-xs">
+                    <p className="font-semibold text-destructive">⚠ Cargo en disputa</p>
+                  </div>
+                )}
+
+                {stripeDetailData.amount_refunded > 0 && (
+                  <div className="border border-[hsl(280_60%_50%_/_0.3)] bg-[hsl(280_60%_50%_/_0.05)] rounded p-2 text-xs">
+                    <p className="font-semibold">Reembolso</p>
+                    <p>
+                      {formatCurrency(stripeDetailData.amount_refunded)} reembolsado de {formatCurrency(stripeDetailData.amount)}
+                    </p>
+                  </div>
+                )}
+
+                <div className="border-t pt-3">
+                  <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">Payout</p>
+                  {stripeDetailData.payout.id ? (
+                    <div className="space-y-1 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">ID</span>
+                        <code className="text-[10px]">{stripeDetailData.payout.id}</code>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Estado</span>
+                        <span className="font-medium">{stripeDetailData.payout.status || "—"}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Fecha estimada</span>
+                        <span className="font-medium">
+                          {stripeDetailData.payout.arrival_date
+                            ? new Date(stripeDetailData.payout.arrival_date).toLocaleDateString("es-MX")
+                            : "—"}
+                        </span>
+                      </div>
+                      {stripeDetailData.payout.failure_message && (
+                        <p className="text-destructive mt-2">{stripeDetailData.payout.failure_message}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Aún no asignado a un payout. Stripe agrupará este cobro en el próximo depósito.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
       </div>
     </Layout>
   );
