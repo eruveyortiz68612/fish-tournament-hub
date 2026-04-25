@@ -1,0 +1,1 @@
+ALTER TABLE public.capturas ADD COLUMN comentario_juez text;
