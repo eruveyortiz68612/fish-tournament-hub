@@ -143,7 +143,7 @@ export function MultiMediaUploader({
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <Label>Fotos/Videos de la Captura *</Label>
+        {showLabel && <Label>Fotos/Videos de la Captura{required ? " *" : ""}</Label>}
         <div className="flex items-center gap-2">
           <Input
             ref={inputRef}
