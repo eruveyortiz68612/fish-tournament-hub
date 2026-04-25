@@ -159,6 +159,10 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
         updateData.motivo_rechazo = data.motivo_rechazo;
       }
 
+      if (data.estado === "PUBLICADO" && data.comentario_juez && data.comentario_juez.trim().length > 0) {
+        updateData.comentario_juez = data.comentario_juez.trim();
+      }
+
       // Actualizar peso y longitud si se proporcionaron (solo para PESAJE)
       if (captura.tipo === "PESAJE") {
         updateData.peso_lb = data.peso_lb;
@@ -186,11 +190,15 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
         // Crear notificación de éxito
         if (equipo) {
+          let mensaje = `Tu captura de ${captura.especie} (${captura.tipo}) ha sido validada y publicada en el leaderboard. ¡Felicidades! Puntos obtenidos: ${data.puntos}`;
+          if (data.comentario_juez && data.comentario_juez.trim().length > 0) {
+            mensaje += `\n\nNota del juez: ${data.comentario_juez.trim()}`;
+          }
           await supabase.from("notificaciones").insert({
             equipo_id: equipo.id,
             tipo: "exito_captura",
             titulo: "¡Captura Validada!",
-            mensaje: `Tu captura de ${captura.especie} (${captura.tipo}) ha sido validada y publicada en el leaderboard. ¡Felicidades! Puntos obtenidos: ${data.puntos}`,
+            mensaje,
           });
         }
       }
