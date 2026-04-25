@@ -521,10 +521,9 @@ const Leaderboard = () => {
                   {filteredEquipos.map((equipo: any, index: number) => (
                     <div
                       key={equipo.id}
-                      className={`flex items-center gap-4 p-4 rounded-lg cursor-pointer transition-all hover:bg-accent ${
+                      className={`flex items-center gap-4 p-4 rounded-lg transition-all ${
                         index < 3 ? "bg-muted/50 border border-primary/20" : "bg-card border"
                       }`}
-                      onClick={() => handleEquipoClick(equipo)}
                     >
                       {/* Rank */}
                       <div className="flex items-center justify-center w-10 h-10 rounded-full bg-muted font-bold text-lg">
@@ -548,12 +547,10 @@ const Leaderboard = () => {
                         <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
                       </div>
 
-                      {/* Stats */}
+                      {/* Stats - solo puntos */}
                       <div className="text-right">
                         <p className="text-2xl font-bold text-primary">{equipo.puntos}</p>
-                        <Badge variant="secondary" className="text-xs">
-                          {equipo.capturas} {equipo.capturas === 1 ? 'captura' : 'capturas'}
-                        </Badge>
+                        <p className="text-xs text-muted-foreground">puntos</p>
                       </div>
                     </div>
                   ))}
