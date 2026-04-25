@@ -111,6 +111,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
     defaultValues: {
       estado: "PUBLICADO",
       motivo_rechazo: "",
+      comentario_juez: "",
       puntos: calcularPuntos(captura.peso_lb, captura.longitud_in),
       peso_lb: captura.peso_lb,
       longitud_in: captura.longitud_in,
@@ -129,6 +130,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
     form.reset({
       estado: accion,
       motivo_rechazo: "",
+      comentario_juez: "",
       puntos: puntosCalculados,
       peso_lb: captura.peso_lb,
       longitud_in: captura.longitud_in,
