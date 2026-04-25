@@ -64,16 +64,13 @@ export function CapturaManualDialog({
   open,
   onOpenChange,
   torneo,
-  equipos,
   onSuccess,
 }: CapturaManualDialogProps) {
   const [loading, setLoading] = useState(false);
-  const [participantesEquipo, setParticipantesEquipo] = useState<
-    { id: string; nombre: string }[]
-  >([]);
+  const [loadingParticipantes, setLoadingParticipantes] = useState(false);
+  const [participantes, setParticipantes] = useState<ParticipanteItem[]>([]);
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [formData, setFormData] = useState({
-    equipo_id: "",
     participante_id: "",
     especie: "",
     tipo: "PESAJE" as "PESAJE" | "LIBERACION",
@@ -85,6 +82,9 @@ export function CapturaManualDialog({
   });
 
   const isJunior = torneo?.modalidad === "JUNIOR";
+  const selectedParticipante = participantes.find(
+    (p) => p.id === formData.participante_id,
+  );
 
   // Reset al cerrar
   useEffect(() => {
@@ -92,7 +92,6 @@ export function CapturaManualDialog({
       mediaFiles.forEach((f) => URL.revokeObjectURL(f.preview));
       setMediaFiles([]);
       setFormData({
-        equipo_id: "",
         participante_id: "",
         especie: "",
         tipo: "PESAJE",
@@ -102,32 +101,55 @@ export function CapturaManualDialog({
         puntos: "",
         motivo: "",
       });
-      setParticipantesEquipo([]);
     }
   }, [open]);
 
-  // Cargar participantes pagados al cambiar equipo
+  // Cargar TODOS los participantes pagados del torneo activo (con su equipo)
   useEffect(() => {
-    if (!formData.equipo_id) {
-      setParticipantesEquipo([]);
-      return;
-    }
+    if (!open || !torneo?.id) return;
     (async () => {
-      const { data } = await supabase
-        .from("participantes")
-        .select("id, nombre, estado_pago, es_responsable")
-        .eq("equipo_id", formData.equipo_id);
-      const elegibles = (data || []).filter(
-        (p: any) => p.estado_pago === "PAGADO" && p.es_responsable === false,
-      );
-      setParticipantesEquipo(
-        elegibles.map((p: any) => ({ id: p.id, nombre: p.nombre })),
-      );
-      if (elegibles.length === 1) {
-        setFormData((prev) => ({ ...prev, participante_id: elegibles[0].id }));
+      setLoadingParticipantes(true);
+      try {
+        const { data: inscripciones } = await supabase
+          .from("inscripciones")
+          .select("equipo_id, equipos(id, nombre)")
+          .eq("torneo_id", torneo.id)
+          .eq("estado_pago", "PAGADO");
+
+        const equipoMap = new Map<string, string>();
+        (inscripciones || []).forEach((i: any) => {
+          if (i.equipos) equipoMap.set(i.equipos.id, i.equipos.nombre);
+        });
+        const equipoIds = Array.from(equipoMap.keys());
+        if (equipoIds.length === 0) {
+          setParticipantes([]);
+          return;
+        }
+
+        const { data: parts } = await supabase
+          .from("participantes")
+          .select("id, nombre, equipo_id, estado_pago, es_responsable")
+          .in("equipo_id", equipoIds)
+          .eq("estado_pago", "PAGADO")
+          .eq("es_responsable", false);
+
+        const items: ParticipanteItem[] = (parts || [])
+          .map((p: any) => ({
+            id: p.id,
+            nombre: p.nombre,
+            equipo_id: p.equipo_id,
+            equipo_nombre: equipoMap.get(p.equipo_id) || "—",
+          }))
+          .sort((a, b) =>
+            a.equipo_nombre.localeCompare(b.equipo_nombre) ||
+            a.nombre.localeCompare(b.nombre),
+          );
+        setParticipantes(items);
+      } finally {
+        setLoadingParticipantes(false);
       }
     })();
-  }, [formData.equipo_id]);
+  }, [open, torneo?.id]);
 
   // Auto-calcular puntos
   useEffect(() => {
