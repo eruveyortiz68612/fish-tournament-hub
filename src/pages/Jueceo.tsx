@@ -541,7 +541,6 @@ const Jueceo = () => {
         open={manualOpen}
         onOpenChange={setManualOpen}
         torneo={getTorneo(selectedTorneoId) || torneos.find(t => t.activo && !t.finalizado)}
-        equipos={equipos}
         onSuccess={fetchData}
       />
     </Layout>

@@ -29,9 +29,15 @@ interface CapturaManualDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   torneo: any;
-  equipos: { id: string; nombre: string }[];
   onSuccess: () => void;
 }
+
+type ParticipanteItem = {
+  id: string;
+  nombre: string;
+  equipo_id: string;
+  equipo_nombre: string;
+};
 
 const calcularPuntosManual = (
   modalidad: string | undefined,
@@ -58,16 +64,13 @@ export function CapturaManualDialog({
   open,
   onOpenChange,
   torneo,
-  equipos,
   onSuccess,
 }: CapturaManualDialogProps) {
   const [loading, setLoading] = useState(false);
-  const [participantesEquipo, setParticipantesEquipo] = useState<
-    { id: string; nombre: string }[]
-  >([]);
+  const [loadingParticipantes, setLoadingParticipantes] = useState(false);
+  const [participantes, setParticipantes] = useState<ParticipanteItem[]>([]);
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [formData, setFormData] = useState({
-    equipo_id: "",
     participante_id: "",
     especie: "",
     tipo: "PESAJE" as "PESAJE" | "LIBERACION",
@@ -79,6 +82,9 @@ export function CapturaManualDialog({
   });
 
   const isJunior = torneo?.modalidad === "JUNIOR";
+  const selectedParticipante = participantes.find(
+    (p) => p.id === formData.participante_id,
+  );
 
   // Reset al cerrar
   useEffect(() => {
@@ -86,7 +92,6 @@ export function CapturaManualDialog({
       mediaFiles.forEach((f) => URL.revokeObjectURL(f.preview));
       setMediaFiles([]);
       setFormData({
-        equipo_id: "",
         participante_id: "",
         especie: "",
         tipo: "PESAJE",
@@ -96,32 +101,55 @@ export function CapturaManualDialog({
         puntos: "",
         motivo: "",
       });
-      setParticipantesEquipo([]);
     }
   }, [open]);
 
-  // Cargar participantes pagados al cambiar equipo
+  // Cargar TODOS los participantes pagados del torneo activo (con su equipo)
   useEffect(() => {
-    if (!formData.equipo_id) {
-      setParticipantesEquipo([]);
-      return;
-    }
+    if (!open || !torneo?.id) return;
     (async () => {
-      const { data } = await supabase
-        .from("participantes")
-        .select("id, nombre, estado_pago, es_responsable")
-        .eq("equipo_id", formData.equipo_id);
-      const elegibles = (data || []).filter(
-        (p: any) => p.estado_pago === "PAGADO" && p.es_responsable === false,
-      );
-      setParticipantesEquipo(
-        elegibles.map((p: any) => ({ id: p.id, nombre: p.nombre })),
-      );
-      if (elegibles.length === 1) {
-        setFormData((prev) => ({ ...prev, participante_id: elegibles[0].id }));
+      setLoadingParticipantes(true);
+      try {
+        const { data: inscripciones } = await supabase
+          .from("inscripciones")
+          .select("equipo_id, equipos(id, nombre)")
+          .eq("torneo_id", torneo.id)
+          .eq("estado_pago", "PAGADO");
+
+        const equipoMap = new Map<string, string>();
+        (inscripciones || []).forEach((i: any) => {
+          if (i.equipos) equipoMap.set(i.equipos.id, i.equipos.nombre);
+        });
+        const equipoIds = Array.from(equipoMap.keys());
+        if (equipoIds.length === 0) {
+          setParticipantes([]);
+          return;
+        }
+
+        const { data: parts } = await supabase
+          .from("participantes")
+          .select("id, nombre, equipo_id, estado_pago, es_responsable")
+          .in("equipo_id", equipoIds)
+          .eq("estado_pago", "PAGADO")
+          .eq("es_responsable", false);
+
+        const items: ParticipanteItem[] = (parts || [])
+          .map((p: any) => ({
+            id: p.id,
+            nombre: p.nombre,
+            equipo_id: p.equipo_id,
+            equipo_nombre: equipoMap.get(p.equipo_id) || "—",
+          }))
+          .sort((a, b) =>
+            a.equipo_nombre.localeCompare(b.equipo_nombre) ||
+            a.nombre.localeCompare(b.nombre),
+          );
+        setParticipantes(items);
+      } finally {
+        setLoadingParticipantes(false);
       }
     })();
-  }, [formData.equipo_id]);
+  }, [open, torneo?.id]);
 
   // Auto-calcular puntos
   useEffect(() => {
@@ -142,16 +170,12 @@ export function CapturaManualDialog({
       toast.error("No hay torneo seleccionado");
       return;
     }
-    if (!formData.equipo_id) {
-      toast.error("Selecciona un equipo");
+    if (!formData.participante_id || !selectedParticipante) {
+      toast.error("Selecciona el participante");
       return;
     }
     if (!formData.especie) {
       toast.error("Especifica la especie");
-      return;
-    }
-    if (isJunior && participantesEquipo.length > 0 && !formData.participante_id) {
-      toast.error("Selecciona el participante");
       return;
     }
     if (!formData.motivo.trim()) {
@@ -168,9 +192,10 @@ export function CapturaManualDialog({
       } = await supabase.auth.getUser();
       if (!user) throw new Error("No autenticado");
 
-      const participanteIdFinal = isJunior
-        ? formData.participante_id || participantesEquipo[0]?.id || null
-        : null;
+      const equipoIdFinal = selectedParticipante.equipo_id;
+      // En MARLIN/SABALO la captura es del equipo (no se asigna participante);
+      // en JUNIOR sí se guarda el participante específico.
+      const participanteIdFinal = isJunior ? formData.participante_id : null;
 
       // 1) Subir media (si hay)
       const uploadedFiles: { fileName: string; mediaFile: MediaFile }[] = [];
@@ -194,7 +219,7 @@ export function CapturaManualDialog({
       const { data: captura, error: capErr } = await supabase
         .from("capturas")
         .insert({
-          equipo_id: formData.equipo_id,
+          equipo_id: equipoIdFinal,
           torneo_id: torneo.id,
           especie: formData.especie,
           tipo: formData.tipo,
@@ -250,7 +275,7 @@ export function CapturaManualDialog({
         actor_id: user.id,
         detalles_json: {
           motivo: formData.motivo,
-          equipo_id: formData.equipo_id,
+          equipo_id: equipoIdFinal,
           torneo_id: torneo.id,
           especie: formData.especie,
           puntos: puntosFinal,
@@ -285,55 +310,44 @@ export function CapturaManualDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Equipo */}
+          {/* Participante (el equipo se infiere del participante) */}
           <div className="space-y-2">
-            <Label>Equipo *</Label>
+            <Label>Participante *</Label>
             <Select
-              value={formData.equipo_id}
+              value={formData.participante_id}
               onValueChange={(v) =>
-                setFormData((p) => ({
-                  ...p,
-                  equipo_id: v,
-                  participante_id: "",
-                }))
+                setFormData((p) => ({ ...p, participante_id: v }))
               }
+              disabled={loadingParticipantes || participantes.length === 0}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Seleccionar equipo" />
+                <SelectValue
+                  placeholder={
+                    loadingParticipantes
+                      ? "Cargando..."
+                      : participantes.length === 0
+                        ? "Sin participantes pagados"
+                        : "Seleccionar participante"
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
-                {equipos.map((e) => (
-                  <SelectItem key={e.id} value={e.id}>
-                    {e.nombre}
+                {participantes.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.nombre}{" "}
+                    <span className="text-muted-foreground">
+                      — {p.equipo_nombre}
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {selectedParticipante && (
+              <p className="text-xs text-muted-foreground">
+                Equipo: <span className="font-medium">{selectedParticipante.equipo_nombre}</span>
+              </p>
+            )}
           </div>
-
-          {/* Participante (solo JUNIOR) */}
-          {isJunior && participantesEquipo.length > 0 && (
-            <div className="space-y-2">
-              <Label>Participante (quién pescó) *</Label>
-              <Select
-                value={formData.participante_id}
-                onValueChange={(v) =>
-                  setFormData((p) => ({ ...p, participante_id: v }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar participante" />
-                </SelectTrigger>
-                <SelectContent>
-                  {participantesEquipo.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.nombre}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
 
           {/* Tipo */}
           {!isJunior && (
