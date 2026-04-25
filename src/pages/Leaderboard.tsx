@@ -190,8 +190,11 @@ const Leaderboard = () => {
       
       const newMap = new Map<string, string>();
       inscData?.forEach((insc: any) => {
-        if (insc.modalidad_participacion) {
-          newMap.set(insc.equipo_id, insc.modalidad_participacion);
+        const val = (insc.modalidad_participacion || '').toString().trim().toLowerCase();
+        if (!val) return;
+        // Solo asignar si no existe ya — evita sobrescribir un valor válido con uno vacío
+        if (!newMap.has(insc.equipo_id)) {
+          newMap.set(insc.equipo_id, val);
         }
       });
       setInscripcionesMap(newMap);
