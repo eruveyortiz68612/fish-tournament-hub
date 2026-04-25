@@ -310,55 +310,44 @@ export function CapturaManualDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Equipo */}
+          {/* Participante (el equipo se infiere del participante) */}
           <div className="space-y-2">
-            <Label>Equipo *</Label>
+            <Label>Participante *</Label>
             <Select
-              value={formData.equipo_id}
+              value={formData.participante_id}
               onValueChange={(v) =>
-                setFormData((p) => ({
-                  ...p,
-                  equipo_id: v,
-                  participante_id: "",
-                }))
+                setFormData((p) => ({ ...p, participante_id: v }))
               }
+              disabled={loadingParticipantes || participantes.length === 0}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Seleccionar equipo" />
+                <SelectValue
+                  placeholder={
+                    loadingParticipantes
+                      ? "Cargando..."
+                      : participantes.length === 0
+                        ? "Sin participantes pagados"
+                        : "Seleccionar participante"
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
-                {equipos.map((e) => (
-                  <SelectItem key={e.id} value={e.id}>
-                    {e.nombre}
+                {participantes.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.nombre}{" "}
+                    <span className="text-muted-foreground">
+                      — {p.equipo_nombre}
+                    </span>
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
+            {selectedParticipante && (
+              <p className="text-xs text-muted-foreground">
+                Equipo: <span className="font-medium">{selectedParticipante.equipo_nombre}</span>
+              </p>
+            )}
           </div>
-
-          {/* Participante (solo JUNIOR) */}
-          {isJunior && participantesEquipo.length > 0 && (
-            <div className="space-y-2">
-              <Label>Participante (quién pescó) *</Label>
-              <Select
-                value={formData.participante_id}
-                onValueChange={(v) =>
-                  setFormData((p) => ({ ...p, participante_id: v }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Seleccionar participante" />
-                </SelectTrigger>
-                <SelectContent>
-                  {participantesEquipo.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.nombre}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
 
           {/* Tipo */}
           {!isJunior && (
