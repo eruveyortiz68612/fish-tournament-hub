@@ -1,0 +1,493 @@
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "sonner";
+import { Loader2, AlertTriangle } from "lucide-react";
+import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
+import { ESPECIES_JUNIOR, getPuntosJunior } from "@/lib/torneoConfig";
+
+interface CapturaManualDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  torneo: any;
+  equipos: { id: string; nombre: string }[];
+  onSuccess: () => void;
+}
+
+const calcularPuntosManual = (
+  modalidad: string | undefined,
+  especie: string,
+  tipo: "PESAJE" | "LIBERACION",
+  tag: boolean,
+): number => {
+  if (modalidad === "JUNIOR") {
+    return getPuntosJunior(especie);
+  }
+  if (tipo === "LIBERACION") {
+    let puntos = 0;
+    const e = especie.toLowerCase();
+    if (e.includes("marlin azul")) puntos = 300;
+    else if (e.includes("marlin blanco")) puntos = 100;
+    else puntos = 50;
+    if (tag) puntos += 10;
+    return puntos;
+  }
+  return 0;
+};
+
+export function CapturaManualDialog({
+  open,
+  onOpenChange,
+  torneo,
+  equipos,
+  onSuccess,
+}: CapturaManualDialogProps) {
+  const [loading, setLoading] = useState(false);
+  const [participantesEquipo, setParticipantesEquipo] = useState<
+    { id: string; nombre: string }[]
+  >([]);
+  const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
+  const [formData, setFormData] = useState({
+    equipo_id: "",
+    participante_id: "",
+    especie: "",
+    tipo: "PESAJE" as "PESAJE" | "LIBERACION",
+    peso_lb: "",
+    longitud_in: "",
+    tag: false,
+    puntos: "",
+    motivo: "",
+  });
+
+  const isJunior = torneo?.modalidad === "JUNIOR";
+
+  // Reset al cerrar
+  useEffect(() => {
+    if (!open) {
+      mediaFiles.forEach((f) => URL.revokeObjectURL(f.preview));
+      setMediaFiles([]);
+      setFormData({
+        equipo_id: "",
+        participante_id: "",
+        especie: "",
+        tipo: "PESAJE",
+        peso_lb: "",
+        longitud_in: "",
+        tag: false,
+        puntos: "",
+        motivo: "",
+      });
+      setParticipantesEquipo([]);
+    }
+  }, [open]);
+
+  // Cargar participantes pagados al cambiar equipo
+  useEffect(() => {
+    if (!formData.equipo_id) {
+      setParticipantesEquipo([]);
+      return;
+    }
+    (async () => {
+      const { data } = await supabase
+        .from("participantes")
+        .select("id, nombre, estado_pago, es_responsable")
+        .eq("equipo_id", formData.equipo_id);
+      const elegibles = (data || []).filter(
+        (p: any) => p.estado_pago === "PAGADO" && p.es_responsable === false,
+      );
+      setParticipantesEquipo(
+        elegibles.map((p: any) => ({ id: p.id, nombre: p.nombre })),
+      );
+      if (elegibles.length === 1) {
+        setFormData((prev) => ({ ...prev, participante_id: elegibles[0].id }));
+      }
+    })();
+  }, [formData.equipo_id]);
+
+  // Auto-calcular puntos
+  useEffect(() => {
+    if (!formData.especie) return;
+    const calc = calcularPuntosManual(
+      torneo?.modalidad,
+      formData.especie,
+      formData.tipo,
+      formData.tag,
+    );
+    setFormData((prev) => ({ ...prev, puntos: String(calc) }));
+  }, [formData.especie, formData.tipo, formData.tag, torneo?.modalidad]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!torneo) {
+      toast.error("No hay torneo seleccionado");
+      return;
+    }
+    if (!formData.equipo_id) {
+      toast.error("Selecciona un equipo");
+      return;
+    }
+    if (!formData.especie) {
+      toast.error("Especifica la especie");
+      return;
+    }
+    if (isJunior && participantesEquipo.length > 0 && !formData.participante_id) {
+      toast.error("Selecciona el participante");
+      return;
+    }
+    if (!formData.motivo.trim()) {
+      toast.error("Indica el motivo de la captura manual (auditoría)");
+      return;
+    }
+
+    setLoading(true);
+    let insertedCapturaId: string | null = null;
+
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) throw new Error("No autenticado");
+
+      const participanteIdFinal = isJunior
+        ? formData.participante_id || participantesEquipo[0]?.id || null
+        : null;
+
+      // 1) Subir media (si hay)
+      const uploadedFiles: { fileName: string; mediaFile: MediaFile }[] = [];
+      const baseTs = Date.now();
+      for (let i = 0; i < mediaFiles.length; i++) {
+        const mf = mediaFiles[i];
+        const ext = (mf.file.name.split(".").pop() || "bin").toLowerCase();
+        const fileName = `${user.id}/manual_${baseTs}_${i}.${ext}`;
+        const { error: upErr } = await supabase.storage
+          .from("capturas")
+          .upload(fileName, mf.file, { cacheControl: "3600", upsert: false });
+        if (!upErr) {
+          uploadedFiles.push({ fileName, mediaFile: mf });
+        } else {
+          console.warn("Error subiendo archivo manual:", upErr);
+        }
+      }
+
+      // 2) Insertar captura directamente como PUBLICADO
+      const puntosFinal = parseInt(formData.puntos) || 0;
+      const { data: captura, error: capErr } = await supabase
+        .from("capturas")
+        .insert({
+          equipo_id: formData.equipo_id,
+          torneo_id: torneo.id,
+          especie: formData.especie,
+          tipo: formData.tipo,
+          peso_lb: formData.peso_lb ? parseInt(formData.peso_lb) : null,
+          longitud_in: formData.longitud_in
+            ? parseInt(formData.longitud_in)
+            : null,
+          tag: formData.tag,
+          puntos: puntosFinal,
+          estado: "PUBLICADO",
+          juez_id: user.id,
+          participante_id: participanteIdFinal,
+        } as any)
+        .select()
+        .single();
+
+      if (capErr) {
+        // rollback uploads
+        await Promise.all(
+          uploadedFiles.map((u) =>
+            supabase.storage
+              .from("capturas")
+              .remove([u.fileName])
+              .catch(() => null),
+          ),
+        );
+        throw capErr;
+      }
+      insertedCapturaId = captura.id;
+
+      // 3) Insertar captura_media
+      for (const u of uploadedFiles) {
+        await supabase.from("captura_media").insert({
+          captura_id: captura.id,
+          media_url: u.fileName,
+          media_type: u.mediaFile.type,
+          original_filename: u.mediaFile.file.name,
+          file_size_bytes: u.mediaFile.file.size,
+          original_date: u.mediaFile.originalDate?.toISOString() || null,
+        });
+      }
+
+      // 4) Publicar en leaderboard
+      await supabase.from("leaderboard_publicado").insert({
+        captura_id: captura.id,
+      });
+
+      // 5) Audit log
+      await supabase.from("audit_log").insert({
+        accion: "CAPTURA_MANUAL_JUEZ",
+        entidad: "capturas",
+        entidad_id: captura.id,
+        actor_id: user.id,
+        detalles_json: {
+          motivo: formData.motivo,
+          equipo_id: formData.equipo_id,
+          torneo_id: torneo.id,
+          especie: formData.especie,
+          puntos: puntosFinal,
+          archivos_subidos: uploadedFiles.length,
+        },
+      });
+
+      toast.success("Captura manual registrada y publicada");
+      onSuccess();
+      onOpenChange(false);
+    } catch (error: any) {
+      console.error("Error creando captura manual:", error);
+      toast.error(error.message || "Error al crear la captura");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <AlertTriangle className="h-5 w-5 text-warning" />
+            Captura Manual (Juez)
+          </DialogTitle>
+          <DialogDescription>
+            Registrar una captura directamente cuando hubo problemas técnicos
+            (web/app) que impidieron al equipo reportarla. Quedará registrada
+            en auditoría.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Equipo */}
+          <div className="space-y-2">
+            <Label>Equipo *</Label>
+            <Select
+              value={formData.equipo_id}
+              onValueChange={(v) =>
+                setFormData((p) => ({
+                  ...p,
+                  equipo_id: v,
+                  participante_id: "",
+                }))
+              }
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Seleccionar equipo" />
+              </SelectTrigger>
+              <SelectContent>
+                {equipos.map((e) => (
+                  <SelectItem key={e.id} value={e.id}>
+                    {e.nombre}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          {/* Participante (solo JUNIOR) */}
+          {isJunior && participantesEquipo.length > 0 && (
+            <div className="space-y-2">
+              <Label>Participante (quién pescó) *</Label>
+              <Select
+                value={formData.participante_id}
+                onValueChange={(v) =>
+                  setFormData((p) => ({ ...p, participante_id: v }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccionar participante" />
+                </SelectTrigger>
+                <SelectContent>
+                  {participantesEquipo.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.nombre}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {/* Tipo */}
+          {!isJunior && (
+            <div className="space-y-2">
+              <Label>Tipo *</Label>
+              <Select
+                value={formData.tipo}
+                onValueChange={(v: "PESAJE" | "LIBERACION") =>
+                  setFormData((p) => ({ ...p, tipo: v }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="PESAJE">Pesaje</SelectItem>
+                  <SelectItem value="LIBERACION">Liberación</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {/* Especie */}
+          <div className="space-y-2">
+            <Label>Especie *</Label>
+            {isJunior ? (
+              <Select
+                value={formData.especie}
+                onValueChange={(v) =>
+                  setFormData((p) => ({ ...p, especie: v }))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Seleccionar especie" />
+                </SelectTrigger>
+                <SelectContent>
+                  {ESPECIES_JUNIOR.map((e) => (
+                    <SelectItem key={e.especie} value={e.especie}>
+                      {e.especie} ({e.puntos} pts)
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input
+                value={formData.especie}
+                onChange={(e) =>
+                  setFormData((p) => ({ ...p, especie: e.target.value }))
+                }
+                placeholder="Ej. Marlin azul"
+              />
+            )}
+          </div>
+
+          {/* Peso / Longitud (PESAJE) */}
+          {formData.tipo === "PESAJE" && !isJunior && (
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Peso (lb)</Label>
+                <Input
+                  type="number"
+                  value={formData.peso_lb}
+                  onChange={(e) =>
+                    setFormData((p) => ({ ...p, peso_lb: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Longitud (in)</Label>
+                <Input
+                  type="number"
+                  value={formData.longitud_in}
+                  onChange={(e) =>
+                    setFormData((p) => ({
+                      ...p,
+                      longitud_in: e.target.value,
+                    }))
+                  }
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Tag (LIBERACION) */}
+          {formData.tipo === "LIBERACION" && !isJunior && (
+            <div className="flex items-center space-x-2">
+              <Checkbox
+                id="tag-manual"
+                checked={formData.tag}
+                onCheckedChange={(c) =>
+                  setFormData((p) => ({ ...p, tag: !!c }))
+                }
+              />
+              <Label htmlFor="tag-manual">¿Llevaba TAG? (+10 pts)</Label>
+            </div>
+          )}
+
+          {/* Puntos */}
+          <div className="space-y-2">
+            <Label>Puntos *</Label>
+            <Input
+              type="number"
+              value={formData.puntos}
+              onChange={(e) =>
+                setFormData((p) => ({ ...p, puntos: e.target.value }))
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              Calculado automáticamente. Puedes ajustarlo si es necesario.
+            </p>
+          </div>
+
+          {/* Media opcional */}
+          <div className="space-y-2">
+            <Label>Foto/Video (opcional)</Label>
+            <MultiMediaUploader
+              files={mediaFiles}
+              onFilesChange={setMediaFiles}
+              maxFiles={5}
+            />
+          </div>
+
+          {/* Motivo */}
+          <div className="space-y-2">
+            <Label>Motivo de captura manual *</Label>
+            <Textarea
+              value={formData.motivo}
+              onChange={(e) =>
+                setFormData((p) => ({ ...p, motivo: e.target.value }))
+              }
+              placeholder="Ej. El equipo no pudo registrarla por falla en la app, validada presencialmente en báscula..."
+              rows={3}
+            />
+            <p className="text-xs text-muted-foreground">
+              Quedará en el log de auditoría.
+            </p>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              disabled={loading}
+            >
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={loading}>
+              {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
+              Registrar y publicar
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

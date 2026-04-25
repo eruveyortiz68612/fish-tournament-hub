@@ -10,8 +10,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { toast } from "sonner";
 import { CapturaReview } from "@/components/jueceo/CapturaReview";
+import { CapturaManualDialog } from "@/components/jueceo/CapturaManualDialog";
 import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
-import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User, Plus } from "lucide-react";
 
 const Jueceo = () => {
   const [capturasReportadas, setCapturasReportadas] = useState<any[]>([]);
@@ -24,6 +26,7 @@ const Jueceo = () => {
   const [loading, setLoading] = useState(true);
   const [selectedCaptura, setSelectedCaptura] = useState<any | null>(null);
   const [detailTab, setDetailTab] = useState<"pendientes" | "aprobadas" | "rechazadas">("pendientes");
+  const [manualOpen, setManualOpen] = useState(false);
 
   useEffect(() => {
     checkAccess();
@@ -396,7 +399,17 @@ const Jueceo = () => {
             )}
           </TabsContent>
 
-          <TabsContent value="aprobadas">
+          <TabsContent value="aprobadas" className="space-y-4">
+            <div className="flex justify-end">
+              <Button
+                onClick={() => setManualOpen(true)}
+                disabled={selectedTorneoId === "todos"}
+                title={selectedTorneoId === "todos" ? "Selecciona un torneo primero" : ""}
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Captura manual
+              </Button>
+            </div>
             {renderCapturasAgrupadas(
               capturasPublicadas,
               "aprobadas",
@@ -523,6 +536,14 @@ const Jueceo = () => {
           </DialogContent>
         </Dialog>
       )}
+
+      <CapturaManualDialog
+        open={manualOpen}
+        onOpenChange={setManualOpen}
+        torneo={getTorneo(selectedTorneoId) || torneos.find(t => t.activo && !t.finalizado)}
+        equipos={equipos}
+        onSuccess={fetchData}
+      />
     </Layout>
   );
 };
