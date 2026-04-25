@@ -274,7 +274,7 @@ const Jueceo = () => {
               <TableHead>Tipo</TableHead>
               <TableHead className="hidden md:table-cell">Equipo</TableHead>
               <TableHead className="hidden lg:table-cell">Participante</TableHead>
-              <TableHead className="hidden md:table-cell">Fecha</TableHead>
+              <TableHead className="hidden md:table-cell">Fecha y hora</TableHead>
               <TableHead className="text-right">
                 {tab === "rechazadas" ? "Motivo" : "Puntos"}
               </TableHead>
