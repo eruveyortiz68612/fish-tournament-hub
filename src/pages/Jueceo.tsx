@@ -26,6 +26,7 @@ const Jueceo = () => {
   const [loading, setLoading] = useState(true);
   const [selectedCaptura, setSelectedCaptura] = useState<any | null>(null);
   const [detailTab, setDetailTab] = useState<"pendientes" | "aprobadas" | "rechazadas">("pendientes");
+  const [manualOpen, setManualOpen] = useState(false);
 
   useEffect(() => {
     checkAccess();
