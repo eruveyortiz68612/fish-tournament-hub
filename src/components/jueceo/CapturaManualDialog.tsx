@@ -29,9 +29,15 @@ interface CapturaManualDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   torneo: any;
-  equipos: { id: string; nombre: string }[];
   onSuccess: () => void;
 }
+
+type ParticipanteItem = {
+  id: string;
+  nombre: string;
+  equipo_id: string;
+  equipo_nombre: string;
+};
 
 const calcularPuntosManual = (
   modalidad: string | undefined,
