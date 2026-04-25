@@ -399,7 +399,17 @@ const Jueceo = () => {
             )}
           </TabsContent>
 
-          <TabsContent value="aprobadas">
+          <TabsContent value="aprobadas" className="space-y-4">
+            <div className="flex justify-end">
+              <Button
+                onClick={() => setManualOpen(true)}
+                disabled={selectedTorneoId === "todos"}
+                title={selectedTorneoId === "todos" ? "Selecciona un torneo primero" : ""}
+              >
+                <Plus className="h-4 w-4 mr-2" />
+                Captura manual
+              </Button>
+            </div>
             {renderCapturasAgrupadas(
               capturasPublicadas,
               "aprobadas",
