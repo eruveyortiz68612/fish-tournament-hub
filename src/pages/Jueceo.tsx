@@ -215,7 +215,7 @@ const Jueceo = () => {
                       <TableRow>
                         <TableHead>Especie</TableHead>
                         <TableHead>Tipo</TableHead>
-                        <TableHead className="hidden md:table-cell">Fecha</TableHead>
+                        <TableHead className="hidden md:table-cell">Fecha y hora</TableHead>
                         <TableHead className="text-right">Puntos</TableHead>
                         <TableHead className="w-8"></TableHead>
                       </TableRow>
