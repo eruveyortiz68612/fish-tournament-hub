@@ -1,55 +1,38 @@
+## Aclaración importante
 
+La **modalidad de participación** (muro / lancha) NO se guarda por participante — se guarda **a nivel inscripción** (`inscripciones.modalidad_participacion`), una sola por equipo JUNIOR. Esto es así porque toda la familia/equipo participa en la misma modalidad. El cambio será uno por equipo, no por persona.
 
-## Problema
+Si lo que necesitas es algo diferente (modalidad por niño individual cuando hay varios hijos), avísame y rediseño — pero implicaría cambio de esquema de BD.
 
-En el modal de detalle de un equipo JUNIOR, la sección titulada **"Participantes"** lista a TODOS los registros de `participantes`, incluyendo al **Adulto Responsable** (ej: tu screenshot muestra "Aureo Lara Valerio - Adulto Responsable" junto al hijo).
+## Cambio propuesto
 
-El conteo principal y la lista de la tabla principal ya excluyen al responsable correctamente vía `getDisplayCount` / `getDisplayNombre`, pero el modal no aplica el mismo filtro.
+Solo aplica a **torneos JUNIOR** y solo visible para **Admins**.
 
-## Cambio a realizar
+### Ubicación
+`src/pages/Equipos.tsx` — modal de detalle del equipo, dentro del bloque "Información de Inscripción" (líneas 452-498), agregar al lado del método de pago un campo editable de modalidad.
 
-Archivo: `src/pages/Equipos.tsx` — sección "Participantes" del modal (líneas 593-628).
+### UI nueva
+- Mostrar fila adicional "Modalidad de Participación" con valor actual (muro / lancha / no definida).
+- Si el usuario es Admin (`canRefund` ya implica ADMIN o FINANZAS — usaré `hasRole(ADMIN)` específicamente o reutilizo la check existente) Y el equipo es JUNIOR, junto al texto aparece un botón "Editar".
+- Al pulsar, se reemplaza por un `Select` con opciones: **Pesca desde muro** / **Pesca desde lancha** + botones Guardar / Cancelar.
+- Al guardar:
+  1. `UPDATE inscripciones SET modalidad_participacion='muro'|'lancha' WHERE id=...` vía supabase client (RLS ya permite a Admin actualizar inscripciones).
+  2. Insertar registro en `audit_log` con `accion='CAMBIO_MODALIDAD_PARTICIPACION'`, entidad `inscripciones`, valor anterior y nuevo.
+  3. Toast de éxito y refrescar `equipos`/`inscripciones` para que el cambio se refleje en el modal y en el Leaderboard JUNIOR (que filtra por modalidad).
 
-### Lógica nueva
-1. Detectar si el equipo abierto es JUNIOR (reusar `isEquipoJunior(selectedEquipo.id)`).
-2. Si es JUNIOR → filtrar `participantes` para incluir solo `es_responsable === false`.
-3. Si NO es JUNIOR (MARLIN/SABALO) → mantener comportamiento actual (mostrar todos los integrantes del equipo, ya que no existe rol "responsable" separado).
-4. El título y el contador usan la lista filtrada: `Participantes (N)` donde N = solo participantes reales.
+### Detalles técnicos
+- Reutilizar `MODALIDADES_PARTICIPACION_JUNIOR` de `src/lib/torneoConfig.ts` para las opciones del select.
+- Verificación de rol: agregar `const [isAdmin, setIsAdmin] = useState(false)` con check a `user_roles` (similar a como ya se hace `canRefund`), o reusar `canRefund` si confirmo que solo se setea para ADMIN. Reviso: actualmente `canRefund` se setea para ADMIN y FINANZAS. Para esta acción específica solo quiero ADMIN, así que añado nuevo flag `isAdmin`.
+- El campo "Modalidad de Participación" siempre se muestra en lectura para JUNIOR (incluso a no-admins), pero solo Admin ve el botón Editar.
+- No bloquear cambios aunque el torneo esté finalizado (es un dato de registro, no operativo) — pero sí mostrar advertencia visual si el torneo ya tiene capturas publicadas para esa modalidad.
 
-### Resultado esperado en el screenshot
-- Antes: `Participantes (2)` → Julio Francisco Lara Reyes + Aureo Lara Valerio (Adulto Responsable)
-- Después: `Participantes (1)` → solo Julio Francisco Lara Reyes
+### Fuera de alcance
+- No se cambia el esquema de BD.
+- No se permite cambiar la modalidad por participante individual (no existe el campo).
+- No se modifica MARLIN/SABALO (no tienen modalidad de participación).
+- No se modifica la edición de otros campos de la inscripción (total, método de pago, etc.).
 
-El Adulto Responsable seguirá visible en la sección superior del modal ("Adulto Responsable: Aureo Lara Valerio"), por lo que no se pierde información — solo deja de duplicarse.
-
-## Detalles técnicos
-
-```tsx
-// Reemplazar bloque líneas 593-628
-{(() => {
-  const allParts = selectedEquipo.participantes || [];
-  const isJunior = isEquipoJunior(selectedEquipo.id);
-  const visibles = isJunior 
-    ? allParts.filter((p: any) => !p.es_responsable) 
-    : allParts;
-  
-  if (visibles.length === 0) return null;
-  
-  return (
-    <>
-      <Separator />
-      <div>
-        <h4>Participantes ({visibles.length})</h4>
-        <Table>... map sobre `visibles` ...</Table>
-      </div>
-    </>
-  );
-})()}
-```
-
-## Fuera de alcance
-
-- No se modifica la BD ni el modelo de datos.
-- No se modifican equipos MARLIN/SABALO (siguen viendo a todos sus integrantes).
-- No se modifica la lista principal (ya estaba correcta).
-
+### Resultado esperado
+- En equipos JUNIOR el modal mostrará "Modalidad: Pesca desde muro" o "Pesca desde lancha".
+- Admin verá botón "Editar" → cambia y guarda → se refleja en Leaderboard JUNIOR (que ya filtra por modalidad).
+- Audit log registra cada cambio para trazabilidad.
