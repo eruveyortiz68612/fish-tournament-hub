@@ -441,6 +441,25 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                       </FormItem>
                     )}
                   />
+                  <FormField
+                    control={form.control}
+                    name="comentario_juez"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Comentario del juez (opcional)</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Si ajustaste peso, longitud o puntos respecto a lo reportado, explica brevemente el motivo (ej. 'Peso confirmado por video: 320 lb en lugar de 350')"
+                            {...field}
+                            value={field.value || ""}
+                            maxLength={500}
+                            rows={3}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
                 </>
               ) : (
                 <FormField
