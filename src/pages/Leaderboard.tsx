@@ -508,7 +508,7 @@ const Leaderboard = () => {
                 Clasificación General
               </CardTitle>
               <CardDescription>
-                Click en un equipo para ver sus capturas
+                Puntos totales por equipo
               </CardDescription>
             </CardHeader>
             <CardContent>
