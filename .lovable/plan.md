@@ -1,46 +1,49 @@
-## Problema
+## Problema confirmado
 
-En el módulo de **Jueceo** (`/jueceo`), la tabla y el modal de detalle solo muestran el **nombre del equipo** pero no el nombre del **participante** que reportó la captura. Esto es especialmente útil en torneos JUNIOR donde varios hijos pertenecen al mismo equipo familiar.
+Análisis de la BD revela **3 capturas sin ningún archivo** en el torneo activo (rechazadas por jueces con "no hay imagen") y **todas las capturas con `media_url = NULL`** aunque sí tengan registros en `captura_media`.
 
-## Datos disponibles
+Causas raíz en `src/pages/RegistrarCaptura.tsx`:
 
-La tabla `capturas` ya tiene la columna `participante_id` (uuid, nullable) que apunta a `participantes.id`. Solo hay que cargarla y mostrarla.
+1. **Falla silenciosa**: Si `supabase.storage.upload()` falla (timeout móvil, video pesado), el loop hace `console.error` + `continue`, luego solo muestra `toast.warning`. La captura ya quedó en DB sin media y el usuario no entiende el problema.
+2. **UPDATE bloqueado por RLS**: El `update({ media_url })` después del primer upload falla silenciosamente porque la política de `capturas` solo permite UPDATE a JUEZ/OPERACIONES/ADMIN, no al usuario que la creó.
+3. **Sin reintentos**: Un solo intento de upload; en redes inestables = captura sin foto.
+4. **Sin rollback**: Si todos los uploads fallan, la captura queda huérfana en la BD (basura para los jueces).
 
-## Cambios
+## Cambios propuestos
 
-**Archivo único: `src/pages/Jueceo.tsx`**
+### 1. `src/pages/RegistrarCaptura.tsx` — flujo de subida robusto
 
-### 1. Cargar participantes junto con equipos
-En `fetchData` (línea 79), agregar una query a `participantes` (id, nombre) y guardarla en estado `participantes`.
+- **Subir archivos PRIMERO, insertar captura DESPUÉS**: Cambiar el orden para que la captura solo se inserte si al menos un archivo se subió correctamente. Evita capturas huérfanas sin media.
+- **Reintentos con backoff**: Wrapper `uploadWithRetry()` que reintenta hasta 3 veces con delay creciente (1s, 2s, 4s) ante errores de red.
+- **Tracking de fallos**: Contador `failedUploads` y array `failedFiles`. Si TODOS fallan → no insertar captura, mostrar error claro y mantener archivos en el form para reintentar. Si fallan algunos → insertar captura con los que sí subieron y avisar específicamente cuáles fallaron.
+- **Mover update de `media_url` a un trigger DB** (ver paso 3) — eliminar el UPDATE desde cliente que falla por RLS.
+- **Mejorar mensajes**: Toast con `duration: 8000` y descripción específica (`"3 de 5 archivos subidos. Vuelve a intentar con los 2 restantes"`).
 
-```ts
-const [capturasData, equiposData, participantesData] = await Promise.all([
-  capturasQ,
-  supabase.from("equipos").select("id, nombre"),
-  supabase.from("participantes").select("id, nombre"),
-]);
-setParticipantes(participantesData.data || []);
-```
+### 2. Migración SQL — política RLS y trigger para `media_url`
 
-Agregar helper `getParticipante(id)` similar a `getEquipo`.
+Crear migración con:
+- **Política UPDATE limitada en `capturas`**: Permitir al creador del equipo actualizar SOLO el campo `media_url` mientras la captura esté en estado `REPORTADO`. Alternativa más simple y preferible:
+- **Trigger en `captura_media`**: `AFTER INSERT` que hace `UPDATE capturas SET media_url = NEW.media_url WHERE id = NEW.captura_id AND media_url IS NULL`. Así se mantiene el campo legacy sincronizado sin depender del cliente y sin abrir RLS.
+- **Backfill**: `UPDATE capturas SET media_url = (primer media_url de captura_media)` para corregir los registros actuales.
 
-### 2. Tabla — nueva columna "Participante"
-En `renderCapturaTable` (líneas 133-180):
-- Agregar `<TableHead className="hidden lg:table-cell">Participante</TableHead>` después de "Equipo".
-- Agregar `<TableCell>` con el nombre del participante (o "—" si no hay `participante_id`).
+### 3. Manejo offline ya está bien
 
-### 3. Modal de detalle — agregar campo "Participante"
-En el bloque de info del modal (líneas 333-342, grid de 2 columnas con Equipo y Torneo):
-- Cambiar a grid de 3 columnas o agregar una fila con "Participante".
-- Mostrar `getParticipante(selectedCaptura.participante_id)?.nombre || "—"`.
+El path offline (`saveOfflineCaptura` + sync queue en `offlineDB.ts`) ya maneja la subida diferida correctamente, no requiere cambios.
 
-### 4. CapturaReview component
-En `src/components/jueceo/CapturaReview.tsx` (líneas 234-243):
-- Aceptar prop opcional `participante` y mostrarlo en el bloque de info del equipo.
-- Pasar el participante desde `Jueceo.tsx` cuando se abre el modal de "pendientes".
+### 4. UI feedback durante subida
 
-## Fuera de alcance
+- Mostrar progreso por archivo en `MultiMediaUploader` (estado `uploading | success | failed` por cada media).
+- Botón "Reintentar archivos fallidos" si hay algunos en estado `failed`.
 
-- No se modifica la BD ni RLS (la columna `participante_id` ya existe y los jueces ya pueden leer `participantes` por su política).
-- No se modifica la lógica de validación/aprobación/rechazo de capturas.
-- Si una captura no tiene `participante_id` asignado (capturas viejas o de equipos MARLIN donde no se captura el dato), se muestra "—" sin romper nada.
+## Archivos a editar
+
+- `src/pages/RegistrarCaptura.tsx` — refactor del `handleSubmit` con upload-first + retries + tracking.
+- `src/components/captura/MultiMediaUploader.tsx` — añadir estado `uploadStatus` por archivo y prop opcional para mostrarlo.
+- Nueva migración SQL — trigger para sincronizar `media_url` + backfill.
+
+## Resultado esperado
+
+- Cero capturas con `media_count = 0` (no se inserta captura si no hay al menos un archivo subido).
+- `media_url` siempre poblado cuando hay media (vía trigger).
+- Usuario ve exactamente qué archivos fallaron y puede reintentar sin perder la captura.
+- Resiliente a redes móviles inestables (torneos en sitio).
