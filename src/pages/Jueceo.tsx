@@ -454,8 +454,7 @@ const Jueceo = () => {
               <DialogTitle className="flex items-center gap-2">
                 {selectedCaptura.especie}
                 <Badge variant="outline">{selectedCaptura.tipo}</Badge>
-                {detailTab === "aprobadas" && <Badge className="bg-success">Aprobada</Badge>}
-                {detailTab === "rechazadas" && <Badge variant="destructive">Rechazada</Badge>}
+                <Badge className="bg-success">Aprobada</Badge>
               </DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
@@ -512,12 +511,8 @@ const Jueceo = () => {
                 )}
               </div>
 
-              {detailTab === "rechazadas" && selectedCaptura.motivo_rechazo && (
-                <div className="p-3 bg-destructive/10 rounded-lg">
-                  <p className="text-sm font-medium mb-1">Motivo del rechazo:</p>
-                  <p className="text-sm text-muted-foreground">{selectedCaptura.motivo_rechazo}</p>
-                </div>
-              )}
+
+
 
               <p className="text-xs text-muted-foreground">
                 Reportada: {new Date(selectedCaptura.created_at).toLocaleDateString('es-ES', {
