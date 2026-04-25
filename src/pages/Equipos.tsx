@@ -25,9 +25,54 @@ const Equipos = () => {
   const [selectedEquipo, setSelectedEquipo] = useState<any | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [canRefund, setCanRefund] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
   const [resendingPayLink, setResendingPayLink] = useState(false);
+  const [editingModalidad, setEditingModalidad] = useState(false);
+  const [newModalidad, setNewModalidad] = useState<string>("");
+  const [savingModalidad, setSavingModalidad] = useState(false);
   const navigate = useNavigate();
+
+  const handleSaveModalidad = async (inscripcionId: string, prevValue: string | null) => {
+    if (!newModalidad || newModalidad === prevValue) {
+      setEditingModalidad(false);
+      return;
+    }
+    setSavingModalidad(true);
+    try {
+      const { error } = await supabase
+        .from("inscripciones")
+        .update({ modalidad_participacion: newModalidad })
+        .eq("id", inscripcionId);
+      if (error) throw error;
+
+      // Audit log (best-effort, no bloquea)
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        await supabase.from("audit_log").insert({
+          accion: "CAMBIO_MODALIDAD_PARTICIPACION",
+          entidad: "inscripciones",
+          entidad_id: inscripcionId,
+          actor_id: user?.id,
+          detalles_json: { anterior: prevValue, nuevo: newModalidad },
+        });
+      } catch (auditErr) {
+        console.warn("No se pudo registrar audit_log:", auditErr);
+      }
+
+      toast.success("Modalidad de participación actualizada");
+      setEditingModalidad(false);
+      // Refrescar datos
+      await fetchEquipos(selectedTorneoId);
+      // Actualizar referencia local del equipo abierto para reflejo inmediato
+      setSelectedEquipo((prev: any) => prev ? { ...prev } : prev);
+    } catch (e: any) {
+      console.error("Error actualizando modalidad:", e);
+      toast.error(e.message || "No se pudo actualizar la modalidad");
+    } finally {
+      setSavingModalidad(false);
+    }
+  };
 
   const handleResendPaymentLink = async (inscripcion: any) => {
     if (!inscripcion?.id) return;
@@ -95,6 +140,7 @@ const Equipos = () => {
       }
 
       setCanRefund(!!roles?.some(r => ["ADMIN", "FINANZAS"].includes(r.role)));
+      setIsAdmin(!!roles?.some(r => r.role === "ADMIN"));
 
       await fetchTorneos();
       fetchEquipos("todos");
@@ -497,7 +543,68 @@ const Equipos = () => {
                         </div>
                       </div>
 
-                      {/* Pollas seleccionadas */}
+                      {/* Modalidad de Participación (solo JUNIOR) */}
+                      {selectedInscripcion.torneos?.modalidad === 'JUNIOR' && (
+                        <div className="mt-4 p-3 rounded-md border bg-muted/30">
+                          <div className="flex items-start justify-between gap-3 flex-wrap">
+                            <div className="flex items-start space-x-3">
+                              <Trophy className="h-5 w-5 text-muted-foreground mt-0.5" />
+                              <div>
+                                <p className="text-sm font-medium">Modalidad de Participación</p>
+                                {!editingModalidad ? (
+                                  <p className="text-sm text-muted-foreground">
+                                    {selectedInscripcion.modalidad_participacion === 'muro'
+                                      ? 'Pesca desde muro'
+                                      : selectedInscripcion.modalidad_participacion === 'lancha'
+                                      ? 'Pesca desde lancha'
+                                      : 'No definida'}
+                                  </p>
+                                ) : (
+                                  <div className="mt-2 flex items-center gap-2 flex-wrap">
+                                    <Select value={newModalidad} onValueChange={setNewModalidad}>
+                                      <SelectTrigger className="w-[200px]">
+                                        <SelectValue placeholder="Selecciona modalidad" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="muro">Pesca desde muro</SelectItem>
+                                        <SelectItem value="lancha">Pesca desde lancha</SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                    <Button
+                                      size="sm"
+                                      onClick={() => handleSaveModalidad(selectedInscripcion.id, selectedInscripcion.modalidad_participacion)}
+                                      disabled={savingModalidad || !newModalidad}
+                                    >
+                                      {savingModalidad ? <Loader2 className="h-4 w-4 animate-spin" /> : "Guardar"}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => setEditingModalidad(false)}
+                                      disabled={savingModalidad}
+                                    >
+                                      Cancelar
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            {isAdmin && !editingModalidad && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setNewModalidad(selectedInscripcion.modalidad_participacion || "");
+                                  setEditingModalidad(true);
+                                }}
+                              >
+                                Editar
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       {selectedInscripcion.inscripcion_pollas && selectedInscripcion.inscripcion_pollas.length > 0 && (
                         <div className="mt-4">
                           <p className="text-sm font-medium mb-2">Pollas Seleccionadas:</p>
