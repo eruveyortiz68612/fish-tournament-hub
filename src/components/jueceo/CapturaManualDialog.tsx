@@ -275,7 +275,7 @@ export function CapturaManualDialog({
         actor_id: user.id,
         detalles_json: {
           motivo: formData.motivo,
-          equipo_id: formData.equipo_id,
+          equipo_id: equipoIdFinal,
           torneo_id: torneo.id,
           especie: formData.especie,
           puntos: puntosFinal,
