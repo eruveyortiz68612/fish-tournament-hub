@@ -39,10 +39,14 @@ const Jueceo = () => {
     }
   }, [selectedTorneoId, torneos]);
 
+  const [hasAccess, setHasAccess] = useState<boolean | null>(null);
+
   const checkAccess = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       toast.error("Debes iniciar sesión");
+      setHasAccess(false);
+      window.location.href = "/auth";
       return;
     }
 
@@ -51,13 +55,18 @@ const Jueceo = () => {
       .select("role")
       .eq("user_id", user.id);
 
-    const hasAccess = roles?.some(r => 
+    const allowed = roles?.some(r =>
       r.role === "JUEZ" || r.role === "OPERACIONES" || r.role === "ADMIN"
-    );
-    
-    if (!hasAccess) {
+    ) ?? false;
+
+    if (!allowed) {
       toast.error("No tienes permisos para acceder a esta página");
+      setHasAccess(false);
+      window.location.href = "/";
+      return;
     }
+
+    setHasAccess(true);
   };
 
   const fetchTorneos = async () => {
@@ -168,17 +177,18 @@ const Jueceo = () => {
       <Card>
         <Accordion type="multiple" className="w-full px-4">
           {gruposArr.map((g) => {
-            const participanteNombre =
-              getParticipante(g.participanteId)?.nombre || "Sin participante asignado";
             const equipoNombre = getEquipo(g.equipoId)?.nombre || "—";
+            const participanteData = getParticipante(g.participanteId);
+            const tituloPrincipal = participanteData?.nombre || equipoNombre;
+            const subtitulo = participanteData?.nombre ? equipoNombre : "Sin participante asignado";
             return (
               <AccordionItem key={g.key} value={g.key}>
                 <AccordionTrigger className="hover:no-underline">
                   <div className="flex items-center gap-3 flex-1 text-left">
                     <User className="h-4 w-4 text-muted-foreground shrink-0" />
                     <div className="flex-1 min-w-0">
-                      <div className="font-semibold truncate">{participanteNombre}</div>
-                      <div className="text-xs text-muted-foreground truncate">{equipoNombre}</div>
+                      <div className="font-semibold truncate">{tituloPrincipal}</div>
+                      <div className="text-xs text-muted-foreground truncate">{subtitulo}</div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0 mr-2">
                       <Badge variant="secondary">
