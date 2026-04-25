@@ -170,16 +170,12 @@ export function CapturaManualDialog({
       toast.error("No hay torneo seleccionado");
       return;
     }
-    if (!formData.equipo_id) {
-      toast.error("Selecciona un equipo");
+    if (!formData.participante_id || !selectedParticipante) {
+      toast.error("Selecciona el participante");
       return;
     }
     if (!formData.especie) {
       toast.error("Especifica la especie");
-      return;
-    }
-    if (isJunior && participantesEquipo.length > 0 && !formData.participante_id) {
-      toast.error("Selecciona el participante");
       return;
     }
     if (!formData.motivo.trim()) {
@@ -196,9 +192,10 @@ export function CapturaManualDialog({
       } = await supabase.auth.getUser();
       if (!user) throw new Error("No autenticado");
 
-      const participanteIdFinal = isJunior
-        ? formData.participante_id || participantesEquipo[0]?.id || null
-        : null;
+      const equipoIdFinal = selectedParticipante.equipo_id;
+      // En MARLIN/SABALO la captura es del equipo (no se asigna participante);
+      // en JUNIOR sí se guarda el participante específico.
+      const participanteIdFinal = isJunior ? formData.participante_id : null;
 
       // 1) Subir media (si hay)
       const uploadedFiles: { fileName: string; mediaFile: MediaFile }[] = [];
