@@ -122,6 +122,117 @@ const Jueceo = () => {
     fetchData();
   };
 
+  const renderCapturasAgrupadas = (
+    capturas: any[],
+    tab: "pendientes" | "aprobadas",
+    emptyIcon: React.ReactNode,
+    emptyTitle: string,
+  ) => {
+    if (capturas.length === 0) {
+      return (
+        <Card>
+          <CardContent className="py-12 text-center">
+            {emptyIcon}
+            <h3 className="text-xl font-semibold mb-2">{emptyTitle}</h3>
+          </CardContent>
+        </Card>
+      );
+    }
+
+    // Agrupar por participante_id (null => "sin-participante")
+    const grupos = new Map<string, { participanteId: string | null; capturas: any[] }>();
+    capturas.forEach((c) => {
+      const key = c.participante_id || "sin-participante";
+      if (!grupos.has(key)) {
+        grupos.set(key, { participanteId: c.participante_id || null, capturas: [] });
+      }
+      grupos.get(key)!.capturas.push(c);
+    });
+
+    let gruposArr = Array.from(grupos.entries()).map(([key, g]) => {
+      const totalPuntos = g.capturas.reduce((sum, c) => sum + (c.puntos ?? 0), 0);
+      const equipoId = g.capturas[0]?.equipo_id;
+      return { key, ...g, totalPuntos, equipoId };
+    });
+
+    if (tab === "pendientes") {
+      gruposArr.sort((a, b) => b.capturas.length - a.capturas.length);
+    } else {
+      gruposArr.sort((a, b) => b.totalPuntos - a.totalPuntos);
+    }
+
+    return (
+      <Card>
+        <Accordion type="multiple" className="w-full px-4">
+          {gruposArr.map((g) => {
+            const participanteNombre =
+              getParticipante(g.participanteId)?.nombre || "Sin participante asignado";
+            const equipoNombre = getEquipo(g.equipoId)?.nombre || "—";
+            return (
+              <AccordionItem key={g.key} value={g.key}>
+                <AccordionTrigger className="hover:no-underline">
+                  <div className="flex items-center gap-3 flex-1 text-left">
+                    <User className="h-4 w-4 text-muted-foreground shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="font-semibold truncate">{participanteNombre}</div>
+                      <div className="text-xs text-muted-foreground truncate">{equipoNombre}</div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 mr-2">
+                      <Badge variant="secondary">
+                        {g.capturas.length} {g.capturas.length === 1 ? "captura" : "capturas"}
+                      </Badge>
+                      {tab === "aprobadas" && (
+                        <Badge className="bg-primary text-primary-foreground">
+                          {g.totalPuntos} pts
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Especie</TableHead>
+                        <TableHead>Tipo</TableHead>
+                        <TableHead className="hidden md:table-cell">Fecha</TableHead>
+                        <TableHead className="text-right">Puntos</TableHead>
+                        <TableHead className="w-8"></TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {g.capturas.map((captura) => (
+                        <TableRow
+                          key={captura.id}
+                          className="cursor-pointer"
+                          onClick={() => handleRowClick(captura, tab)}
+                        >
+                          <TableCell className="font-medium">{captura.especie}</TableCell>
+                          <TableCell>
+                            <Badge variant="outline" className="text-xs">{captura.tipo}</Badge>
+                          </TableCell>
+                          <TableCell className="hidden md:table-cell text-muted-foreground">
+                            {formatFecha(captura.created_at)}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <span className="font-semibold text-primary">{captura.puntos ?? 0} pts</span>
+                          </TableCell>
+                          <TableCell>
+                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </AccordionContent>
+              </AccordionItem>
+            );
+          })}
+        </Accordion>
+      </Card>
+    );
+  };
+
   const renderCapturaTable = (capturas: any[], tab: "pendientes" | "aprobadas" | "rechazadas", emptyIcon: React.ReactNode, emptyTitle: string) => {
     if (capturas.length === 0) {
       return (
