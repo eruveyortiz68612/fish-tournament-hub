@@ -17,6 +17,7 @@ const Jueceo = () => {
   const [capturasPublicadas, setCapturasPublicadas] = useState<any[]>([]);
   const [capturasRechazadas, setCapturasRechazadas] = useState<any[]>([]);
   const [equipos, setEquipos] = useState<any[]>([]);
+  const [participantes, setParticipantes] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
   const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   const [loading, setLoading] = useState(true);
@@ -76,9 +77,10 @@ const Jueceo = () => {
         capturasQ = capturasQ.eq("torneo_id", filter);
       }
 
-      const [capturasData, equiposData] = await Promise.all([
+      const [capturasData, equiposData, participantesData] = await Promise.all([
         capturasQ,
         supabase.from("equipos").select("id, nombre"),
+        supabase.from("participantes").select("id, nombre"),
       ]);
 
       if (capturasData.data) {
@@ -88,6 +90,7 @@ const Jueceo = () => {
       }
       
       setEquipos(equiposData.data || []);
+      setParticipantes(participantesData.data || []);
     } catch (error) {
       toast.error("Error al cargar datos");
     } finally {
@@ -96,6 +99,8 @@ const Jueceo = () => {
   };
 
   const getEquipo = (equipoId: string) => equipos.find(e => e.id === equipoId);
+  const getParticipante = (participanteId: string | null | undefined) =>
+    participanteId ? participantes.find(p => p.id === participanteId) : undefined;
   const getTorneo = (torneoId: string) => torneos.find(t => t.id === torneoId);
 
   const formatFecha = (fecha: string) => {
@@ -136,6 +141,7 @@ const Jueceo = () => {
               <TableHead>Especie</TableHead>
               <TableHead>Tipo</TableHead>
               <TableHead className="hidden md:table-cell">Equipo</TableHead>
+              <TableHead className="hidden lg:table-cell">Participante</TableHead>
               <TableHead className="hidden md:table-cell">Fecha</TableHead>
               <TableHead className="text-right">
                 {tab === "rechazadas" ? "Motivo" : "Puntos"}
@@ -156,6 +162,9 @@ const Jueceo = () => {
                 </TableCell>
                 <TableCell className="hidden md:table-cell text-muted-foreground">
                   {getEquipo(captura.equipo_id)?.nombre || "—"}
+                </TableCell>
+                <TableCell className="hidden lg:table-cell text-muted-foreground">
+                  {getParticipante(captura.participante_id)?.nombre || "—"}
                 </TableCell>
                 <TableCell className="hidden md:table-cell text-muted-foreground">
                   {formatFecha(captura.created_at)}
@@ -305,6 +314,7 @@ const Jueceo = () => {
             <CapturaReview
               captura={selectedCaptura}
               equipo={getEquipo(selectedCaptura.equipo_id)}
+              participante={getParticipante(selectedCaptura.participante_id)}
               torneo={getTorneo(selectedCaptura.torneo_id)}
               onSuccess={handleSuccess}
               embedded
@@ -330,10 +340,14 @@ const Jueceo = () => {
                 primaryMediaUrl={selectedCaptura.media_url}
               />
 
-              <div className="grid grid-cols-2 gap-4 p-4 bg-muted/50 rounded-lg">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4 bg-muted/50 rounded-lg">
                 <div>
                   <p className="text-sm font-medium text-muted-foreground">Equipo</p>
                   <p className="font-semibold">{getEquipo(selectedCaptura.equipo_id)?.nombre}</p>
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Participante</p>
+                  <p className="font-semibold">{getParticipante(selectedCaptura.participante_id)?.nombre || "—"}</p>
                 </div>
                 <div>
                   <p className="text-sm font-medium text-muted-foreground">Torneo</p>
