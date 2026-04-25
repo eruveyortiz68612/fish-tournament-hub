@@ -530,11 +530,7 @@ const Jueceo = () => {
                   <p className="text-sm text-muted-foreground whitespace-pre-wrap">{selectedCaptura.comentario_juez}</p>
                 </div>
               )}
-                  <div>
-                    <Badge className="bg-success">TAG</Badge>
-                  </div>
-                )}
-              </div>
+
 
 
 
