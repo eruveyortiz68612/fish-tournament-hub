@@ -447,8 +447,7 @@ const Leaderboard = () => {
 
               {/* 1st Place */}
               <div 
-                className="flex flex-col items-center -mt-6 cursor-pointer group"
-                onClick={() => handleEquipoClick(filteredEquipos[0])}
+                className="flex flex-col items-center -mt-6 group"
               >
                 <div className="relative">
                   <TeamAvatar
