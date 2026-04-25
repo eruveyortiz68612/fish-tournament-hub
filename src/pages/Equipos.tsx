@@ -25,9 +25,54 @@ const Equipos = () => {
   const [selectedEquipo, setSelectedEquipo] = useState<any | null>(null);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const [canRefund, setCanRefund] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
   const [resendingPayLink, setResendingPayLink] = useState(false);
+  const [editingModalidad, setEditingModalidad] = useState(false);
+  const [newModalidad, setNewModalidad] = useState<string>("");
+  const [savingModalidad, setSavingModalidad] = useState(false);
   const navigate = useNavigate();
+
+  const handleSaveModalidad = async (inscripcionId: string, prevValue: string | null) => {
+    if (!newModalidad || newModalidad === prevValue) {
+      setEditingModalidad(false);
+      return;
+    }
+    setSavingModalidad(true);
+    try {
+      const { error } = await supabase
+        .from("inscripciones")
+        .update({ modalidad_participacion: newModalidad })
+        .eq("id", inscripcionId);
+      if (error) throw error;
+
+      // Audit log (best-effort, no bloquea)
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        await supabase.from("audit_log").insert({
+          accion: "CAMBIO_MODALIDAD_PARTICIPACION",
+          entidad: "inscripciones",
+          entidad_id: inscripcionId,
+          actor_id: user?.id,
+          detalles_json: { anterior: prevValue, nuevo: newModalidad },
+        });
+      } catch (auditErr) {
+        console.warn("No se pudo registrar audit_log:", auditErr);
+      }
+
+      toast.success("Modalidad de participación actualizada");
+      setEditingModalidad(false);
+      // Refrescar datos
+      await fetchEquipos(selectedTorneoId);
+      // Actualizar referencia local del equipo abierto para reflejo inmediato
+      setSelectedEquipo((prev: any) => prev ? { ...prev } : prev);
+    } catch (e: any) {
+      console.error("Error actualizando modalidad:", e);
+      toast.error(e.message || "No se pudo actualizar la modalidad");
+    } finally {
+      setSavingModalidad(false);
+    }
+  };
 
   const handleResendPaymentLink = async (inscripcion: any) => {
     if (!inscripcion?.id) return;
