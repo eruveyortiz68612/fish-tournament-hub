@@ -219,7 +219,7 @@ export function CapturaManualDialog({
       const { data: captura, error: capErr } = await supabase
         .from("capturas")
         .insert({
-          equipo_id: formData.equipo_id,
+          equipo_id: equipoIdFinal,
           torneo_id: torneo.id,
           especie: formData.especie,
           tipo: formData.tipo,
