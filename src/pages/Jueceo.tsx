@@ -7,10 +7,11 @@ import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { toast } from "sonner";
 import { CapturaReview } from "@/components/jueceo/CapturaReview";
 import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
-import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler } from "lucide-react";
+import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User } from "lucide-react";
 
 const Jueceo = () => {
   const [capturasReportadas, setCapturasReportadas] = useState<any[]>([]);
