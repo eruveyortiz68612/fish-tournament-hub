@@ -140,6 +140,7 @@ const Equipos = () => {
       }
 
       setCanRefund(!!roles?.some(r => ["ADMIN", "FINANZAS"].includes(r.role)));
+      setIsAdmin(!!roles?.some(r => r.role === "ADMIN"));
 
       await fetchTorneos();
       fetchEquipos("todos");
