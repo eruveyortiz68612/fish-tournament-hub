@@ -543,7 +543,68 @@ const Equipos = () => {
                         </div>
                       </div>
 
-                      {/* Pollas seleccionadas */}
+                      {/* Modalidad de Participación (solo JUNIOR) */}
+                      {selectedInscripcion.torneos?.modalidad === 'JUNIOR' && (
+                        <div className="mt-4 p-3 rounded-md border bg-muted/30">
+                          <div className="flex items-start justify-between gap-3 flex-wrap">
+                            <div className="flex items-start space-x-3">
+                              <Trophy className="h-5 w-5 text-muted-foreground mt-0.5" />
+                              <div>
+                                <p className="text-sm font-medium">Modalidad de Participación</p>
+                                {!editingModalidad ? (
+                                  <p className="text-sm text-muted-foreground">
+                                    {selectedInscripcion.modalidad_participacion === 'muro'
+                                      ? 'Pesca desde muro'
+                                      : selectedInscripcion.modalidad_participacion === 'lancha'
+                                      ? 'Pesca desde lancha'
+                                      : 'No definida'}
+                                  </p>
+                                ) : (
+                                  <div className="mt-2 flex items-center gap-2 flex-wrap">
+                                    <Select value={newModalidad} onValueChange={setNewModalidad}>
+                                      <SelectTrigger className="w-[200px]">
+                                        <SelectValue placeholder="Selecciona modalidad" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="muro">Pesca desde muro</SelectItem>
+                                        <SelectItem value="lancha">Pesca desde lancha</SelectItem>
+                                      </SelectContent>
+                                    </Select>
+                                    <Button
+                                      size="sm"
+                                      onClick={() => handleSaveModalidad(selectedInscripcion.id, selectedInscripcion.modalidad_participacion)}
+                                      disabled={savingModalidad || !newModalidad}
+                                    >
+                                      {savingModalidad ? <Loader2 className="h-4 w-4 animate-spin" /> : "Guardar"}
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => setEditingModalidad(false)}
+                                      disabled={savingModalidad}
+                                    >
+                                      Cancelar
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            {isAdmin && !editingModalidad && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setNewModalidad(selectedInscripcion.modalidad_participacion || "");
+                                  setEditingModalidad(true);
+                                }}
+                              >
+                                Editar
+                              </Button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
                       {selectedInscripcion.inscripcion_pollas && selectedInscripcion.inscripcion_pollas.length > 0 && (
                         <div className="mt-4">
                           <p className="text-sm font-medium mb-2">Pollas Seleccionadas:</p>
