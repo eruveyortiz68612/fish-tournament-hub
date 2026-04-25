@@ -417,12 +417,24 @@ const Jueceo = () => {
       </div>
 
       {/* Detail Dialog */}
-      {selectedCaptura && detailTab === "pendientes" && (
+      {selectedCaptura && (detailTab === "pendientes" || detailTab === "rechazadas") && (
         <Dialog open={!!selectedCaptura} onOpenChange={handleDetailClose}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Revisar Captura</DialogTitle>
+              <DialogTitle className="flex items-center gap-2">
+                {detailTab === "rechazadas" ? "Reconsiderar Captura Rechazada" : "Revisar Captura"}
+                {detailTab === "rechazadas" && <Badge variant="destructive">Rechazada</Badge>}
+              </DialogTitle>
             </DialogHeader>
+            {detailTab === "rechazadas" && selectedCaptura.motivo_rechazo && (
+              <div className="p-3 bg-destructive/10 rounded-lg border border-destructive/20">
+                <p className="text-sm font-medium mb-1">Motivo del rechazo previo:</p>
+                <p className="text-sm text-muted-foreground">{selectedCaptura.motivo_rechazo}</p>
+                <p className="text-xs text-muted-foreground mt-2 italic">
+                  Si fue un error, puedes aprobarla manualmente abajo.
+                </p>
+              </div>
+            )}
             <CapturaReview
               captura={selectedCaptura}
               equipo={getEquipo(selectedCaptura.equipo_id)}
@@ -435,7 +447,7 @@ const Jueceo = () => {
         </Dialog>
       )}
 
-      {selectedCaptura && detailTab !== "pendientes" && (
+      {selectedCaptura && detailTab === "aprobadas" && (
         <Dialog open={!!selectedCaptura} onOpenChange={handleDetailClose}>
           <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
