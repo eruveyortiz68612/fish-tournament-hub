@@ -117,7 +117,14 @@ const Jueceo = () => {
   const getTorneo = (torneoId: string) => torneos.find(t => t.id === torneoId);
 
   const formatFecha = (fecha: string) => {
-    return new Date(fecha).toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    return new Date(fecha).toLocaleString('es-ES', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
   };
 
   const handleRowClick = (captura: any, tab: "pendientes" | "aprobadas" | "rechazadas") => {
@@ -208,7 +215,7 @@ const Jueceo = () => {
                       <TableRow>
                         <TableHead>Especie</TableHead>
                         <TableHead>Tipo</TableHead>
-                        <TableHead className="hidden md:table-cell">Fecha</TableHead>
+                        <TableHead className="hidden md:table-cell">Fecha y hora</TableHead>
                         <TableHead className="text-right">Puntos</TableHead>
                         <TableHead className="w-8"></TableHead>
                       </TableRow>
@@ -267,7 +274,7 @@ const Jueceo = () => {
               <TableHead>Tipo</TableHead>
               <TableHead className="hidden md:table-cell">Equipo</TableHead>
               <TableHead className="hidden lg:table-cell">Participante</TableHead>
-              <TableHead className="hidden md:table-cell">Fecha</TableHead>
+              <TableHead className="hidden md:table-cell">Fecha y hora</TableHead>
               <TableHead className="text-right">
                 {tab === "rechazadas" ? "Motivo" : "Puntos"}
               </TableHead>
