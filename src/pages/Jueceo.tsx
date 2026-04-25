@@ -388,7 +388,7 @@ const Jueceo = () => {
           </TabsList>
 
           <TabsContent value="pendientes">
-            {renderCapturaTable(
+            {renderCapturasAgrupadas(
               capturasReportadas,
               "pendientes",
               <Trophy className="h-16 w-16 mx-auto text-muted-foreground mb-4" />,
@@ -397,7 +397,7 @@ const Jueceo = () => {
           </TabsContent>
 
           <TabsContent value="aprobadas">
-            {renderCapturaTable(
+            {renderCapturasAgrupadas(
               capturasPublicadas,
               "aprobadas",
               <CheckCircle className="h-16 w-16 mx-auto text-muted-foreground mb-4" />,
