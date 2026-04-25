@@ -310,7 +310,7 @@ const Leaderboard = () => {
   const currentTorneoObj = torneos.find(t => t.id === selectedTorneo);
   const isJuniorTorneo = currentTorneoObj?.modalidad === 'JUNIOR';
   const filteredEquipos = (isJuniorTorneo && modalidadFilter !== 'todos')
-    ? equipos.filter(eq => inscripcionesMap.get(eq.id) === modalidadFilter)
+    ? equipos.filter(eq => inscripcionesMap.get(eq.equipo_id || eq.id) === modalidadFilter)
     : equipos;
 
   return (
