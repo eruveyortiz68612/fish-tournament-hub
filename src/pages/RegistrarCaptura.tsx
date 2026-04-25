@@ -232,6 +232,65 @@ export default function RegistrarCaptura() {
         return;
       }
 
+      // STEP 1: Upload all files FIRST (with retries) before inserting the captura.
+      // This prevents orphaned capturas with no media if uploads fail.
+      const uploadWithRetry = async (
+        path: string,
+        file: File,
+        maxAttempts = 3
+      ): Promise<{ success: boolean; error?: any }> => {
+        let lastError: any = null;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          try {
+            const { error } = await supabase.storage
+              .from('capturas')
+              .upload(path, file, { cacheControl: '3600', upsert: false });
+            if (!error) return { success: true };
+            lastError = error;
+            console.warn(`Upload attempt ${attempt}/${maxAttempts} failed for ${file.name}:`, error.message);
+          } catch (err) {
+            lastError = err;
+            console.warn(`Upload attempt ${attempt}/${maxAttempts} threw for ${file.name}:`, err);
+          }
+          if (attempt < maxAttempts) {
+            await new Promise(r => setTimeout(r, 1000 * Math.pow(2, attempt - 1)));
+          }
+        }
+        return { success: false, error: lastError };
+      };
+
+      const uploadResults: Array<{
+        mediaFile: MediaFile;
+        fileName: string;
+        success: boolean;
+      }> = [];
+
+      const baseTs = Date.now();
+      for (let i = 0; i < mediaFiles.length; i++) {
+        const mediaFile = mediaFiles[i];
+        const fileExt = (mediaFile.file.name.split('.').pop() || 'bin').toLowerCase();
+        const fileName = `${user.id}/${baseTs}_${i}.${fileExt}`;
+        const result = await uploadWithRetry(fileName, mediaFile.file);
+        uploadResults.push({
+          mediaFile,
+          fileName,
+          success: result.success,
+        });
+      }
+
+      const successfulUploads = uploadResults.filter(r => r.success);
+      const failedUploads = uploadResults.filter(r => !r.success);
+
+      // If ALL uploads failed → don't create captura, let user retry
+      if (successfulUploads.length === 0) {
+        toast.error("No se pudo subir ningún archivo", {
+          description: "Verifica tu conexión e intenta de nuevo. La captura no fue registrada.",
+          duration: 8000,
+        });
+        return;
+      }
+
+      // STEP 2: Now insert the captura, since at least one file uploaded
       const { data: captura, error: capturaError } = await supabase
         .from("capturas")
         .insert({
@@ -249,50 +308,43 @@ export default function RegistrarCaptura() {
         .select()
         .single();
 
-      if (capturaError) throw capturaError;
+      if (capturaError) {
+        // Roll back uploaded files so we don't leave orphans in storage
+        await Promise.all(
+          successfulUploads.map(r =>
+            supabase.storage.from('capturas').remove([r.fileName]).catch(() => null)
+          )
+        );
+        throw capturaError;
+      }
       insertedCapturaId = captura.id;
 
-      let allMediaUploaded = true;
-      for (let i = 0; i < mediaFiles.length; i++) {
-        const mediaFile = mediaFiles[i];
-        const fileExt = mediaFile.file.name.split('.').pop();
-        const fileName = `${user.id}/${Date.now()}_${i}.${fileExt}`;
-        
-        const { error: uploadError } = await supabase.storage
-          .from('capturas')
-          .upload(fileName, mediaFile.file);
-
-        if (uploadError) {
-          console.error("Error uploading file:", uploadError);
-          allMediaUploaded = false;
-          continue;
-        }
-
+      // STEP 3: Insert captura_media rows for the successful uploads.
+      // The DB trigger will sync `capturas.media_url` automatically.
+      for (const r of successfulUploads) {
         const { error: insertError } = await supabase
           .from('captura_media')
           .insert({
             captura_id: captura.id,
-            media_url: fileName,
-            media_type: mediaFile.type,
-            original_filename: mediaFile.file.name,
-            file_size_bytes: mediaFile.file.size,
-            original_date: mediaFile.originalDate?.toISOString() || null,
+            media_url: r.fileName,
+            media_type: r.mediaFile.type,
+            original_filename: r.mediaFile.file.name,
+            file_size_bytes: r.mediaFile.file.size,
+            original_date: r.mediaFile.originalDate?.toISOString() || null,
           });
-
         if (insertError) {
           console.error("Error inserting media record:", insertError);
         }
-
-        if (i === 0) {
-          await supabase
-            .from('capturas')
-            .update({ media_url: fileName })
-            .eq('id', captura.id);
-        }
       }
 
-      if (!allMediaUploaded) {
-        toast.warning("Algunos archivos no se pudieron subir, pero la captura fue registrada.");
+      if (failedUploads.length > 0) {
+        toast.warning(
+          `${successfulUploads.length} de ${mediaFiles.length} archivos subidos`,
+          {
+            description: `Captura registrada. ${failedUploads.length} archivo(s) no se pudieron subir: ${failedUploads.map(f => f.mediaFile.file.name).join(', ')}`,
+            duration: 10000,
+          }
+        );
       } else {
         toast.success("¡Captura registrada exitosamente! Está pendiente de validación.");
       }
