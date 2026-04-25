@@ -21,13 +21,17 @@ interface MultiMediaUploaderProps {
   onFilesChange: (files: MediaFile[]) => void;
   maxFiles?: number;
   disabled?: boolean;
+  showLabel?: boolean;
+  required?: boolean;
 }
 
 export function MultiMediaUploader({
   files,
   onFilesChange,
   maxFiles = 10,
-  disabled = false
+  disabled = false,
+  showLabel = true,
+  required = true,
 }: MultiMediaUploaderProps) {
   const [extracting, setExtracting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
