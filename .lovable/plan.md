@@ -1,35 +1,36 @@
 ## Objetivo
-En el módulo de Jueceo (`/jueceo`), agrupar las capturas por participante dentro de las pestañas **Pendientes** y **Aprobadas** para que el juez pueda revisar rápido cuántas capturas lleva cada persona y abrirlas una por una. La pestaña **Rechazadas** se queda como tabla plana (no aporta agrupar pescadores que ya no compiten).
+Permitir que **Nicolás Pérez Zepeda** acceda a la app usando las cuentas de Gabriel Castillo (con quien comparte email y teléfono en ambos equipos). Esto vincula sus dos registros de participante a los `user_id` ya existentes de Gabriel.
 
-## Cambios en `src/pages/Jueceo.tsx`
+## Contexto encontrado en BD
+| Participante | Email | Equipo | user_id actual | user_id destino (Gabriel) |
+|---|---|---|---|---|
+| Nicolás Pérez Zepeda (`e4946206...`) | perez.zepedaq5@gmail.com | 6e23ca25 | NULL | `604f01df-1ad8-4cac-99f6-ffdd3979277b` |
+| Nicolas perez zepeda (`bc34822f...`) | perez.zepeda15@gmail.com | 7d9ad05e | NULL | `690923e8-8b1d-4dcb-aa43-f6b79ad807e5` |
 
-### 1. Nueva función `renderCapturasAgrupadas`
-Agrupa las capturas por `participante_id` y las renderiza como acordeones colapsables (usando `@/components/ui/accordion`, ya disponible en el proyecto).
+## Cambios
 
-Cada grupo muestra en el header:
-- Nombre del participante (o "Sin participante asignado" si `participante_id` es null)
-- Nombre del equipo entre paréntesis
-- Badges de conteo: total de capturas y suma de puntos del grupo
+### 1. Insert/Update de datos (no es schema, va por `insert tool`)
+Dos `UPDATE` directos sobre `participantes`:
 
-Al expandir, muestra una mini-tabla con las columnas: Especie · Tipo · Fecha · Puntos · chevron, cada fila clickeable para abrir el modal de detalle ya existente (mismo `handleRowClick`).
+```sql
+UPDATE public.participantes
+   SET user_id = '604f01df-1ad8-4cac-99f6-ffdd3979277b'
+ WHERE id = 'e4946206-9e77-45cc-b1ed-7d2e390a4c19';
 
-### 2. Orden de los grupos
-- **Pendientes**: ordenados por número de capturas pendientes (más capturas primero) para priorizar revisiones masivas.
-- **Aprobadas**: ordenados por puntos totales descendente, para ver primero a los que más están sumando.
+UPDATE public.participantes
+   SET user_id = '690923e8-8b1d-4dcb-aa43-f6b79ad807e5'
+ WHERE id = 'bc34822f-a5d6-4db4-b2a4-976e6919aa58';
+```
 
-### 3. Por defecto, todos los grupos colapsados
-Usando `Accordion type="multiple"` para permitir expandir varios participantes a la vez sin cerrar los anteriores.
+### 2. Verificación post-update
+Query de control para confirmar que ambos registros quedaron vinculados y que Gabriel ahora "es" miembro de los dos equipos a través de los 4 registros (2 como responsable + 2 como Nicolás).
 
-### 4. Pestañas afectadas
-- `pendientes` → usa `renderCapturasAgrupadas`
-- `aprobadas` → usa `renderCapturasAgrupadas`
-- `rechazadas` → mantiene `renderCapturaTable` actual (sin cambios)
+## Implicaciones que debes saber
+- Cuando Gabriel inicie sesión, las RLS lo tratarán como miembro de **ambos equipos** vía los 4 registros de participante. Ya era así antes (por sus propios registros de responsable), así que no se amplía su acceso.
+- "Nicolás" no tendrá login propio: usará las credenciales de Gabriel. Si en el futuro quiere cuenta separada, habrá que pedirle un email único y crear usuario nuevo.
+- No se modifica auth, ni roles, ni equipos, ni capturas. Solo se rellenan dos `user_id` que estaban en `NULL`.
 
-### 5. Estados vacíos
-Mismo patrón que hoy: card centrada con icono y título cuando no hay capturas.
-
-## Lo que NO cambia
-- Modal de detalle (`CapturaReview` y la vista de aprobadas/rechazadas).
-- Lógica de fetch, filtros por torneo, RLS ni permisos.
-- Pestaña Rechazadas.
-- Cards de resumen superior (Pendientes / Aprobadas / Rechazadas).
+## Archivos / artefactos
+- Sin cambios de código frontend.
+- Sin migración de schema.
+- Solo 2 UPDATEs vía herramienta de inserción de datos.
