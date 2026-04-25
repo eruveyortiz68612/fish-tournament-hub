@@ -37,6 +37,7 @@ type ReviewFormData = z.infer<typeof reviewSchema>;
 interface CapturaReviewProps {
   captura: any;
   equipo: any;
+  participante?: any;
   torneo: any;
   onSuccess: () => void;
   embedded?: boolean;
@@ -44,7 +45,7 @@ interface CapturaReviewProps {
 
 const isTorneoFinalizado = (torneo: any) => torneo?.finalizado === true;
 
-export function CapturaReview({ captura, equipo, torneo, onSuccess, embedded = false }: CapturaReviewProps) {
+export function CapturaReview({ captura, equipo, participante, torneo, onSuccess, embedded = false }: CapturaReviewProps) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [action, setAction] = useState<"PUBLICADO" | "RECHAZADO">("PUBLICADO");
   const [loading, setLoading] = useState(false);
@@ -231,10 +232,14 @@ export function CapturaReview({ captura, equipo, torneo, onSuccess, embedded = f
       />
 
       {/* Información del equipo */}
-      <div className="grid grid-cols-2 gap-4 p-4 bg-muted/50 rounded-lg">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4 bg-muted/50 rounded-lg">
         <div>
           <p className="text-sm font-medium text-muted-foreground">Equipo</p>
           <p className="font-semibold">{equipo?.nombre}</p>
+        </div>
+        <div>
+          <p className="text-sm font-medium text-muted-foreground">Participante</p>
+          <p className="font-semibold">{participante?.nombre || "—"}</p>
         </div>
         <div>
           <p className="text-sm font-medium text-muted-foreground">Torneo</p>
