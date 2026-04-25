@@ -137,7 +137,7 @@ serve(async (req) => {
           summary.no_pagadas++;
           summary.detalles.push({
             inscripcion_id: insc.id,
-            equipo: insc.equipo?.nombre,
+            equipo: (insc.equipo as any)?.nombre,
             estado: "sin_pago_en_stripe",
           });
           continue;
@@ -158,7 +158,7 @@ serve(async (req) => {
 
         if (updError) throw updError;
 
-        const equipoNombre = insc.equipo?.nombre || "";
+        const equipoNombre = (insc.equipo as any)?.nombre || "";
         const origenLabel = equipoNombre ? `Inscripción - ${equipoNombre}` : "Stripe";
 
         await supabase.from("ingresos").upsert(
@@ -176,7 +176,7 @@ serve(async (req) => {
         summary.reconciliadas++;
         summary.detalles.push({
           inscripcion_id: insc.id,
-          equipo: insc.equipo?.nombre,
+          equipo: (insc.equipo as any)?.nombre,
           estado: "reconciliada",
           payment_intent: paymentIntentId,
           monto: totalRealCobrado,
@@ -187,7 +187,7 @@ serve(async (req) => {
         console.error(`Error reconciliando ${insc.id}:`, msg);
         summary.detalles.push({
           inscripcion_id: insc.id,
-          equipo: insc.equipo?.nombre,
+          equipo: (insc.equipo as any)?.nombre,
           estado: "error",
           error: msg,
         });
@@ -215,7 +215,7 @@ serve(async (req) => {
           summary.normalizadas_pi++;
           summary.detalles.push({
             inscripcion_id: insc.id,
-            equipo: insc.equipo?.nombre,
+            equipo: (insc.equipo as any)?.nombre,
             estado: "normalizada_pi",
             payment_intent: pi,
           });
