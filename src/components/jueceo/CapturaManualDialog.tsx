@@ -467,6 +467,8 @@ export function CapturaManualDialog({
               files={mediaFiles}
               onFilesChange={setMediaFiles}
               maxFiles={5}
+              showLabel={false}
+              required={false}
             />
           </div>
 
