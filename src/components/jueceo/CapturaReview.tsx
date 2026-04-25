@@ -18,6 +18,7 @@ import { getPuntosJunior } from "@/lib/torneoConfig";
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
   motivo_rechazo: z.string().max(500, "Máximo 500 caracteres").optional().default(""),
+  comentario_juez: z.string().max(500, "Máximo 500 caracteres").optional().default(""),
   puntos: z.number().min(0, "Los puntos no pueden ser negativos").max(10000, "Puntos máximo excedido"),
   peso_lb: z.number().min(0, "El peso no puede ser negativo").optional().nullable(),
   longitud_in: z.number().min(0, "La longitud no puede ser negativa").optional().nullable(),
@@ -110,6 +111,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
     defaultValues: {
       estado: "PUBLICADO",
       motivo_rechazo: "",
+      comentario_juez: "",
       puntos: calcularPuntos(captura.peso_lb, captura.longitud_in),
       peso_lb: captura.peso_lb,
       longitud_in: captura.longitud_in,
@@ -128,6 +130,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
     form.reset({
       estado: accion,
       motivo_rechazo: "",
+      comentario_juez: "",
       puntos: puntosCalculados,
       peso_lb: captura.peso_lb,
       longitud_in: captura.longitud_in,
@@ -154,6 +157,10 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
       if (data.estado === "RECHAZADO" && data.motivo_rechazo) {
         updateData.motivo_rechazo = data.motivo_rechazo;
+      }
+
+      if (data.estado === "PUBLICADO" && data.comentario_juez && data.comentario_juez.trim().length > 0) {
+        updateData.comentario_juez = data.comentario_juez.trim();
       }
 
       // Actualizar peso y longitud si se proporcionaron (solo para PESAJE)
@@ -183,11 +190,15 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
         // Crear notificación de éxito
         if (equipo) {
+          let mensaje = `Tu captura de ${captura.especie} (${captura.tipo}) ha sido validada y publicada en el leaderboard. ¡Felicidades! Puntos obtenidos: ${data.puntos}`;
+          if (data.comentario_juez && data.comentario_juez.trim().length > 0) {
+            mensaje += `\n\nNota del juez: ${data.comentario_juez.trim()}`;
+          }
           await supabase.from("notificaciones").insert({
             equipo_id: equipo.id,
             tipo: "exito_captura",
             titulo: "¡Captura Validada!",
-            mensaje: `Tu captura de ${captura.especie} (${captura.tipo}) ha sido validada y publicada en el leaderboard. ¡Felicidades! Puntos obtenidos: ${data.puntos}`,
+            mensaje,
           });
         }
       }
@@ -426,6 +437,25 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                               ? "Marlín Azul: 300pts | Marlín Blanco: 100pts | +10 por TAG"
                               : "1pt/lb + Bonus: ≥350lb=+800pts | <350lb y ≥99\"=+500pts | <99\"=-100pts"}
                         </p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="comentario_juez"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Comentario del juez (opcional)</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Si ajustaste peso, longitud o puntos respecto a lo reportado, explica brevemente el motivo (ej. 'Peso confirmado por video: 320 lb en lugar de 350')"
+                            {...field}
+                            value={field.value || ""}
+                            maxLength={500}
+                            rows={3}
+                          />
+                        </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}

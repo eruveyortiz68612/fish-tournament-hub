@@ -132,6 +132,7 @@ export type Database = {
       }
       capturas: {
         Row: {
+          comentario_juez: string | null
           created_at: string
           equipo_id: string
           especie: string
@@ -150,6 +151,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          comentario_juez?: string | null
           created_at?: string
           equipo_id: string
           especie: string
@@ -168,6 +170,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          comentario_juez?: string | null
           created_at?: string
           equipo_id?: string
           especie?: string

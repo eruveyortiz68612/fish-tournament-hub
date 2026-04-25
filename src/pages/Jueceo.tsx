@@ -524,6 +524,14 @@ const Jueceo = () => {
                 )}
               </div>
 
+              {selectedCaptura.comentario_juez && (
+                <div className="p-3 bg-primary/10 rounded-lg border border-primary/20">
+                  <p className="text-sm font-medium mb-1">Comentario del juez:</p>
+                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{selectedCaptura.comentario_juez}</p>
+                </div>
+              )}
+
+
 
 
 
