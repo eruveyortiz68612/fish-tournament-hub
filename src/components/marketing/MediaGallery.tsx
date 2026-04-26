@@ -77,6 +77,31 @@ const PAGE_SIZE = 24;
 // In-memory signed URL cache
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
 
+const STORAGE_BASE_URL = (() => {
+  try {
+    const url = (
+      (import.meta as any)?.env?.VITE_SUPABASE_URL || ""
+    ).replace(/\/$/, "");
+    return url ? `${url}/storage/v1` : "";
+  } catch {
+    return "";
+  }
+})();
+
+function normalizeSignedUrl(
+  value: string | null | undefined,
+): string | undefined {
+  if (!value) return undefined;
+  if (value.startsWith("http")) return value;
+  if (value.startsWith("/") && STORAGE_BASE_URL) {
+    return `${STORAGE_BASE_URL}${value}`;
+  }
+  if (STORAGE_BASE_URL) {
+    return `${STORAGE_BASE_URL}/${value.replace(/^\/+/, "")}`;
+  }
+  return value;
+}
+
 async function getSignedUrl(mediaUrl: string): Promise<string | undefined> {
   let filePath = mediaUrl;
   if (filePath.includes("/capturas/")) {
@@ -94,15 +119,22 @@ async function getSignedUrl(mediaUrl: string): Promise<string | undefined> {
   const { data, error } = await supabase.storage
     .from("capturas")
     .createSignedUrl(filePath, 3600);
-  if (error || !data?.signedUrl) {
+  if (error || !data) {
     console.error("Signed URL error:", error);
     return undefined;
   }
+  const raw =
+    (data as any)?.signedUrl ?? (data as any)?.signedURL ?? undefined;
+  const finalUrl = normalizeSignedUrl(raw);
+  if (!finalUrl) {
+    console.error("Signed URL response missing url", data);
+    return undefined;
+  }
   signedUrlCache.set(filePath, {
-    url: data.signedUrl,
+    url: finalUrl,
     expiresAt: Date.now() + 50 * 60 * 1000,
   });
-  return data.signedUrl;
+  return finalUrl;
 }
 
 export function MediaGallery() {
@@ -126,6 +158,16 @@ export function MediaGallery() {
 
   // Lightbox
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  // Track media that failed to render
+  const [failedMedia, setFailedMedia] = useState<Set<string>>(new Set());
+
+  const markFailed = (id: string) =>
+    setFailedMedia((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
 
   useEffect(() => {
     fetchAll();
@@ -651,28 +693,58 @@ export function MediaGallery() {
                 onClick={() => setLightboxIndex(idx)}
                 className="relative aspect-square bg-muted rounded-lg overflow-hidden group ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                {item.signedUrl ? (
-                  item.media_type === "video" ? (
-                    <video
-                      src={`${item.signedUrl}#t=0.5`}
-                      className="w-full h-full object-cover"
-                      preload="metadata"
-                      muted
-                      playsInline
-                    />
-                  ) : (
+                {(() => {
+                  const isFailed = failedMedia.has(item.id);
+                  if (isFailed) {
+                    return (
+                      <div className="w-full h-full flex flex-col items-center justify-center text-center text-muted-foreground gap-2 px-3">
+                        {item.media_type === "video" ? (
+                          <VideoIcon className="h-8 w-8 opacity-50" />
+                        ) : (
+                          <ImageIcon className="h-8 w-8 opacity-50" />
+                        )}
+                        <p className="text-[11px] leading-tight">
+                          Vista previa no disponible
+                        </p>
+                      </div>
+                    );
+                  }
+                  if (!item.signedUrl) {
+                    return (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                      </div>
+                    );
+                  }
+                  if (item.media_type === "video") {
+                    return (
+                      <>
+                        <video
+                          src={`${item.signedUrl}#t=0.5`}
+                          className="w-full h-full object-cover"
+                          preload="metadata"
+                          muted
+                          playsInline
+                          onError={() => markFailed(item.id)}
+                        />
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <div className="bg-black/50 rounded-full p-2">
+                            <VideoIcon className="h-6 w-6 text-white" />
+                          </div>
+                        </div>
+                      </>
+                    );
+                  }
+                  return (
                     <img
                       src={item.signedUrl}
                       alt={item.captura_especie}
                       className="w-full h-full object-cover transition-transform group-hover:scale-105"
                       loading="lazy"
+                      onError={() => markFailed(item.id)}
                     />
-                  )
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Top-left badges */}
                 <div className="absolute top-2 left-2 flex gap-1">
@@ -745,19 +817,36 @@ export function MediaGallery() {
               </DialogHeader>
 
               <div className="relative bg-black flex items-center justify-center min-h-[60vh]">
-                {lightboxItem.signedUrl ? (
+                {failedMedia.has(lightboxItem.id) ? (
+                  <div className="flex flex-col items-center justify-center gap-3 text-white/80 px-6 text-center">
+                    {lightboxItem.media_type === "video" ? (
+                      <VideoIcon className="h-10 w-10 opacity-70" />
+                    ) : (
+                      <ImageIcon className="h-10 w-10 opacity-70" />
+                    )}
+                    <div>
+                      <p className="text-sm">No se pudo mostrar este archivo en el navegador.</p>
+                      <p className="text-xs text-white/60 mt-1">
+                        Intenta descargarlo para verlo en tu dispositivo.
+                      </p>
+                    </div>
+                  </div>
+                ) : lightboxItem.signedUrl ? (
                   lightboxItem.media_type === "video" ? (
                     <video
                       src={lightboxItem.signedUrl}
                       controls
                       autoPlay
+                      playsInline
                       className="max-h-[70vh] w-auto"
+                      onError={() => markFailed(lightboxItem.id)}
                     />
                   ) : (
                     <img
                       src={lightboxItem.signedUrl}
                       alt={lightboxItem.captura_especie}
                       className="max-h-[70vh] w-auto object-contain"
+                      onError={() => markFailed(lightboxItem.id)}
                     />
                   )
                 ) : (
