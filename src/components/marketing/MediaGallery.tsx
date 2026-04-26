@@ -294,12 +294,12 @@ export function MediaGallery() {
     }
 
     return arr;
-  }, [items, torneoFilter, tipoFilter, equipoSearch, especieFilter, soloDestacadas, orden]);
+  }, [items, torneoFilter, tipoFilter, equipoSearch, participanteSearch, especieFilter, soloDestacadas, orden]);
 
   // Reset page on filter change
   useEffect(() => {
     setPage(1);
-  }, [torneoFilter, tipoFilter, equipoSearch, especieFilter, soloDestacadas, orden]);
+  }, [torneoFilter, tipoFilter, equipoSearch, participanteSearch, especieFilter, soloDestacadas, orden]);
 
   const visible = filtered.slice(0, page * PAGE_SIZE);
   const hasMore = visible.length < filtered.length;
