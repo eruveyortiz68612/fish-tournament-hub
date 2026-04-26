@@ -3,13 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Megaphone, Users, Calendar, BarChart3, Link as LinkIcon } from "lucide-react";
+import { Megaphone, Users, Calendar, BarChart3, Link as LinkIcon, Images } from "lucide-react";
 import { toast } from "sonner";
 import { SponsorsPanel } from "@/components/marketing/SponsorsPanel";
 import { PostsCalendar } from "@/components/marketing/PostsCalendar";
 import { MarketingDashboard } from "@/components/marketing/MarketingDashboard";
 import { MarketingAlerts } from "@/components/marketing/MarketingAlerts";
 import { SocialAccountsPanel } from "@/components/marketing/SocialAccountsPanel";
+import { MediaGallery } from "@/components/marketing/MediaGallery";
 
 const Marketing = () => {
   const navigate = useNavigate();
@@ -79,7 +80,7 @@ const Marketing = () => {
         <MarketingAlerts />
 
         <Tabs defaultValue="dashboard" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-4 lg:w-[650px]">
+          <TabsList className="grid w-full grid-cols-5 lg:w-[800px]">
             <TabsTrigger value="dashboard" className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4" />
               Dashboard
@@ -91,6 +92,10 @@ const Marketing = () => {
             <TabsTrigger value="posts" className="flex items-center gap-2">
               <Calendar className="h-4 w-4" />
               Posts
+            </TabsTrigger>
+            <TabsTrigger value="galeria" className="flex items-center gap-2">
+              <Images className="h-4 w-4" />
+              Galería
             </TabsTrigger>
             <TabsTrigger value="cuentas" className="flex items-center gap-2">
               <LinkIcon className="h-4 w-4" />
@@ -108,6 +113,10 @@ const Marketing = () => {
 
           <TabsContent value="posts">
             <PostsCalendar />
+          </TabsContent>
+
+          <TabsContent value="galeria">
+            <MediaGallery />
           </TabsContent>
 
           <TabsContent value="cuentas">
