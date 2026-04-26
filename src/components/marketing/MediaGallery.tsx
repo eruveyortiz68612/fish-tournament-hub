@@ -817,19 +817,36 @@ export function MediaGallery() {
               </DialogHeader>
 
               <div className="relative bg-black flex items-center justify-center min-h-[60vh]">
-                {lightboxItem.signedUrl ? (
+                {failedMedia.has(lightboxItem.id) ? (
+                  <div className="flex flex-col items-center justify-center gap-3 text-white/80 px-6 text-center">
+                    {lightboxItem.media_type === "video" ? (
+                      <VideoIcon className="h-10 w-10 opacity-70" />
+                    ) : (
+                      <ImageIcon className="h-10 w-10 opacity-70" />
+                    )}
+                    <div>
+                      <p className="text-sm">No se pudo mostrar este archivo en el navegador.</p>
+                      <p className="text-xs text-white/60 mt-1">
+                        Intenta descargarlo para verlo en tu dispositivo.
+                      </p>
+                    </div>
+                  </div>
+                ) : lightboxItem.signedUrl ? (
                   lightboxItem.media_type === "video" ? (
                     <video
                       src={lightboxItem.signedUrl}
                       controls
                       autoPlay
+                      playsInline
                       className="max-h-[70vh] w-auto"
+                      onError={() => markFailed(lightboxItem.id)}
                     />
                   ) : (
                     <img
                       src={lightboxItem.signedUrl}
                       alt={lightboxItem.captura_especie}
                       className="max-h-[70vh] w-auto object-contain"
+                      onError={() => markFailed(lightboxItem.id)}
                     />
                   )
                 ) : (
