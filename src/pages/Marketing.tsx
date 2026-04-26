@@ -3,13 +3,14 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Megaphone, Users, Calendar, BarChart3, Link as LinkIcon } from "lucide-react";
+import { Megaphone, Users, Calendar, BarChart3, Link as LinkIcon, Images } from "lucide-react";
 import { toast } from "sonner";
 import { SponsorsPanel } from "@/components/marketing/SponsorsPanel";
 import { PostsCalendar } from "@/components/marketing/PostsCalendar";
 import { MarketingDashboard } from "@/components/marketing/MarketingDashboard";
 import { MarketingAlerts } from "@/components/marketing/MarketingAlerts";
 import { SocialAccountsPanel } from "@/components/marketing/SocialAccountsPanel";
+import { MediaGallery } from "@/components/marketing/MediaGallery";
 
 const Marketing = () => {
   const navigate = useNavigate();
