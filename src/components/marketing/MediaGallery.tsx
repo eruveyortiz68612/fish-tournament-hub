@@ -392,13 +392,11 @@ export function MediaGallery() {
     setOrden("recientes");
   };
 
-  // Show participant search when filtering by a JUNIOR tournament, or if any item is JUNIOR (no tournament filter)
+  // Mostrar buscador de participante SOLO cuando hay un torneo JUNIOR seleccionado
   const showParticipanteSearch = useMemo(() => {
-    if (torneoFilter !== "todos") {
-      const t = items.find((i) => i.torneo_id === torneoFilter);
-      return t?.torneo_modalidad === "JUNIOR";
-    }
-    return items.some((i) => i.torneo_modalidad === "JUNIOR");
+    if (torneoFilter === "todos") return false;
+    const t = items.find((i) => i.torneo_id === torneoFilter);
+    return t?.torneo_modalidad === "JUNIOR";
   }, [items, torneoFilter]);
 
   // Build participants list for datalist (filtered by torneo if selected)
