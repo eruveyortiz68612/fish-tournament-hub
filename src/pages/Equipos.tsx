@@ -445,31 +445,42 @@ const Equipos = () => {
               })()}
             </p>
             
-            <div className="w-full sm:w-auto sm:min-w-[300px]">
-              <Select value={selectedTorneoId} onValueChange={handleTorneoChange}>
-                <SelectTrigger className="w-full">
-                  <div className="flex items-center gap-2">
-                    <Trophy className="h-4 w-4" />
-                    <SelectValue placeholder="Selecciona un torneo" />
-                  </div>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="todos">Todos los Torneos</SelectItem>
-                  {torneos.map((torneo) => (
-                    <SelectItem key={torneo.id} value={torneo.id}>
-                      <div className="flex items-center gap-2">
-                        <span>{torneo.nombre}</span>
-                        {torneo.finalizado && (
-                          <Badge variant="secondary" className="text-xs">Finalizado</Badge>
-                        )}
-                        {!torneo.finalizado && torneo.activo && (
-                          <Badge variant="default" className="text-xs">Activo</Badge>
-                        )}
-                      </div>
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+            <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+              <Button
+                variant="outline"
+                onClick={handleExportExcel}
+                disabled={equipos.length === 0 || loading}
+                className="gap-2"
+              >
+                <Download className="h-4 w-4" />
+                Exportar a Excel
+              </Button>
+              <div className="w-full sm:w-auto sm:min-w-[300px]">
+                <Select value={selectedTorneoId} onValueChange={handleTorneoChange}>
+                  <SelectTrigger className="w-full">
+                    <div className="flex items-center gap-2">
+                      <Trophy className="h-4 w-4" />
+                      <SelectValue placeholder="Selecciona un torneo" />
+                    </div>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos los Torneos</SelectItem>
+                    {torneos.map((torneo) => (
+                      <SelectItem key={torneo.id} value={torneo.id}>
+                        <div className="flex items-center gap-2">
+                          <span>{torneo.nombre}</span>
+                          {torneo.finalizado && (
+                            <Badge variant="secondary" className="text-xs">Finalizado</Badge>
+                          )}
+                          {!torneo.finalizado && torneo.activo && (
+                            <Badge variant="default" className="text-xs">Activo</Badge>
+                          )}
+                        </div>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
         </div>
