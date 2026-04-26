@@ -62,8 +62,11 @@ interface MediaRow {
   captura_created_at: string;
   torneo_id: string;
   torneo_nombre: string;
+  torneo_modalidad: string;
   equipo_id: string;
   equipo_nombre: string;
+  participante_id: string | null;
+  participante_nombre: string;
   // Computed
   signedUrl?: string;
   isTopTen?: boolean;
@@ -113,6 +116,7 @@ export function MediaGallery() {
   const [torneoFilter, setTorneoFilter] = useState<string>("todos");
   const [tipoFilter, setTipoFilter] = useState<TipoMedia>("todos");
   const [equipoSearch, setEquipoSearch] = useState<string>("");
+  const [participanteSearch, setParticipanteSearch] = useState<string>("");
   const [especieFilter, setEspecieFilter] = useState<string>("todos");
   const [soloDestacadas, setSoloDestacadas] = useState(false);
   const [orden, setOrden] = useState<Orden>("recientes");
@@ -150,8 +154,10 @@ export function MediaGallery() {
             created_at,
             torneo_id,
             equipo_id,
-            torneos:torneo_id ( nombre ),
-            equipos:equipo_id ( nombre )
+            participante_id,
+            torneos:torneo_id ( nombre, modalidad ),
+            equipos:equipo_id ( nombre ),
+            participantes:participante_id ( nombre )
           )
         `,
         )
@@ -182,8 +188,11 @@ export function MediaGallery() {
           captura_created_at: c?.created_at || m.created_at,
           torneo_id: c?.torneo_id || "",
           torneo_nombre: c?.torneos?.nombre || "—",
+          torneo_modalidad: c?.torneos?.modalidad || "",
           equipo_id: c?.equipo_id || "",
           equipo_nombre: c?.equipos?.nombre || "—",
+          participante_id: c?.participante_id || null,
+          participante_nombre: c?.participantes?.nombre || "",
         };
       });
 
@@ -245,6 +254,10 @@ export function MediaGallery() {
       const q = equipoSearch.trim().toLowerCase();
       arr = arr.filter((r) => r.equipo_nombre.toLowerCase().includes(q));
     }
+    if (participanteSearch.trim()) {
+      const q = participanteSearch.trim().toLowerCase();
+      arr = arr.filter((r) => r.participante_nombre.toLowerCase().includes(q));
+    }
     if (especieFilter !== "todos") {
       arr = arr.filter((r) => r.captura_especie === especieFilter);
     }
@@ -281,12 +294,12 @@ export function MediaGallery() {
     }
 
     return arr;
-  }, [items, torneoFilter, tipoFilter, equipoSearch, especieFilter, soloDestacadas, orden]);
+  }, [items, torneoFilter, tipoFilter, equipoSearch, participanteSearch, especieFilter, soloDestacadas, orden]);
 
   // Reset page on filter change
   useEffect(() => {
     setPage(1);
-  }, [torneoFilter, tipoFilter, equipoSearch, especieFilter, soloDestacadas, orden]);
+  }, [torneoFilter, tipoFilter, equipoSearch, participanteSearch, especieFilter, soloDestacadas, orden]);
 
   const visible = filtered.slice(0, page * PAGE_SIZE);
   const hasMore = visible.length < filtered.length;
@@ -320,10 +333,32 @@ export function MediaGallery() {
     setTorneoFilter("todos");
     setTipoFilter("todos");
     setEquipoSearch("");
+    setParticipanteSearch("");
     setEspecieFilter("todos");
     setSoloDestacadas(false);
     setOrden("recientes");
   };
+
+  // Show participant search when filtering by a JUNIOR tournament, or if any item is JUNIOR (no tournament filter)
+  const showParticipanteSearch = useMemo(() => {
+    if (torneoFilter !== "todos") {
+      const t = items.find((i) => i.torneo_id === torneoFilter);
+      return t?.torneo_modalidad === "JUNIOR";
+    }
+    return items.some((i) => i.torneo_modalidad === "JUNIOR");
+  }, [items, torneoFilter]);
+
+  // Build participants list for datalist (filtered by torneo if selected)
+  const participantesList = useMemo(() => {
+    const set = new Map<string, string>();
+    items.forEach((r) => {
+      if (!r.participante_nombre) return;
+      if (r.torneo_modalidad !== "JUNIOR") return;
+      if (torneoFilter !== "todos" && r.torneo_id !== torneoFilter) return;
+      if (r.participante_id) set.set(r.participante_id, r.participante_nombre);
+    });
+    return Array.from(set.values()).sort((a, b) => a.localeCompare(b));
+  }, [items, torneoFilter]);
 
   const handleDownload = async (item: MediaRow) => {
     if (!item.signedUrl) {
@@ -452,6 +487,25 @@ export function MediaGallery() {
                 ))}
               </datalist>
             </div>
+
+            {/* Buscar participante (solo torneos JUNIOR) */}
+            {showParticipanteSearch && (
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar participante (Junior)..."
+                  value={participanteSearch}
+                  onChange={(e) => setParticipanteSearch(e.target.value)}
+                  className="pl-8"
+                  list="participantes-list"
+                />
+                <datalist id="participantes-list">
+                  {participantesList.map((nombre) => (
+                    <option key={nombre} value={nombre} />
+                  ))}
+                </datalist>
+              </div>
+            )}
 
             {/* Orden */}
             <Select
