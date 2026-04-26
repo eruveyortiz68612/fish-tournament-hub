@@ -116,6 +116,7 @@ export function MediaGallery() {
   const [torneoFilter, setTorneoFilter] = useState<string>("todos");
   const [tipoFilter, setTipoFilter] = useState<TipoMedia>("todos");
   const [equipoSearch, setEquipoSearch] = useState<string>("");
+  const [participanteSearch, setParticipanteSearch] = useState<string>("");
   const [especieFilter, setEspecieFilter] = useState<string>("todos");
   const [soloDestacadas, setSoloDestacadas] = useState(false);
   const [orden, setOrden] = useState<Orden>("recientes");
