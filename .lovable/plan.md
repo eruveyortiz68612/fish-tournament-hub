@@ -1,83 +1,41 @@
-# Galería de Marketing — Plan
+## Diagnóstico
 
-## Objetivo
-Agregar una pestaña **"Galería"** en `/marketing` que muestre todas las imágenes y videos de las capturas de los torneos, con filtros y ordenamientos pensados para que el equipo de Marketing pueda navegar el material para generar posts.
+Revisé la consola y la base de datos. El error real es:
 
-Hoy hay **171 archivos** (79 imágenes + 92 videos) en el bucket privado `capturas`, vinculados vía `captura_media → capturas` (con `torneo_id`, `equipo_id`, `tipo`, `especie`, `puntos`, `estado`, `created_at`).
+```
+PGRST200: Could not find a relationship between 'capturas' and 'participante_id' in the schema cache
+```
 
----
+Esto significa que la query del componente `MediaGallery` **falla por completo** (no se carga ninguna imagen, ni siquiera las que sí tienen relación). La causa: la tabla `capturas` no tiene foreign keys **declaradas** en la base de datos hacia `participantes`, `equipos` ni `torneos` — las relaciones existen por convención de nombre, pero PostgREST necesita la FK formal para hacer embeds anidados como `participantes:participante_id ( nombre )`.
 
-## Esquema de ordenamiento propuesto
+Verifiqué los datos:
+- 171 archivos en `captura_media`, 163 ligados a capturas VALIDADO/PUBLICADO
+- 154 capturas con `participante_id` poblado, 17 sin él (mayormente MARLIN)
+- La relación captura → participante **sí existe** en los datos (todas las JUNIOR recientes tienen participante)
 
-La galería tendrá un selector de **orden** y un set de **filtros**, todos aplicables en combinación.
+Es decir: los datos están bien, lo que falla es cómo se piden.
 
-### Ordenamientos (selector único)
-1. **Más recientes primero** *(default)* — `original_date` o `created_at` desc. El más útil día a día.
-2. **Más antiguas primero** — útil para narrativa cronológica del torneo.
-3. **Mayor puntaje primero** — ordena por `capturas.puntos` desc. Ideal para destacar las capturas premiadas.
-4. **Por equipo (A-Z)** — agrupa visualmente todo el material de cada equipo junto.
-5. **Por especie** — agrupa por `capturas.especie` (Marlin, Dorado, Atún, etc.).
-6. **Solo videos / Solo imágenes** — atajo rápido (también disponible como filtro).
+## Solución propuesta
 
-### Filtros (combinables, multi-select)
-- **Torneo**: dropdown con todos los torneos que tienen media (default: torneo activo).
-- **Tipo de media**: Imagen / Video / Ambos.
-- **Equipo**: multi-select con buscador.
-- **Especie**: chips (Marlin, Dorado, Atún, Pez Vela, etc.).
-- **Estado de captura**: por defecto solo `PUBLICADO` y `VALIDADO` (las que ya pueden usarse públicamente). Toggle para incluir `EN_BASCULA`/`REPORTADO` solo para Admin.
-- **Rango de fechas**: date-range opcional.
-- **Solo destacadas**: capturas con puntaje en el top 10 del torneo.
+Refactorizar `fetchAll()` en `src/components/marketing/MediaGallery.tsx` para hacer la carga en **2 pasos planos** (sin embeds anidados frágiles):
 
-### Vistas
-- **Grid (default)**: mosaico responsivo (4 cols desktop, 2 tablet, 1 móvil) con thumbnails cuadradas, badge de tipo (📷/🎥), badge de puntaje y nombre de equipo en overlay.
-- **Lightbox**: clic abre visor a pantalla completa con navegación ⬅️➡️, metadata (equipo, especie, peso, puntos, fecha, juez) y acciones.
+1. **Paso 1**: traer `captura_media` + `capturas` con un solo embed directo (esa relación sí funciona porque `captura_media.captura_id` apunta a `capturas`).
+2. **Paso 2**: con los IDs únicos de `torneo_id`, `equipo_id` y `participante_id` recolectados, hacer 3 queries planas (`select * from torneos where id in (...)`, etc.) y armar mapas en memoria.
+3. **Paso 3**: mapear cada media row uniendo los datos de los mapas (mismo shape `MediaRow` que ya consume el resto del componente, sin tocar filtros, lightbox, descargas, etc.).
 
-### Acciones por item (para Marketing)
-- **Descargar** archivo original.
-- **Copiar URL firmada** (válida 1h).
-- **Crear post** → abre `PostsCalendar`/composer con la media pre-cargada.
-- **Marcar como favorito** (futuro, requiere tabla nueva — no en este MVP).
+Beneficios:
+- Resuelve el error PGRST200 → vuelven a aparecer las imágenes y videos.
+- El filtro "Buscar participante (Junior)" funcionará porque ahora sí llegará `participante_nombre` poblado.
+- No requiere migración de base de datos ni tocar RLS de otras tablas.
+- No afecta a otros módulos que ya consumen estas tablas con sus propias queries.
 
----
+## Archivo a modificar
 
-## Cambios técnicos
+- `src/components/marketing/MediaGallery.tsx` — solo la función `fetchAll()` (resto del componente intacto).
 
-### 1. Nuevo componente `src/components/marketing/MediaGallery.tsx`
-- Carga `captura_media` con join a `capturas` (equipo, torneo, especie, puntos, estado).
-- Genera signed URLs en lote (bucket `capturas` es privado) con cache local.
-- Estado local para filtros + orden, `useMemo` para datasets derivados.
-- Paginación o scroll infinito (página de 24 items) — necesario por el límite de 1000 filas y por performance de signed URLs.
-- Thumbnails de video usando `<video preload="metadata">` con `#t=0.5` para frame inicial.
-- Lightbox con `Dialog` de shadcn + navegación por teclado.
-- Reusa `getSignedUrl` siguiendo el patrón de `CapturaMediaGallery.tsx` y `SignedImage.tsx`.
+## Verificación posterior
 
-### 2. Editar `src/pages/Marketing.tsx`
-- Cambiar `grid-cols-4` → `grid-cols-5` en `TabsList` (de 650px → 800px).
-- Agregar `<TabsTrigger value="galeria">` con icono `Images` de lucide.
-- Agregar `<TabsContent value="galeria"><MediaGallery /></TabsContent>`.
-
-### 3. Permisos
-- Acceso ya restringido por RLS: roles `MARKETING` y `ADMIN` (igual que el resto de `/marketing`).
-- RLS de `captura_media` ya permite ver todas a usuarios autenticados con esos roles.
-- No se requieren migraciones de DB.
-
-### 4. Performance
-- Lazy loading de imágenes con `loading="lazy"`.
-- Signed URLs generadas solo para items visibles (intersection observer) o por página.
-- Cache de signed URLs en memoria durante la sesión (ttl 50 min, expiran en 60).
-
----
-
-## Fuera de alcance (futuro)
-- Tabla de favoritos / colecciones curadas.
-- Tags manuales de Marketing sobre la media.
-- Edición/recorte in-app.
-- Generación automática de carruseles para Instagram.
-
----
-
-## Archivos a crear/editar
-- **Nuevo**: `src/components/marketing/MediaGallery.tsx`
-- **Editar**: `src/pages/Marketing.tsx` (agregar tab)
-
-¿Apruebas? Si quieres ajustar el orden default, los filtros incluidos o sumar la acción "Crear post desde media" en este mismo MVP, dímelo antes de implementar.
+Después del fix confirmaré en consola que:
+- No aparece el error PGRST200.
+- El contador "163 archivos encontrados" se mantiene y los thumbnails sí se renderizan.
+- Al filtrar por torneo Junior aparece el input de búsqueda de participante con autocompletado poblado.

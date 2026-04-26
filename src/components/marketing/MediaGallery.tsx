@@ -132,7 +132,8 @@ export function MediaGallery() {
   async function fetchAll() {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      // Step 1: media + capturas (this single embed works because captura_media.captura_id is a real FK)
+      const { data: mediaData, error: mediaError } = await supabase
         .from("captura_media")
         .select(
           `
@@ -154,10 +155,7 @@ export function MediaGallery() {
             created_at,
             torneo_id,
             equipo_id,
-            participante_id,
-            torneos:torneo_id ( nombre, modalidad ),
-            equipos:equipo_id ( nombre ),
-            participantes:participante_id ( nombre )
+            participante_id
           )
         `,
         )
@@ -165,10 +163,63 @@ export function MediaGallery() {
         .order("created_at", { ascending: false })
         .limit(1000);
 
-      if (error) throw error;
+      if (mediaError) throw mediaError;
 
-      const rows: MediaRow[] = (data || []).map((m: any) => {
+      // Collect unique IDs
+      const torneoIds = new Set<string>();
+      const equipoIds = new Set<string>();
+      const participanteIds = new Set<string>();
+      (mediaData || []).forEach((m: any) => {
         const c = m.capturas;
+        if (c?.torneo_id) torneoIds.add(c.torneo_id);
+        if (c?.equipo_id) equipoIds.add(c.equipo_id);
+        if (c?.participante_id) participanteIds.add(c.participante_id);
+      });
+
+      // Step 2: fetch reference data in parallel (flat queries — no embeds)
+      const [torneosRes, equiposRes, participantesRes] = await Promise.all([
+        torneoIds.size > 0
+          ? supabase
+              .from("torneos")
+              .select("id, nombre, modalidad")
+              .in("id", Array.from(torneoIds))
+          : Promise.resolve({ data: [], error: null }),
+        equipoIds.size > 0
+          ? supabase
+              .from("equipos")
+              .select("id, nombre")
+              .in("id", Array.from(equipoIds))
+          : Promise.resolve({ data: [], error: null }),
+        participanteIds.size > 0
+          ? supabase
+              .from("participantes")
+              .select("id, nombre")
+              .in("id", Array.from(participanteIds))
+          : Promise.resolve({ data: [], error: null }),
+      ]);
+
+      if (torneosRes.error) console.warn("torneos error:", torneosRes.error);
+      if (equiposRes.error) console.warn("equipos error:", equiposRes.error);
+      if (participantesRes.error)
+        console.warn("participantes error:", participantesRes.error);
+
+      const torneoMap = new Map<string, { nombre: string; modalidad: string }>();
+      (torneosRes.data || []).forEach((t: any) =>
+        torneoMap.set(t.id, { nombre: t.nombre, modalidad: t.modalidad }),
+      );
+      const equipoMap = new Map<string, string>();
+      (equiposRes.data || []).forEach((e: any) =>
+        equipoMap.set(e.id, e.nombre),
+      );
+      const participanteMap = new Map<string, string>();
+      (participantesRes.data || []).forEach((p: any) =>
+        participanteMap.set(p.id, p.nombre),
+      );
+
+      // Step 3: build MediaRow array with joined info
+      const rows: MediaRow[] = (mediaData || []).map((m: any) => {
+        const c = m.capturas;
+        const torneo = c?.torneo_id ? torneoMap.get(c.torneo_id) : undefined;
         return {
           id: m.id,
           media_url: m.media_url,
@@ -187,12 +238,14 @@ export function MediaGallery() {
           captura_longitud_in: c?.longitud_in ?? null,
           captura_created_at: c?.created_at || m.created_at,
           torneo_id: c?.torneo_id || "",
-          torneo_nombre: c?.torneos?.nombre || "—",
-          torneo_modalidad: c?.torneos?.modalidad || "",
+          torneo_nombre: torneo?.nombre || "—",
+          torneo_modalidad: torneo?.modalidad || "",
           equipo_id: c?.equipo_id || "",
-          equipo_nombre: c?.equipos?.nombre || "—",
+          equipo_nombre: c?.equipo_id ? equipoMap.get(c.equipo_id) || "—" : "—",
           participante_id: c?.participante_id || null,
-          participante_nombre: c?.participantes?.nombre || "",
+          participante_nombre: c?.participante_id
+            ? participanteMap.get(c.participante_id) || ""
+            : "",
         };
       });
 
@@ -215,19 +268,19 @@ export function MediaGallery() {
       setItems(rows);
 
       // Build filter options
-      const torneosMap = new Map<string, string>();
-      const equiposMap = new Map<string, string>();
+      const torneosList = new Map<string, string>();
+      const equiposList = new Map<string, string>();
       const especiesSet = new Set<string>();
       rows.forEach((r) => {
-        if (r.torneo_id) torneosMap.set(r.torneo_id, r.torneo_nombre);
-        if (r.equipo_id) equiposMap.set(r.equipo_id, r.equipo_nombre);
+        if (r.torneo_id) torneosList.set(r.torneo_id, r.torneo_nombre);
+        if (r.equipo_id) equiposList.set(r.equipo_id, r.equipo_nombre);
         if (r.captura_especie) especiesSet.add(r.captura_especie);
       });
       setTorneos(
-        Array.from(torneosMap.entries()).map(([id, nombre]) => ({ id, nombre })),
+        Array.from(torneosList.entries()).map(([id, nombre]) => ({ id, nombre })),
       );
       setEquipos(
-        Array.from(equiposMap.entries())
+        Array.from(equiposList.entries())
           .map(([id, nombre]) => ({ id, nombre }))
           .sort((a, b) => a.nombre.localeCompare(b.nombre)),
       );
