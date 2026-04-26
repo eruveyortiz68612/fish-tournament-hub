@@ -524,29 +524,12 @@ export function MediaGallery() {
               </SelectContent>
             </Select>
 
-            {/* Buscar equipo */}
-            <div className="relative">
-              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Buscar equipo..."
-                value={equipoSearch}
-                onChange={(e) => setEquipoSearch(e.target.value)}
-                className="pl-8"
-                list="equipos-list"
-              />
-              <datalist id="equipos-list">
-                {equipos.map((eq) => (
-                  <option key={eq.id} value={eq.nombre} />
-                ))}
-              </datalist>
-            </div>
-
-            {/* Buscar participante (solo torneos JUNIOR) */}
-            {showParticipanteSearch && (
+            {/* Buscar: participante en JUNIOR, equipo en otras modalidades */}
+            {showParticipanteSearch ? (
               <div className="relative">
                 <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Buscar participante (Junior)..."
+                  placeholder="Buscar participante..."
                   value={participanteSearch}
                   onChange={(e) => setParticipanteSearch(e.target.value)}
                   className="pl-8"
@@ -555,6 +538,22 @@ export function MediaGallery() {
                 <datalist id="participantes-list">
                   {participantesList.map((nombre) => (
                     <option key={nombre} value={nombre} />
+                  ))}
+                </datalist>
+              </div>
+            ) : (
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar equipo..."
+                  value={equipoSearch}
+                  onChange={(e) => setEquipoSearch(e.target.value)}
+                  className="pl-8"
+                  list="equipos-list"
+                />
+                <datalist id="equipos-list">
+                  {equipos.map((eq) => (
+                    <option key={eq.id} value={eq.nombre} />
                   ))}
                 </datalist>
               </div>
