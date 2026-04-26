@@ -114,7 +114,117 @@ const Equipos = () => {
     }
   };
 
-  useEffect(() => {
+  const handleExportExcel = () => {
+    try {
+      if (equipos.length === 0) {
+        toast.error("No hay equipos para exportar");
+        return;
+      }
+
+      const fmtFecha = (v: any) => {
+        if (!v) return "";
+        try { return new Date(v).toLocaleDateString("es-MX"); } catch { return String(v); }
+      };
+      const fmtEstadoPago = (e: string | null | undefined) => {
+        if (!e) return "Sin inscripción";
+        if (e === "PAGADO") return "Pagado";
+        if (e === "RECHAZADO") return "Rechazado";
+        if (e === "PENDIENTE_PAGO") return "Pendiente de pago";
+        if (e === "EN_REVISION") return "En revisión";
+        return e;
+      };
+
+      // Hoja 1: Equipos
+      const equiposRows = equipos.map((eq) => {
+        const insc = getEquipoInscripcion(eq.id);
+        const torneoNombre = insc?.torneos?.nombre || "";
+        const modalidadTorneo = insc?.torneos?.modalidad || "";
+        const isJunior = modalidadTorneo === "JUNIOR";
+        const pollasNombres = (insc?.inscripcion_pollas || [])
+          .map((ip: any) => ip?.pollas?.nombre)
+          .filter(Boolean)
+          .join(", ");
+        return {
+          "Torneo": torneoNombre,
+          "Modalidad torneo": modalidadTorneo,
+          "Modalidad participación": isJunior ? (insc?.modalidad_participacion || "") : "",
+          "Nombre equipo / participante": getDisplayNombre(eq),
+          "Capitán / Adulto responsable": eq.capitan || "",
+          "Email contacto": eq.email || "",
+          "Teléfono contacto": eq.contacto || "",
+          "Permiso #": eq.permiso_num || "",
+          "Vigencia permiso": fmtFecha(eq.permiso_vigencia),
+          "Estado equipo": eq.estado || "",
+          "# Integrantes": getDisplayCount(eq),
+          "Estado de pago": fmtEstadoPago(insc?.estado_pago),
+          "Método de pago": insc?.metodo_pago || "",
+          "Total (MXN)": insc?.total ? Number(insc.total) / 100 : 0,
+          "Pollas inscritas": pollasNombres,
+          "Fecha de inscripción": fmtFecha(insc?.created_at),
+        };
+      });
+
+      // Hoja 2: Participantes (uno por fila)
+      const participantesRows: any[] = [];
+      equipos.forEach((eq) => {
+        const insc = getEquipoInscripcion(eq.id);
+        const torneoNombre = insc?.torneos?.nombre || "";
+        (eq.participantes || []).forEach((p: any) => {
+          participantesRows.push({
+            "Torneo": torneoNombre,
+            "Equipo": eq.nombre,
+            "Nombre participante": p.nombre || "",
+            "Rol en equipo": p.rol_en_equipo || "",
+            "Es responsable": p.es_responsable ? "Sí" : "No",
+            "Email": p.email || "",
+            "Teléfono": p.telefono || "",
+            "Fecha nacimiento": fmtFecha(p.fecha_nacimiento),
+            "Estado pago": fmtEstadoPago(p.estado_pago),
+          });
+        });
+      });
+
+      const wb = XLSX.utils.book_new();
+      const wsEquipos = XLSX.utils.json_to_sheet(equiposRows);
+      const wsParts = XLSX.utils.json_to_sheet(participantesRows);
+
+      // Auto-ancho de columnas
+      const autoWidth = (rows: any[]) => {
+        if (!rows.length) return [];
+        const keys = Object.keys(rows[0]);
+        return keys.map((k) => ({
+          wch: Math.min(
+            50,
+            Math.max(k.length, ...rows.map((r) => String(r[k] ?? "").length)) + 2,
+          ),
+        }));
+      };
+      (wsEquipos as any)["!cols"] = autoWidth(equiposRows);
+      (wsParts as any)["!cols"] = autoWidth(participantesRows);
+
+      XLSX.utils.book_append_sheet(wb, wsEquipos, "Equipos");
+      XLSX.utils.book_append_sheet(wb, wsParts, "Participantes");
+
+      const torneoSlug =
+        selectedTorneoId === "todos"
+          ? "todos"
+          : (torneos.find((t) => t.id === selectedTorneoId)?.nombre || "torneo")
+              .toLowerCase()
+              .normalize("NFD")
+              .replace(/[\u0300-\u036f]/g, "")
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "");
+      const fecha = new Date().toISOString().slice(0, 10);
+      const filename = `equipos_${torneoSlug}_${fecha}.xlsx`;
+
+      XLSX.writeFile(wb, filename);
+      toast.success(`Exportado: ${filename}`);
+    } catch (e: any) {
+      console.error("Error exportando Excel:", e);
+      toast.error(e?.message || "No se pudo exportar el Excel");
+    }
+  };
+
     checkAccess();
   }, []);
 
