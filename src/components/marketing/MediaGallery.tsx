@@ -158,6 +158,16 @@ export function MediaGallery() {
 
   // Lightbox
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  // Track media that failed to render
+  const [failedMedia, setFailedMedia] = useState<Set<string>>(new Set());
+
+  const markFailed = (id: string) =>
+    setFailedMedia((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
 
   useEffect(() => {
     fetchAll();
