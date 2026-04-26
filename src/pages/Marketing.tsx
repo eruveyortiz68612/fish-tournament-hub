@@ -80,7 +80,7 @@ const Marketing = () => {
         <MarketingAlerts />
 
         <Tabs defaultValue="dashboard" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-4 lg:w-[650px]">
+          <TabsList className="grid w-full grid-cols-5 lg:w-[800px]">
             <TabsTrigger value="dashboard" className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4" />
               Dashboard
@@ -92,6 +92,10 @@ const Marketing = () => {
             <TabsTrigger value="posts" className="flex items-center gap-2">
               <Calendar className="h-4 w-4" />
               Posts
+            </TabsTrigger>
+            <TabsTrigger value="galeria" className="flex items-center gap-2">
+              <Images className="h-4 w-4" />
+              Galería
             </TabsTrigger>
             <TabsTrigger value="cuentas" className="flex items-center gap-2">
               <LinkIcon className="h-4 w-4" />
@@ -109,6 +113,10 @@ const Marketing = () => {
 
           <TabsContent value="posts">
             <PostsCalendar />
+          </TabsContent>
+
+          <TabsContent value="galeria">
+            <MediaGallery />
           </TabsContent>
 
           <TabsContent value="cuentas">
