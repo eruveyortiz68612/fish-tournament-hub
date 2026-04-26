@@ -693,28 +693,58 @@ export function MediaGallery() {
                 onClick={() => setLightboxIndex(idx)}
                 className="relative aspect-square bg-muted rounded-lg overflow-hidden group ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                {item.signedUrl ? (
-                  item.media_type === "video" ? (
-                    <video
-                      src={`${item.signedUrl}#t=0.5`}
-                      className="w-full h-full object-cover"
-                      preload="metadata"
-                      muted
-                      playsInline
-                    />
-                  ) : (
+                {(() => {
+                  const isFailed = failedMedia.has(item.id);
+                  if (isFailed) {
+                    return (
+                      <div className="w-full h-full flex flex-col items-center justify-center text-center text-muted-foreground gap-2 px-3">
+                        {item.media_type === "video" ? (
+                          <VideoIcon className="h-8 w-8 opacity-50" />
+                        ) : (
+                          <ImageIcon className="h-8 w-8 opacity-50" />
+                        )}
+                        <p className="text-[11px] leading-tight">
+                          Vista previa no disponible
+                        </p>
+                      </div>
+                    );
+                  }
+                  if (!item.signedUrl) {
+                    return (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                      </div>
+                    );
+                  }
+                  if (item.media_type === "video") {
+                    return (
+                      <>
+                        <video
+                          src={`${item.signedUrl}#t=0.5`}
+                          className="w-full h-full object-cover"
+                          preload="metadata"
+                          muted
+                          playsInline
+                          onError={() => markFailed(item.id)}
+                        />
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                          <div className="bg-black/50 rounded-full p-2">
+                            <VideoIcon className="h-6 w-6 text-white" />
+                          </div>
+                        </div>
+                      </>
+                    );
+                  }
+                  return (
                     <img
                       src={item.signedUrl}
                       alt={item.captura_especie}
                       className="w-full h-full object-cover transition-transform group-hover:scale-105"
                       loading="lazy"
+                      onError={() => markFailed(item.id)}
                     />
-                  )
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center">
-                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Top-left badges */}
                 <div className="absolute top-2 left-2 flex gap-1">
