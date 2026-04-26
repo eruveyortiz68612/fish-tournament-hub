@@ -154,8 +154,10 @@ export function MediaGallery() {
             created_at,
             torneo_id,
             equipo_id,
-            torneos:torneo_id ( nombre ),
-            equipos:equipo_id ( nombre )
+            participante_id,
+            torneos:torneo_id ( nombre, modalidad ),
+            equipos:equipo_id ( nombre ),
+            participantes:participante_id ( nombre )
           )
         `,
         )
@@ -186,8 +188,11 @@ export function MediaGallery() {
           captura_created_at: c?.created_at || m.created_at,
           torneo_id: c?.torneo_id || "",
           torneo_nombre: c?.torneos?.nombre || "—",
+          torneo_modalidad: c?.torneos?.modalidad || "",
           equipo_id: c?.equipo_id || "",
           equipo_nombre: c?.equipos?.nombre || "—",
+          participante_id: c?.participante_id || null,
+          participante_nombre: c?.participantes?.nombre || "",
         };
       });
 
