@@ -254,6 +254,10 @@ export function MediaGallery() {
       const q = equipoSearch.trim().toLowerCase();
       arr = arr.filter((r) => r.equipo_nombre.toLowerCase().includes(q));
     }
+    if (participanteSearch.trim()) {
+      const q = participanteSearch.trim().toLowerCase();
+      arr = arr.filter((r) => r.participante_nombre.toLowerCase().includes(q));
+    }
     if (especieFilter !== "todos") {
       arr = arr.filter((r) => r.captura_especie === especieFilter);
     }
