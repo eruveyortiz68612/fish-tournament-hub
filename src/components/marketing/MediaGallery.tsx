@@ -108,7 +108,9 @@ async function getSignedUrl(mediaUrl: string): Promise<string | undefined> {
 export function MediaGallery() {
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState<MediaRow[]>([]);
-  const [torneos, setTorneos] = useState<{ id: string; nombre: string }[]>([]);
+  const [torneos, setTorneos] = useState<
+    { id: string; nombre: string; modalidad: string }[]
+  >([]);
   const [equipos, setEquipos] = useState<{ id: string; nombre: string }[]>([]);
   const [especies, setEspecies] = useState<string[]>([]);
 
@@ -268,16 +270,24 @@ export function MediaGallery() {
       setItems(rows);
 
       // Build filter options
-      const torneosList = new Map<string, string>();
+      const torneosList = new Map<string, { nombre: string; modalidad: string }>();
       const equiposList = new Map<string, string>();
       const especiesSet = new Set<string>();
       rows.forEach((r) => {
-        if (r.torneo_id) torneosList.set(r.torneo_id, r.torneo_nombre);
+        if (r.torneo_id) {
+          torneosList.set(r.torneo_id, {
+            nombre: r.torneo_nombre,
+            modalidad: r.torneo_modalidad,
+          });
+        }
         if (r.equipo_id) equiposList.set(r.equipo_id, r.equipo_nombre);
         if (r.captura_especie) especiesSet.add(r.captura_especie);
       });
       setTorneos(
-        Array.from(torneosList.entries()).map(([id, nombre]) => ({ id, nombre })),
+        Array.from(torneosList.entries()).map(([id, torneo]) => ({
+          id,
+          ...torneo,
+        })),
       );
       setEquipos(
         Array.from(equiposList.entries())
@@ -392,12 +402,37 @@ export function MediaGallery() {
     setOrden("recientes");
   };
 
-  // Mostrar buscador de participante SOLO cuando hay un torneo JUNIOR seleccionado
+  const isJuniorTorneo = (modalidad?: string | null, nombre?: string | null) => {
+    const value = `${modalidad || ""} ${nombre || ""}`.toUpperCase();
+    return value.includes("JUNIOR") || /\bJR\b/.test(value);
+  };
+
+  // Mostrar buscador de participante cuando el contexto visible es JUNIOR
   const showParticipanteSearch = useMemo(() => {
-    if (torneoFilter === "todos") return false;
-    const t = items.find((i) => i.torneo_id === torneoFilter);
-    return t?.torneo_modalidad === "JUNIOR";
-  }, [items, torneoFilter]);
+    if (torneoFilter !== "todos") {
+      const torneo = torneos.find((t) => t.id === torneoFilter);
+      const item = items.find((i) => i.torneo_id === torneoFilter);
+      return isJuniorTorneo(
+        torneo?.modalidad || item?.torneo_modalidad,
+        torneo?.nombre || item?.torneo_nombre,
+      );
+    }
+
+    const modalidadesVisibles = new Set(
+      items.map((i) =>
+        isJuniorTorneo(i.torneo_modalidad, i.torneo_nombre) ? "JUNIOR" : "OTRO",
+      ),
+    );
+    return modalidadesVisibles.size === 1 && modalidadesVisibles.has("JUNIOR");
+  }, [items, torneos, torneoFilter]);
+
+  useEffect(() => {
+    if (showParticipanteSearch) {
+      setEquipoSearch("");
+    } else {
+      setParticipanteSearch("");
+    }
+  }, [showParticipanteSearch]);
 
   // Build participants list for datalist (filtered by torneo if selected)
   const participantesList = useMemo(() => {
