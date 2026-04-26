@@ -62,8 +62,11 @@ interface MediaRow {
   captura_created_at: string;
   torneo_id: string;
   torneo_nombre: string;
+  torneo_modalidad: string;
   equipo_id: string;
   equipo_nombre: string;
+  participante_id: string | null;
+  participante_nombre: string;
   // Computed
   signedUrl?: string;
   isTopTen?: boolean;
