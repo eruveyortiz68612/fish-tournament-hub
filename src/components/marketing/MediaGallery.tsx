@@ -333,10 +333,32 @@ export function MediaGallery() {
     setTorneoFilter("todos");
     setTipoFilter("todos");
     setEquipoSearch("");
+    setParticipanteSearch("");
     setEspecieFilter("todos");
     setSoloDestacadas(false);
     setOrden("recientes");
   };
+
+  // Show participant search when filtering by a JUNIOR tournament, or if any item is JUNIOR (no tournament filter)
+  const showParticipanteSearch = useMemo(() => {
+    if (torneoFilter !== "todos") {
+      const t = items.find((i) => i.torneo_id === torneoFilter);
+      return t?.torneo_modalidad === "JUNIOR";
+    }
+    return items.some((i) => i.torneo_modalidad === "JUNIOR");
+  }, [items, torneoFilter]);
+
+  // Build participants list for datalist (filtered by torneo if selected)
+  const participantesList = useMemo(() => {
+    const set = new Map<string, string>();
+    items.forEach((r) => {
+      if (!r.participante_nombre) return;
+      if (r.torneo_modalidad !== "JUNIOR") return;
+      if (torneoFilter !== "todos" && r.torneo_id !== torneoFilter) return;
+      if (r.participante_id) set.set(r.participante_id, r.participante_nombre);
+    });
+    return Array.from(set.values()).sort((a, b) => a.localeCompare(b));
+  }, [items, torneoFilter]);
 
   const handleDownload = async (item: MediaRow) => {
     if (!item.signedUrl) {
