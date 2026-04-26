@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight, RotateCcw, Send, Copy, Loader2 } from "lucide-react";
+import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight, RotateCcw, Send, Copy, Loader2, Download } from "lucide-react";
+import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { SignedImage } from "@/components/SignedImage";
 import { Button } from "@/components/ui/button";
