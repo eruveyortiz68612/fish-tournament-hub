@@ -488,6 +488,25 @@ export function MediaGallery() {
               </datalist>
             </div>
 
+            {/* Buscar participante (solo torneos JUNIOR) */}
+            {showParticipanteSearch && (
+              <div className="relative">
+                <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  placeholder="Buscar participante (Junior)..."
+                  value={participanteSearch}
+                  onChange={(e) => setParticipanteSearch(e.target.value)}
+                  className="pl-8"
+                  list="participantes-list"
+                />
+                <datalist id="participantes-list">
+                  {participantesList.map((nombre) => (
+                    <option key={nombre} value={nombre} />
+                  ))}
+                </datalist>
+              </div>
+            )}
+
             {/* Orden */}
             <Select
               value={orden}
