@@ -224,7 +224,7 @@ const Equipos = () => {
       toast.error(e?.message || "No se pudo exportar el Excel");
     }
   };
-
+  useEffect(() => {
     checkAccess();
   }, []);
 
