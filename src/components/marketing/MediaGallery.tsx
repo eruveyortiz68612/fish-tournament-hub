@@ -77,6 +77,31 @@ const PAGE_SIZE = 24;
 // In-memory signed URL cache
 const signedUrlCache = new Map<string, { url: string; expiresAt: number }>();
 
+const STORAGE_BASE_URL = (() => {
+  try {
+    const url = (
+      (import.meta as any)?.env?.VITE_SUPABASE_URL || ""
+    ).replace(/\/$/, "");
+    return url ? `${url}/storage/v1` : "";
+  } catch {
+    return "";
+  }
+})();
+
+function normalizeSignedUrl(
+  value: string | null | undefined,
+): string | undefined {
+  if (!value) return undefined;
+  if (value.startsWith("http")) return value;
+  if (value.startsWith("/") && STORAGE_BASE_URL) {
+    return `${STORAGE_BASE_URL}${value}`;
+  }
+  if (STORAGE_BASE_URL) {
+    return `${STORAGE_BASE_URL}/${value.replace(/^\/+/, "")}`;
+  }
+  return value;
+}
+
 async function getSignedUrl(mediaUrl: string): Promise<string | undefined> {
   let filePath = mediaUrl;
   if (filePath.includes("/capturas/")) {
@@ -94,15 +119,22 @@ async function getSignedUrl(mediaUrl: string): Promise<string | undefined> {
   const { data, error } = await supabase.storage
     .from("capturas")
     .createSignedUrl(filePath, 3600);
-  if (error || !data?.signedUrl) {
+  if (error || !data) {
     console.error("Signed URL error:", error);
     return undefined;
   }
+  const raw =
+    (data as any)?.signedUrl ?? (data as any)?.signedURL ?? undefined;
+  const finalUrl = normalizeSignedUrl(raw);
+  if (!finalUrl) {
+    console.error("Signed URL response missing url", data);
+    return undefined;
+  }
   signedUrlCache.set(filePath, {
-    url: data.signedUrl,
+    url: finalUrl,
     expiresAt: Date.now() + 50 * 60 * 1000,
   });
-  return data.signedUrl;
+  return finalUrl;
 }
 
 export function MediaGallery() {
