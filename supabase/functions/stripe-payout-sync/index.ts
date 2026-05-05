@@ -30,16 +30,11 @@ serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
   );
 
-  // Validar que el caller sea ADMIN o FINANZAS
+  // Validar caller (ADMIN o FINANZAS)
   try {
     const authHeader = req.headers.get("Authorization") ?? "";
     const token = authHeader.replace("Bearer ", "");
-    const userClient = createClient(
-      Deno.env.get("SUPABASE_URL") ?? "",
-      Deno.env.get("SUPABASE_ANON_KEY") ?? "",
-      { global: { headers: { Authorization: `Bearer ${token}` } } },
-    );
-    const { data: userData } = await userClient.auth.getUser(token);
+    const { data: userData } = await supabase.auth.getUser(token);
     const uid = userData.user?.id;
     if (!uid) throw new Error("not_authenticated");
     const { data: roles } = await supabase
@@ -58,19 +53,60 @@ serve(async (req) => {
     });
   }
 
-  // Buscar ingresos tipo inscripcion con datos Stripe pendientes de payout final
-  // Incluye: payout_status null/pending/in_transit, O sin charge_id (necesita backfill).
+  // 1. Pre-cargar mapeo balance_transaction_id -> payout (últimos 60 días)
+  const btToPayout = new Map<
+    string,
+    { payoutId: string; status: string; arrival: string | null }
+  >();
+  try {
+    const since = Math.floor(Date.now() / 1000) - 60 * 24 * 60 * 60;
+    let starting_after: string | undefined;
+    let pages = 0;
+    while (pages < 5) { // hasta 500 payouts
+      const payouts = await stripe.payouts.list({
+        limit: 100,
+        arrival_date: { gte: since },
+        starting_after,
+      });
+      for (const p of payouts.data) {
+        const arrival = p.arrival_date
+          ? new Date(p.arrival_date * 1000).toISOString().slice(0, 10)
+          : null;
+        // Listar balance_transactions de este payout
+        const txs = await stripe.balanceTransactions.list({
+          payout: p.id,
+          limit: 100,
+        });
+        for (const t of txs.data) {
+          btToPayout.set(t.id, {
+            payoutId: p.id,
+            status: p.status,
+            arrival,
+          });
+        }
+      }
+      if (!payouts.has_more) break;
+      starting_after = payouts.data[payouts.data.length - 1]?.id;
+      pages++;
+    }
+  } catch (e) {
+    log("warning_payouts_preload_failed", {
+      msg: e instanceof Error ? e.message : String(e),
+    });
+  }
+  log("payouts_preloaded", { bt_count: btToPayout.size });
+
+  // 2. Procesar ingresos tipo inscripcion
   const { data: ingresos, error: ingErr } = await supabase
     .from("ingresos")
     .select(
-      "id, referencia, stripe_charge_id, stripe_balance_transaction_id, stripe_payment_intent_id, stripe_payout_status, monto, monto_bruto",
+      "id, referencia, stripe_charge_id, stripe_balance_transaction_id, stripe_payment_intent_id, monto, monto_bruto",
     )
     .eq("tipo", "inscripcion")
     .order("fecha", { ascending: false })
     .limit(500);
 
   if (ingErr) {
-    log("error_query_ingresos", { msg: ingErr.message });
     return new Response(JSON.stringify({ error: ingErr.message }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -90,21 +126,23 @@ serve(async (req) => {
       let netAmount: number | null = null;
       let bruto: number | null = ing.monto_bruto ?? null;
       let chargeStatus: string | null = null;
-      let needsCharge = !chargeId || !btId;
 
-      // Backfill: buscar PI por referencia (inscripcion_id en metadata)
-      if (needsCharge) {
-        const sessions = await stripe.checkout.sessions.list({ limit: 5 });
-        // Más eficiente: buscar por inscripcion_id en metadata via search
-        const searchRes = await stripe.checkout.sessions.search({
-          query: `metadata['inscripcion_id']:'${ing.referencia}'`,
-          limit: 1,
-        }).catch(() => null);
-        const session = searchRes?.data?.[0] ?? null;
-        if (session?.payment_intent) {
-          piId = typeof session.payment_intent === "string"
-            ? session.payment_intent
-            : session.payment_intent.id;
+      // Backfill: buscar PI/charge si falta
+      if (!btId || !chargeId) {
+        if (!piId) {
+          // Buscar checkout session por inscripcion_id
+          try {
+            const searchRes = await stripe.checkout.sessions.search({
+              query: `metadata['inscripcion_id']:'${ing.referencia}'`,
+              limit: 1,
+            });
+            const session = searchRes.data?.[0];
+            if (session?.payment_intent) {
+              piId = typeof session.payment_intent === "string"
+                ? session.payment_intent
+                : session.payment_intent.id;
+            }
+          } catch (_) { /* ignore */ }
         }
         if (piId) {
           const pi = await stripe.paymentIntents.retrieve(piId, {
@@ -124,61 +162,26 @@ serve(async (req) => {
               bruto = ch.amount;
             }
           }
+          if (chargeId) backfilled++;
         }
-        if (chargeId) backfilled++;
       }
 
-      // Consultar payout status
+      // Determinar payout
       let payoutId: string | null = null;
-      let payoutStatus: string | null = "pending";
+      let payoutStatus: string = "pending";
       let arrivalDate: string | null = null;
-
       if (btId) {
-        const bt = await stripe.balanceTransactions.retrieve(btId);
-        // bt.source es el charge; payout aparece cuando ya fue agrupado
-        // bt.status: 'available' o 'pending'
-        if (bt.status === "pending") {
-          payoutStatus = "pending";
-        }
-        // Buscar payout asociado: listar payouts con este bt
-        // No hay relación directa; usamos balance history list with payout filter:
-        const list = await stripe.balanceTransactions.list({
-          payout: undefined,
-          limit: 1,
-        }).catch(() => null);
-        // En vez de eso: usamos el endpoint inverso: list payouts y filtrar bt.
-        // Aproximación: pedir el payout directamente desde el bt si está disponible.
-        // (Stripe expone bt.source.payout solo en algunos casos; aquí usamos search)
-        // Estrategia: buscar payouts recientes y revisar sus balance_transactions.
-        // Para evitar costo alto, aceptamos: si bt.status='available' pero no encontramos payout, marcamos in_transit.
-        if (bt.status === "available") {
-          payoutStatus = "in_transit";
-        }
-        // Intento directo: Stripe permite list balance_transactions filtrando por payout,
-        // pero necesitamos el payout. Buscamos en payouts del último mes.
-        const since = Math.floor(Date.now() / 1000) - 60 * 24 * 60 * 60;
-        const payouts = await stripe.payouts.list({
-          limit: 50,
-          arrival_date: { gte: since },
-        });
-        for (const p of payouts.data) {
-          const txs = await stripe.balanceTransactions.list({
-            payout: p.id,
-            limit: 100,
-          });
-          if (txs.data.some((t) => t.id === btId)) {
-            payoutId = p.id;
-            payoutStatus = p.status; // paid | pending | in_transit | canceled | failed
-            arrivalDate = p.arrival_date
-              ? new Date(p.arrival_date * 1000).toISOString().slice(0, 10)
-              : null;
-            break;
-          }
+        const m = btToPayout.get(btId);
+        if (m) {
+          payoutId = m.payoutId;
+          payoutStatus = m.status;
+          arrivalDate = m.arrival;
         }
       }
 
       const updatePayload: Record<string, unknown> = {
         stripe_last_synced_at: new Date().toISOString(),
+        stripe_payout_status: payoutStatus,
       };
       if (chargeId) updatePayload.stripe_charge_id = chargeId;
       if (btId) updatePayload.stripe_balance_transaction_id = btId;
@@ -186,7 +189,7 @@ serve(async (req) => {
       if (stripeFee !== null) updatePayload.stripe_fee = stripeFee;
       if (netAmount !== null) {
         updatePayload.monto_neto = netAmount;
-        updatePayload.monto = netAmount; // KPIs usan neto
+        updatePayload.monto = netAmount;
       }
       if (bruto !== null) updatePayload.monto_bruto = bruto;
       if (chargeStatus === "succeeded") {
@@ -194,7 +197,6 @@ serve(async (req) => {
         updatePayload.stripe_verified_at = new Date().toISOString();
       }
       if (payoutId) updatePayload.stripe_payout_id = payoutId;
-      if (payoutStatus) updatePayload.stripe_payout_status = payoutStatus;
       if (arrivalDate) updatePayload.stripe_payout_arrival_date = arrivalDate;
 
       const { error: upErr } = await supabase
@@ -213,7 +215,17 @@ serve(async (req) => {
   }
 
   return new Response(
-    JSON.stringify({ ok: true, processed: ingresos?.length ?? 0, updated, backfilled, errors }),
-    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+    JSON.stringify({
+      ok: true,
+      processed: ingresos?.length ?? 0,
+      updated,
+      backfilled,
+      errors,
+      payouts_indexed: btToPayout.size,
+    }),
+    {
+      status: 200,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    },
   );
 });
