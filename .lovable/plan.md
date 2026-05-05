@@ -1,25 +1,39 @@
 
-# Fix: el sync de Stripe no actualiza nada
+## Diagnóstico de raíz
 
-## Diagnóstico
-La función `stripe-payout-sync` corrió pero solo cargó 20 balance_transactions de payouts y **0 PaymentIntents matcheados**. Síntomas en la UI: monto sigue bruto, "Sin datos" en Stripe, payout en "—".
+Los logs muestran `pis_indexed: 0` y `no_pi_found: 32`. La sincronización **sí se conecta a Stripe correctamente** (precarga 20 payouts), pero **nunca encuentra ninguna correspondencia** con los ingresos. Las causas reales son dos:
 
-Causa: la versión actual usa `stripe.checkout.sessions.search()` con query syntax por metadata, que está fallando silenciosamente (cae al `catch` vacío) y por lo tanto `chargeId` siempre queda `null`, lo que hace que la fila se marque "no_pi_found" y no se actualice nada.
+1. **`metadata.inscripcion_id` no existe en los PaymentIntents.** En `create-checkout/index.ts` el `metadata` se pone en la **Checkout Session**, no en el PaymentIntent. Para que viaje al PI hay que usar `payment_intent_data: { metadata: { inscripcion_id } }`. Por eso `with_inscripcion: 0`.
 
-## Cambio
-Reescribir `supabase/functions/stripe-payout-sync/index.ts` para:
+2. **La mayoría de los ingresos no son de Stripe.** De los 32 ingresos, ~30 tienen `metodo_pago: 'transferencia'` (SPEI manual, sin Stripe). Solo ~2 son `metodo_pago: 'stripe'`. La función intenta sincronizar todos por igual y los marca como "pending" aunque nunca pasaron por Stripe — eso es lo que confunde la UI.
 
-1. **Pre-cargar PaymentIntents en lote** (hasta 1000, paginados, expandiendo `data.latest_charge.balance_transaction`) y construir un mapa `inscripcion_id (de pi.metadata) -> { piId, chargeId, btId, fee, net, bruto, chargeStatus }`. Esto evita usar `sessions.search` y evita 1 llamada por ingreso.
-2. **Mantener** el pre-load de payouts (ya funciona — 20 BT mapeados).
-3. Para cada ingreso de tipo `inscripcion`:
-   - Buscar en el mapa por `referencia` (que ES el `inscripcion_id`).
-   - Si lo encuentra: actualizar `monto = net`, `monto_bruto`, `monto_neto`, `stripe_fee`, `stripe_charge_id`, `stripe_balance_transaction_id`, `stripe_payment_intent_id`, `stripe_verified = true` cuando `chargeStatus === 'succeeded'`, `stripe_verified_at`.
-   - Cruzar `btId` con el mapa de payouts para `stripe_payout_id`, `stripe_payout_status`, `stripe_payout_arrival_date`.
-4. Logging extendido: `pis_preloaded`, `ingresos_fetched`, `no_pi_found`, `updated`, `backfilled`.
-5. Devolver el contador de `pis_indexed` y `no_pi_found` en la respuesta JSON para diagnosticar desde el toast.
+3. La inscripción Stripe real (`2fdb7a63...`) ya tiene en `inscripciones.referencia` el `pi_3TPmH0RtPVjPGUwK0Ea2sOmq`. La función ignora ese dato y sólo busca por metadata.
 
-## Archivos
-- `supabase/functions/stripe-payout-sync/index.ts` — reescritura completa.
+## Plan
 
-## Verificación
-Tras desplegar, presionar "Sincronizar Stripe" y revisar el toast: debe mostrar `Procesados`, `Actualizados`, `Backfill` con valores > 0. Refrescar la tabla y validar que la columna **Neto a cuenta** muestra el monto sin comisión, **Stripe** muestra "✓ Verificado" y **Payout a banco** muestra "Depositado / En tránsito / Pendiente".
+### 1. `create-checkout` (1 línea)
+Propagar metadata al PaymentIntent para que futuros pagos queden mapeables:
+```ts
+payment_intent_data: { metadata: { inscripcion_id: inscripcionId, user_id: user.id } }
+```
+
+### 2. `stripe-payout-sync` (rewrite de la lógica de matching)
+Cambiar la estrategia: en vez de pre-cargar 1000 PIs y buscar por metadata (que no existe en los pagos viejos), hacer:
+
+- **Filtrar ingresos** sólo a los que vienen de Stripe: cruzar con `inscripciones` por `ingresos.referencia = inscripciones.id` y traer `metodo_pago` y `referencia` (que contiene el `pi_*`).
+- Para ingresos `metodo_pago != 'stripe'` (transferencia/efectivo): **no tocarlos**, no marcarles `stripe_payout_status`, no marcarles "Sin verificar". Que la columna salga vacía o "N/A".
+- Para ingresos Stripe: hacer `stripe.paymentIntents.retrieve(pi_id, { expand: ["latest_charge.balance_transaction"] })` directo. Esto siempre funciona porque ya tenemos el ID.
+- Con el `balance_transaction.id`, mapear contra los payouts pre-cargados para llenar `stripe_payout_id`, `stripe_payout_status`, `stripe_payout_arrival_date`.
+- Llenar `monto_bruto`, `stripe_fee`, `monto_neto`, `monto = neto`, `stripe_charge_id`, `stripe_balance_transaction_id`, `stripe_verified = true`.
+
+### 3. UI `Finanzas.tsx`
+Mostrar la columna **Verificación Stripe** y **Estado de payout** sólo para ingresos donde `stripe_payment_intent_id` no sea null. Para transferencias mostrar `—` o "Manual" en esas columnas, así el usuario distingue claramente cuáles cuentas deben rastrearse contra Stripe y cuáles no.
+
+### 4. Migración de datos histórica
+Para los ingresos viejos que ya están en la tabla con `monto_bruto = null`, el botón "Sincronizar Stripe" después de este fix **sí va a poblar** monto neto/bruto/fee correctamente para los pagos Stripe (porque ahora usamos retrieve por ID, no metadata).
+
+## Resultado esperado
+
+- Botón "Sincronizar Stripe" actualiza correctamente los 2 ingresos reales de Stripe con: monto neto (descontando comisión), bandera verde "Verificado en Stripe", estatus real de payout (Pendiente / En tránsito / Depositado el DD/MM).
+- Los ingresos por transferencia dejan de mostrar "Sin verificar / Pendiente" engañoso y muestran "—" o "Manual".
+- Futuras inscripciones Stripe se sincronizan automáticamente vía webhook (ya funciona) **y** son rastreables al instante.
