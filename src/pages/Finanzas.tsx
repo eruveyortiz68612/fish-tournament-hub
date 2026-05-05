@@ -820,7 +820,9 @@ const Finanzas = () => {
                       <TableHead>Origen</TableHead>
                       <TableHead>Referencia</TableHead>
                       <TableHead>Comprobante</TableHead>
-                      <TableHead className="text-right">Monto</TableHead>
+                      <TableHead className="text-right">Neto a cuenta</TableHead>
+                      <TableHead className="text-center">Stripe</TableHead>
+                      <TableHead className="text-center">Payout a banco</TableHead>
                       <TableHead className="text-right">Acciones</TableHead>
                     </TableRow>
                   </TableHeader>
