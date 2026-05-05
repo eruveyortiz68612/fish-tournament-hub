@@ -148,6 +148,33 @@ serve(async (req) => {
       : session.payment_intent?.id ?? null;
     const totalRealCobrado = session.amount_total;
 
+    // Recuperar charge + balance_transaction para conocer monto neto y comisión
+    let chargeId: string | null = null;
+    let chargeStatus: string | null = null;
+    let balanceTxId: string | null = null;
+    let stripeFee: number | null = null;
+    let netAmount: number | null = null;
+    if (paymentIntentId) {
+      try {
+        const pi = await stripe.paymentIntents.retrieve(paymentIntentId, {
+          expand: ["latest_charge.balance_transaction"],
+        });
+        const charge = pi.latest_charge as Stripe.Charge | null;
+        if (charge) {
+          chargeId = charge.id;
+          chargeStatus = charge.status;
+          const bt = charge.balance_transaction as Stripe.BalanceTransaction | null;
+          if (bt && typeof bt === "object") {
+            balanceTxId = bt.id;
+            stripeFee = bt.fee ?? null;
+            netAmount = bt.net ?? null;
+          }
+        }
+      } catch (e) {
+        log("warning_pi_expand_failed", { msg: e instanceof Error ? e.message : String(e), pi: paymentIntentId });
+      }
+    }
+
     log("processing_inscripcion", {
       inscripcion_id: inscripcionId,
       session_id: session.id,
