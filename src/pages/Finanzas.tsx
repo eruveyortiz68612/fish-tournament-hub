@@ -886,7 +886,58 @@ const Finanzas = () => {
                           )}
                         </TableCell>
                         <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : "text-success"}`}>
-                          {formatCurrency(ingreso.monto)}
+                          {(() => {
+                            const neto = ingreso.monto_neto ?? ingreso.monto;
+                            const bruto = ingreso.monto_bruto;
+                            const fee = ingreso.stripe_fee;
+                            if (bruto != null && fee != null) {
+                              return (
+                                <TooltipProvider>
+                                  <UITooltip>
+                                    <TooltipTrigger asChild>
+                                      <span>{formatCurrency(neto)}</span>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      <p className="text-xs">
+                                        Bruto: {formatCurrency(bruto)}<br />
+                                        Comisión Stripe: −{formatCurrency(fee)}<br />
+                                        Neto a cuenta: {formatCurrency(neto)}
+                                      </p>
+                                    </TooltipContent>
+                                  </UITooltip>
+                                </TooltipProvider>
+                              );
+                            }
+                            return formatCurrency(neto);
+                          })()}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {ingreso.tipo !== "inscripcion" ? (
+                            <span className="text-muted-foreground text-xs">—</span>
+                          ) : ingreso.stripe_verified ? (
+                            <Badge variant="outline" className="border-success text-success text-xs">✓ Verificado</Badge>
+                          ) : ingreso.stripe_charge_id ? (
+                            <Badge variant="outline" className="border-warning text-warning text-xs">Sin verificar</Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-muted-foreground text-xs">Sin datos</Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {ingreso.tipo !== "inscripcion" || !ingreso.stripe_charge_id ? (
+                            <span className="text-muted-foreground text-xs">—</span>
+                          ) : (() => {
+                            const st = ingreso.stripe_payout_status;
+                            const arrival = ingreso.stripe_payout_arrival_date;
+                            if (st === "paid") return (
+                              <div className="flex flex-col items-center gap-0.5">
+                                <Badge variant="outline" className="border-success text-success text-xs">Depositado</Badge>
+                                {arrival && <span className="text-[10px] text-muted-foreground">{new Date(arrival).toLocaleDateString("es-MX")}</span>}
+                              </div>
+                            );
+                            if (st === "in_transit") return <Badge variant="outline" className="border-primary text-primary text-xs">En tránsito</Badge>;
+                            if (st === "failed" || st === "canceled") return <Badge variant="destructive" className="text-xs">{st === "failed" ? "Falló" : "Cancelado"}</Badge>;
+                            return <Badge variant="outline" className="border-warning text-warning text-xs">Pendiente</Badge>;
+                          })()}
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-1">
