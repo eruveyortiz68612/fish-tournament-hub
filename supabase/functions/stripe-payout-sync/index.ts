@@ -104,9 +104,14 @@ serve(async (req) => {
   }
 
   // Mapear inscripcion_id -> {metodo_pago, referencia(pi_*)} en una sola query
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const inscIds = Array.from(
-    new Set((ingresos ?? []).map((i) => i.referencia).filter(Boolean)),
-  ) as string[];
+    new Set(
+      (ingresos ?? [])
+        .map((i) => i.referencia)
+        .filter((r): r is string => typeof r === "string" && uuidRe.test(r)),
+    ),
+  );
 
   const inscMap = new Map<
     string,
