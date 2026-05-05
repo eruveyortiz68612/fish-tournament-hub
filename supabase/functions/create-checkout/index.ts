@@ -60,6 +60,14 @@ serve(async (req) => {
         inscripcion_id: inscripcionId,
         user_id: user.id,
       },
+      // Propagar metadata al PaymentIntent para que stripe-payout-sync
+      // pueda mapear directamente PI -> inscripción sin depender de la sesión.
+      payment_intent_data: {
+        metadata: {
+          inscripcion_id: inscripcionId,
+          user_id: user.id,
+        },
+      },
     });
 
     console.log("Checkout session created:", session.id, "for inscripcion:", inscripcionId);

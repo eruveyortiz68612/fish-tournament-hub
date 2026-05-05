@@ -51,7 +51,7 @@ serve(async (req) => {
     });
   }
 
-  // 1) Pre-cargar payouts -> bt_id
+  // 1) Pre-cargar payouts -> bt_id (últimos 90 días)
   const btToPayout = new Map<
     string,
     { payoutId: string; status: string; arrival: string | null }
@@ -87,61 +87,12 @@ serve(async (req) => {
   }
   log("payouts_preloaded", { bt_count: btToPayout.size });
 
-  // 2) Pre-cargar PaymentIntents (hasta 1000) y mapear inscripcion_id -> datos
-  type PIInfo = {
-    piId: string;
-    chargeId: string | null;
-    chargeStatus: string | null;
-    btId: string | null;
-    fee: number | null;
-    net: number | null;
-    bruto: number | null;
-  };
-  const inscToPI = new Map<string, PIInfo>();
-  try {
-    let starting_after: string | undefined;
-    let withInsc = 0;
-    for (let page = 0; page < 10; page++) {
-      const pis = await stripe.paymentIntents.list({
-        limit: 100,
-        starting_after,
-        expand: ["data.latest_charge.balance_transaction"],
-      });
-      for (const pi of pis.data) {
-        const inscId = pi.metadata?.inscripcion_id;
-        if (!inscId) continue;
-        const ch = pi.latest_charge as Stripe.Charge | null;
-        const bt = ch && typeof ch === "object"
-          ? (ch.balance_transaction as Stripe.BalanceTransaction | null)
-          : null;
-        inscToPI.set(inscId, {
-          piId: pi.id,
-          chargeId: ch?.id ?? null,
-          chargeStatus: ch?.status ?? null,
-          btId: bt && typeof bt === "object" ? bt.id : null,
-          fee: bt && typeof bt === "object" ? bt.fee : null,
-          net: bt && typeof bt === "object" ? bt.net : null,
-          bruto: ch?.amount ?? pi.amount ?? null,
-        });
-        withInsc++;
-      }
-      if (!pis.has_more) break;
-      starting_after = pis.data[pis.data.length - 1]?.id;
-    }
-    log("pis_preloaded", { with_inscripcion: withInsc });
-  } catch (e) {
-    log("warning_pis_preload_failed", {
-      msg: e instanceof Error ? e.message : String(e),
-    });
-  }
-
-  // 3) Procesar ingresos
+  // 2) Traer ingresos de tipo inscripcion + JOIN a inscripciones para conocer
+  // metodo_pago y la referencia (que para Stripe contiene el pi_*).
   const { data: ingresos, error: ingErr } = await supabase
     .from("ingresos")
-    .select(
-      "id, referencia, stripe_charge_id, stripe_balance_transaction_id, stripe_payment_intent_id, monto, monto_bruto",
-    )
-    .eq("tipo", "inscripcion")
+    .select("id, referencia, stripe_payment_intent_id, monto, tipo")
+    .ilike("tipo", "inscripcion")
     .order("fecha", { ascending: false })
     .limit(1000);
 
@@ -151,33 +102,86 @@ serve(async (req) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-  log("ingresos_fetched", { count: ingresos?.length ?? 0 });
+
+  // Mapear inscripcion_id -> {metodo_pago, referencia(pi_*)} en una sola query
+  const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const inscIds = Array.from(
+    new Set(
+      (ingresos ?? [])
+        .map((i) => i.referencia)
+        .filter((r): r is string => typeof r === "string" && uuidRe.test(r)),
+    ),
+  );
+
+  const inscMap = new Map<
+    string,
+    { metodo_pago: string | null; referencia: string | null }
+  >();
+  if (inscIds.length > 0) {
+    const { data: inscs, error: inscErr } = await supabase
+      .from("inscripciones")
+      .select("id, metodo_pago, referencia")
+      .in("id", inscIds);
+    if (inscErr) log("inscripciones_query_error", { msg: inscErr.message });
+    for (const i of inscs ?? []) {
+      inscMap.set(i.id, {
+        metodo_pago: (i as any).metodo_pago,
+        referencia: (i as any).referencia,
+      });
+    }
+  }
+
+  log("ingresos_fetched", {
+    count: ingresos?.length ?? 0,
+    inscripciones_mapped: inscMap.size,
+  });
 
   let updated = 0;
-  let backfilled = 0;
+  let skippedManual = 0;
+  let noPi = 0;
   let errors = 0;
-  let noPiFound = 0;
 
   for (const ing of ingresos ?? []) {
     try {
-      const matched = ing.referencia
-        ? inscToPI.get(ing.referencia)
-        : undefined;
-      if (!matched && !ing.stripe_charge_id) {
-        noPiFound++;
+      const insc = ing.referencia ? inscMap.get(ing.referencia) : undefined;
+
+      // Sólo procesar pagos Stripe
+      if (insc && insc.metodo_pago && insc.metodo_pago !== "stripe") {
+        skippedManual++;
         continue;
       }
 
-      const chargeId = matched?.chargeId ?? ing.stripe_charge_id ?? null;
-      const btId = matched?.btId ?? ing.stripe_balance_transaction_id ?? null;
-      const piId = matched?.piId ?? ing.stripe_payment_intent_id ?? null;
-      const stripeFee = matched?.fee ?? null;
-      const netAmount = matched?.net ?? null;
-      const bruto = matched?.bruto ?? ing.monto_bruto ?? null;
-      const chargeStatus = matched?.chargeStatus ?? null;
+      // Resolver el PaymentIntent ID
+      let piId: string | null = ing.stripe_payment_intent_id ?? null;
+      if (!piId && insc?.referencia?.startsWith("pi_")) {
+        piId = insc.referencia;
+      }
+      if (!piId) {
+        noPi++;
+        continue;
+      }
 
+      // Retrieve directo (lo más confiable)
+      const pi = await stripe.paymentIntents.retrieve(piId, {
+        expand: ["latest_charge.balance_transaction"],
+      });
+
+      const charge = pi.latest_charge as Stripe.Charge | null;
+      if (!charge || typeof charge !== "object") {
+        noPi++;
+        continue;
+      }
+      const bt = charge.balance_transaction as Stripe.BalanceTransaction | null;
+
+      const stripeFee = bt && typeof bt === "object" ? bt.fee : null;
+      const netAmount = bt && typeof bt === "object" ? bt.net : null;
+      const btId = bt && typeof bt === "object" ? bt.id : null;
+      const bruto = charge.amount ?? pi.amount;
+      const verified = charge.status === "succeeded";
+
+      // Resolver payout
       let payoutId: string | null = null;
-      let payoutStatus = "pending";
+      let payoutStatus: string = "pending";
       let arrivalDate: string | null = null;
       if (btId) {
         const m = btToPayout.get(btId);
@@ -189,26 +193,20 @@ serve(async (req) => {
       }
 
       const updatePayload: Record<string, unknown> = {
-        stripe_last_synced_at: new Date().toISOString(),
+        stripe_payment_intent_id: piId,
+        stripe_charge_id: charge.id,
+        stripe_balance_transaction_id: btId,
+        stripe_fee: stripeFee,
+        monto_bruto: bruto,
+        monto_neto: netAmount,
+        monto: netAmount ?? bruto,
+        stripe_verified: verified,
+        stripe_verified_at: verified ? new Date().toISOString() : null,
         stripe_payout_status: payoutStatus,
+        stripe_payout_id: payoutId,
+        stripe_payout_arrival_date: arrivalDate,
+        stripe_last_synced_at: new Date().toISOString(),
       };
-      if (chargeId) updatePayload.stripe_charge_id = chargeId;
-      if (btId) updatePayload.stripe_balance_transaction_id = btId;
-      if (piId) updatePayload.stripe_payment_intent_id = piId;
-      if (stripeFee !== null) updatePayload.stripe_fee = stripeFee;
-      if (netAmount !== null) {
-        updatePayload.monto_neto = netAmount;
-        updatePayload.monto = netAmount;
-      }
-      if (bruto !== null) updatePayload.monto_bruto = bruto;
-      if (chargeStatus === "succeeded") {
-        updatePayload.stripe_verified = true;
-        updatePayload.stripe_verified_at = new Date().toISOString();
-      }
-      if (payoutId) updatePayload.stripe_payout_id = payoutId;
-      if (arrivalDate) updatePayload.stripe_payout_arrival_date = arrivalDate;
-
-      if (matched) backfilled++;
 
       const { error: upErr } = await supabase
         .from("ingresos").update(updatePayload).eq("id", ing.id);
@@ -227,11 +225,10 @@ serve(async (req) => {
     ok: true,
     processed: ingresos?.length ?? 0,
     updated,
-    backfilled,
-    no_pi_found: noPiFound,
+    skipped_manual: skippedManual,
+    no_pi: noPi,
     errors,
     payouts_indexed: btToPayout.size,
-    pis_indexed: inscToPI.size,
   };
   log("done", result);
   return new Response(JSON.stringify(result), {
