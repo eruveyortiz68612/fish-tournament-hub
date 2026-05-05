@@ -643,6 +643,16 @@ const Finanzas = () => {
               <RotateCcw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
               Refrescar
             </Button>
+            <Button
+              onClick={handleExportExcel}
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              className="w-full sm:w-auto"
+            >
+              <FileSpreadsheet className="h-4 w-4 mr-2" />
+              Exportar Excel
+            </Button>
             <div className="w-full sm:w-72">
               <Select value={selectedTorneoId} onValueChange={setSelectedTorneoId}>
                 <SelectTrigger>
