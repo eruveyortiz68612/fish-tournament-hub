@@ -118,13 +118,11 @@ serve(async (req) => {
     { metodo_pago: string | null; referencia: string | null }
   >();
   if (inscIds.length > 0) {
-    log("querying_inscripciones", { sample: inscIds.slice(0, 3), total: inscIds.length });
     const { data: inscs, error: inscErr } = await supabase
       .from("inscripciones")
       .select("id, metodo_pago, referencia")
       .in("id", inscIds);
     if (inscErr) log("inscripciones_query_error", { msg: inscErr.message });
-    log("inscripciones_query_result", { rows: inscs?.length ?? 0 });
     for (const i of inscs ?? []) {
       inscMap.set(i.id, {
         metodo_pago: (i as any).metodo_pago,
