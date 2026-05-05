@@ -787,16 +787,15 @@ const Finanzas = () => {
                   <Button
                     onClick={async () => {
                       try {
-                        toast({ title: "Sincronizando con Stripe…", description: "Consultando comisiones y payouts." });
+                        toast.info("Sincronizando con Stripe…", { description: "Consultando comisiones y payouts." });
                         const { data, error } = await supabase.functions.invoke("stripe-payout-sync");
                         if (error) throw error;
-                        toast({
-                          title: "Sincronización completada",
+                        toast.success("Sincronización completada", {
                           description: `Procesados: ${data?.processed ?? 0} · Actualizados: ${data?.updated ?? 0} · Backfill: ${data?.backfilled ?? 0}`,
                         });
                         await fetchData();
                       } catch (e: any) {
-                        toast({ title: "Error", description: e?.message || "No se pudo sincronizar", variant: "destructive" });
+                        toast.error("Error sincronizando Stripe", { description: e?.message || "No se pudo sincronizar" });
                       }
                     }}
                     size="sm"
