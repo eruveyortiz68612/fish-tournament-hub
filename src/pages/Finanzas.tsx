@@ -7,7 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer, RotateCcw } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer, RotateCcw, FileSpreadsheet } from "lucide-react";
+import * as XLSX from "xlsx";
 import { Tooltip as UITooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
@@ -512,6 +513,104 @@ const Finanzas = () => {
 
   const chartDataKey = selectedTorneoId !== "todos" ? "mes" : "torneo";
 
+  const handleExportExcel = () => {
+    try {
+      const torneoMap = Object.fromEntries(torneos.map((t) => [t.id, t.nombre]));
+      const torneoLabel =
+        selectedTorneoId === "todos"
+          ? "todos"
+          : (torneoMap[selectedTorneoId] || "torneo").replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase();
+      const fmtDate = (d: any) => (d ? new Date(d).toLocaleDateString("es-MX") : "");
+      const mxn = (cents: number | null | undefined) => (cents == null ? 0 : Number(cents) / 100);
+
+      const resumen = [
+        { Concepto: "Total Ingresos (MXN)", Valor: mxn(totalIngresos) },
+        { Concepto: "Total Gastos (MXN)", Valor: mxn(totalGastos) },
+        { Concepto: "Balance (MXN)", Valor: mxn(totalIngresos - totalGastos) },
+        { Concepto: "Cuentas por Pagar (MXN)", Valor: mxn(totalCuentasPorPagar) },
+        { Concepto: "Cuentas por Cobrar (MXN)", Valor: mxn(totalCuentasPorCobrar) },
+        { Concepto: "Gastos por Comprobar (MXN)", Valor: mxn(totalGastosPorComprobar) },
+        { Concepto: "# Transacciones de Ingreso", Valor: ingresos.length },
+        { Concepto: "# Transacciones de Gasto", Valor: gastos.length },
+        { Concepto: "Filtro Torneo", Valor: selectedTorneoId === "todos" ? "Todos" : torneoMap[selectedTorneoId] || "" },
+        { Concepto: "Generado", Valor: new Date().toLocaleString("es-MX") },
+      ];
+
+      const ingresosRows = ingresos.map((i) => ({
+        Fecha: fmtDate(i.fecha),
+        Tipo: i.tipo,
+        Origen: i.origen,
+        Referencia: i.referencia || "",
+        "Monto Bruto (MXN)": mxn(i.monto_bruto ?? i.monto),
+        "Stripe Fee (MXN)": mxn(i.stripe_fee),
+        "Monto Neto (MXN)": mxn(i.monto_neto ?? i.monto),
+        "Estado Payout": i.stripe_payout_status || "",
+        "Fecha Depósito": fmtDate(i.stripe_payout_arrival_date),
+        Reembolsado: i.reembolsado_at ? fmtDate(i.reembolsado_at) : "",
+        Torneo: torneoMap[i.torneo_id] || "",
+      }));
+
+      const gastosRows = gastos.map((g) => ({
+        Fecha: fmtDate(g.fecha),
+        Categoría: g.categoria,
+        Proveedor: g.proveedor,
+        "Monto (MXN)": mxn(g.monto),
+        Comprobante: g.comprobante_url ? "Sí" : "No",
+        Torneo: torneoMap[g.torneo_id] || "",
+      }));
+
+      const pagosRows = pagos.map((p) => ({
+        Concepto: p.concepto,
+        Beneficiario: p.beneficiario,
+        "Monto (MXN)": Number(p.monto) / 100,
+        "Fecha Programada": fmtDate(p.fecha_programada),
+        "Fecha Ejecutado": fmtDate(p.fecha_ejecutado),
+        Estado: p.estado,
+        Referencia: p.referencia || "",
+      }));
+
+      const cxcRows = cuentasPorCobrar.map((c) => ({
+        Deudor: c.deudor,
+        Concepto: c.concepto,
+        "Monto (MXN)": mxn(c.monto),
+        "Fecha Programada": fmtDate(c.fecha_programada),
+        "Fecha Cobrado": fmtDate(c.fecha_cobrado),
+        Estado: c.estado,
+        Referencia: c.referencia || "",
+      }));
+
+      const ejecutadoPorRubro: Record<string, number> = {};
+      gastos.forEach((g) => {
+        ejecutadoPorRubro[g.categoria] = (ejecutadoPorRubro[g.categoria] || 0) + g.monto;
+      });
+      const presupuestosRows = presupuestos.map((p) => {
+        const ejecutado = ejecutadoPorRubro[p.rubro] || 0;
+        return {
+          Rubro: p.rubro,
+          "Planeado (MXN)": mxn(p.monto_planeado),
+          "Ejecutado (MXN)": mxn(ejecutado),
+          "Variación (MXN)": mxn(p.monto_planeado - ejecutado),
+        };
+      });
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumen), "Resumen");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(ingresosRows), "Ingresos");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(gastosRows), "Gastos");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(pagosRows), "Pagos");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(cxcRows), "Cuentas por Cobrar");
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(presupuestosRows), "Presupuestos");
+
+      const fechaStr = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `finanzas-${torneoLabel}-${fechaStr}.xlsx`);
+      toast.success("Reporte exportado a Excel");
+    } catch (err) {
+      console.error(err);
+      toast.error("Error al exportar a Excel");
+    }
+  };
+
+
   if (loading) {
     return (
       <Layout>
@@ -543,6 +642,16 @@ const Finanzas = () => {
             >
               <RotateCcw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} />
               Refrescar
+            </Button>
+            <Button
+              onClick={handleExportExcel}
+              size="sm"
+              variant="outline"
+              disabled={loading}
+              className="w-full sm:w-auto"
+            >
+              <FileSpreadsheet className="h-4 w-4 mr-2" />
+              Exportar Excel
             </Button>
             <div className="w-full sm:w-72">
               <Select value={selectedTorneoId} onValueChange={setSelectedTorneoId}>
