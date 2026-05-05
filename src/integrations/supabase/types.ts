@@ -464,10 +464,22 @@ export type Database = {
           fecha: string
           id: string
           monto: number
+          monto_bruto: number | null
+          monto_neto: number | null
           origen: string
           pendiente_confirmacion: boolean
           reembolsado_at: string | null
           referencia: string | null
+          stripe_balance_transaction_id: string | null
+          stripe_charge_id: string | null
+          stripe_fee: number | null
+          stripe_last_synced_at: string | null
+          stripe_payment_intent_id: string | null
+          stripe_payout_arrival_date: string | null
+          stripe_payout_id: string | null
+          stripe_payout_status: string | null
+          stripe_verified: boolean
+          stripe_verified_at: string | null
           tipo: string
           torneo_id: string
         }
@@ -479,10 +491,22 @@ export type Database = {
           fecha?: string
           id?: string
           monto: number
+          monto_bruto?: number | null
+          monto_neto?: number | null
           origen: string
           pendiente_confirmacion?: boolean
           reembolsado_at?: string | null
           referencia?: string | null
+          stripe_balance_transaction_id?: string | null
+          stripe_charge_id?: string | null
+          stripe_fee?: number | null
+          stripe_last_synced_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_payout_arrival_date?: string | null
+          stripe_payout_id?: string | null
+          stripe_payout_status?: string | null
+          stripe_verified?: boolean
+          stripe_verified_at?: string | null
           tipo: string
           torneo_id: string
         }
@@ -494,10 +518,22 @@ export type Database = {
           fecha?: string
           id?: string
           monto?: number
+          monto_bruto?: number | null
+          monto_neto?: number | null
           origen?: string
           pendiente_confirmacion?: boolean
           reembolsado_at?: string | null
           referencia?: string | null
+          stripe_balance_transaction_id?: string | null
+          stripe_charge_id?: string | null
+          stripe_fee?: number | null
+          stripe_last_synced_at?: string | null
+          stripe_payment_intent_id?: string | null
+          stripe_payout_arrival_date?: string | null
+          stripe_payout_id?: string | null
+          stripe_payout_status?: string | null
+          stripe_verified?: boolean
+          stripe_verified_at?: string | null
           tipo?: string
           torneo_id?: string
         }
