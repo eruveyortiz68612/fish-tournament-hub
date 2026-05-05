@@ -784,6 +784,27 @@ const Finanzas = () => {
                     <Printer className="h-4 w-4 mr-2" />
                     {downloadingRecibos ? "Descargando..." : "Imprimir Recibos"}
                   </Button>
+                  <Button
+                    onClick={async () => {
+                      try {
+                        toast({ title: "Sincronizando con Stripe…", description: "Consultando comisiones y payouts." });
+                        const { data, error } = await supabase.functions.invoke("stripe-payout-sync");
+                        if (error) throw error;
+                        toast({
+                          title: "Sincronización completada",
+                          description: `Procesados: ${data?.processed ?? 0} · Actualizados: ${data?.updated ?? 0} · Backfill: ${data?.backfilled ?? 0}`,
+                        });
+                        await fetchData();
+                      } catch (e: any) {
+                        toast({ title: "Error", description: e?.message || "No se pudo sincronizar", variant: "destructive" });
+                      }
+                    }}
+                    size="sm"
+                    variant="outline"
+                  >
+                    <RotateCcw className="h-4 w-4 mr-2" />
+                    Sincronizar Stripe
+                  </Button>
                   <Button onClick={() => setIngresoDialogOpen(true)} size="sm">
                     <Plus className="h-4 w-4 mr-2" />
                     Nuevo Ingreso
