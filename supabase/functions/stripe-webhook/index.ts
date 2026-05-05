@@ -239,7 +239,8 @@ serve(async (req) => {
     if (inscError || !insc) {
       log("error_fetch_inscripcion", { msg: inscError?.message, inscripcion_id: inscripcionId });
     } else if (insc.torneo_id) {
-      const monto = totalRealCobrado ?? insc.total;
+      const bruto = totalRealCobrado ?? insc.total;
+      const neto = netAmount ?? bruto;
       const equipoNombre = (insc.equipo as any)?.nombre || "";
       const origenLabel = equipoNombre ? `Inscripción - ${equipoNombre}` : "Stripe";
       const { error: ingError } = await supabase.from("ingresos").upsert(
@@ -247,7 +248,17 @@ serve(async (req) => {
           torneo_id: insc.torneo_id,
           tipo: "inscripcion",
           origen: origenLabel,
-          monto,
+          monto: neto, // monto que efectivamente cae a la cuenta
+          monto_bruto: bruto,
+          stripe_fee: stripeFee,
+          monto_neto: neto,
+          stripe_charge_id: chargeId,
+          stripe_balance_transaction_id: balanceTxId,
+          stripe_payment_intent_id: paymentIntentId,
+          stripe_verified: chargeStatus === "succeeded",
+          stripe_verified_at: chargeStatus === "succeeded" ? new Date().toISOString() : null,
+          stripe_payout_status: "pending",
+          stripe_last_synced_at: new Date().toISOString(),
           referencia: inscripcionId,
           fecha: new Date().toISOString(),
         },
@@ -256,7 +267,7 @@ serve(async (req) => {
       if (ingError) {
         log("error_upsert_ingreso", { msg: ingError.message, inscripcion_id: inscripcionId });
       } else {
-        log("ingreso_upserted", { inscripcion_id: inscripcionId, monto });
+        log("ingreso_upserted", { inscripcion_id: inscripcionId, bruto, neto, fee: stripeFee });
       }
     }
 
