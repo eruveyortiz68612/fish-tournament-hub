@@ -7,7 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer, RotateCcw } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer, RotateCcw, FileSpreadsheet } from "lucide-react";
+import * as XLSX from "xlsx";
 import { Tooltip as UITooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from "recharts";
 import { toast } from "sonner";
