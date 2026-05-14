@@ -20,6 +20,7 @@ interface EquipoFormProps {
 export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }: EquipoFormProps) {
   const [permisoFile, setPermisoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
+  const [aceptaReglamento, setAceptaReglamento] = useState<boolean>(!!initialData?.aceptaReglamento);
   const isJunior = modalidadTorneo === 'JUNIOR';
   const isSabalo = modalidadTorneo === 'SABALO';
   
