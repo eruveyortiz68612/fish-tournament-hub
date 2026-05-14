@@ -19,6 +19,7 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
   const [permisoFile, setPermisoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const isJunior = modalidadTorneo === 'JUNIOR';
+  const isSabalo = modalidadTorneo === 'SABALO';
   
   const form = useForm({
     defaultValues: {
@@ -58,16 +59,20 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
       });
       return;
     }
-    onSubmit({ ...data, permisoFile: permisoFile || null });
+    // For Sábalo (individual), use the fisher's name as capitan
+    const finalData = isSabalo ? { ...data, capitan: data.nombre } : data;
+    onSubmit({ ...finalData, permisoFile: permisoFile || null });
   };
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{isJunior ? "Datos del Participante" : "Datos del Equipo"}</CardTitle>
+        <CardTitle>{isJunior ? "Datos del Participante" : isSabalo ? "Datos del Pescador" : "Datos del Equipo"}</CardTitle>
         <CardDescription>
           {isJunior 
             ? "Información del participante junior y adulto responsable" 
+            : isSabalo
+            ? "Inscripción individual: información del pescador y permiso"
             : "Información general del equipo y permisos de pesca"}
         </CardDescription>
       </CardHeader>
@@ -77,12 +82,12 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
             <FormField
               control={form.control}
               name="nombre"
-              rules={{ required: isJunior ? "El nombre del participante es requerido" : "El nombre del equipo es requerido" }}
+              rules={{ required: isJunior ? "El nombre del participante es requerido" : isSabalo ? "El nombre del pescador es requerido" : "El nombre del equipo es requerido" }}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{isJunior ? "Nombre del Participante (Niño/a)" : "Nombre del Equipo"}</FormLabel>
+                  <FormLabel>{isJunior ? "Nombre del Participante (Niño/a)" : isSabalo ? "Nombre del Pescador" : "Nombre del Equipo"}</FormLabel>
                   <FormControl>
-                    <Input placeholder={isJunior ? "Nombre completo del niño/a" : "Ej: Los Marlinos"} {...field} />
+                    <Input placeholder={isJunior ? "Nombre completo del niño/a" : isSabalo ? "Nombre completo del pescador" : "Ej: Los Marlinos"} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -113,20 +118,22 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
               />
             )}
 
-            <FormField
-              control={form.control}
-              name="capitan"
-              rules={{ required: isJunior ? "El nombre del adulto responsable es requerido" : "El nombre del capitán es requerido" }}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{isJunior ? "Adulto Responsable" : "Capitán"}</FormLabel>
-                  <FormControl>
-                    <Input placeholder={isJunior ? "Nombre completo del adulto responsable" : "Nombre completo del capitán"} {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {!isSabalo && (
+              <FormField
+                control={form.control}
+                name="capitan"
+                rules={{ required: isJunior ? "El nombre del adulto responsable es requerido" : "El nombre del capitán es requerido" }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{isJunior ? "Adulto Responsable" : "Capitán"}</FormLabel>
+                    <FormControl>
+                      <Input placeholder={isJunior ? "Nombre completo del adulto responsable" : "Nombre completo del capitán"} {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
 
             <FormField
               control={form.control}

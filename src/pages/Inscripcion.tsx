@@ -272,6 +272,7 @@ export default function Inscripcion() {
   };
 
   const isJuniorTorneo = () => (torneoActivo as any)?.modalidad === 'JUNIOR';
+  const isSabaloTorneo = () => (torneoActivo as any)?.modalidad === 'SABALO';
 
   const calcularTotal = () => {
     if (isJuniorTorneo()) {
@@ -349,13 +350,17 @@ export default function Inscripcion() {
       // 3. Crear o reutilizar equipo (reusa si ya hay uno reciente del mismo usuario con el mismo nombre)
       setPaymentOverlay((p) => ({ ...p, step: "creating" }));
       const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+      const isSabalo = (torneoActivo as any)?.modalidad === 'SABALO';
       let equipoId: string;
 
       // En JUNIOR usamos el nombre del responsable como nombre del equipo familiar
+      // En SABALO el "equipo" es individual: usamos el nombre del pescador
       const equipoNombre = isJunior
         ? `Equipo ${juniorData.responsable.nombre}`.slice(0, 100)
+        : isSabalo
+        ? `Sábalo - ${equipoData.nombre}`.slice(0, 100)
         : equipoData.nombre;
-      const equipoCapitan = isJunior ? juniorData.responsable.nombre : equipoData.capitan;
+      const equipoCapitan = isJunior ? juniorData.responsable.nombre : equipoData.capitan || equipoData.nombre;
       const equipoEmail = isJunior ? juniorData.responsable.email : equipoData.email;
       const equipoContacto = isJunior ? juniorData.responsable.telefono : equipoData.contacto;
 
@@ -494,6 +499,27 @@ export default function Inscripcion() {
               responsableInsert,
               participantesInsert,
             });
+            throw participantesError;
+          }
+        } else if (isSabalo) {
+          // SABALO: inscripción individual, 1 solo participante (es el pescador y responsable)
+          const pescadorInsert = {
+            equipo_id: equipoId,
+            nombre: equipoData.nombre,
+            rol_en_equipo: 'Pescador',
+            telefono: equipoData.contacto,
+            email: equipoData.email,
+            acepta_reglamento: true,
+            user_id: user.id,
+            es_responsable: true,
+            estado_pago: initialEstado,
+          };
+          const { error: participantesError } = await supabase
+            .from("participantes")
+            .insert([pescadorInsert] as any);
+
+          if (participantesError) {
+            console.error("[Inscripcion SABALO] Error insertando pescador:", participantesError, { equipoId, pescadorInsert });
             throw participantesError;
           }
         } else {
@@ -1005,9 +1031,17 @@ export default function Inscripcion() {
           <div className="flex justify-between mb-8">
             {(() => {
               const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+              const isSabalo = (torneoActivo as any)?.modalidad === 'SABALO';
               const steps = isJunior
                 ? [
                     { id: "equipo", label: "Participantes" },
+                    { id: "resumen", label: "Resumen" },
+                    { id: "pago", label: "Pago" },
+                  ]
+                : isSabalo
+                ? [
+                    { id: "equipo", label: "Pescador" },
+                    { id: "pollas", label: "Pollas" },
                     { id: "resumen", label: "Resumen" },
                     { id: "pago", label: "Pago" },
                   ]
@@ -1051,7 +1085,7 @@ export default function Inscripcion() {
               initialData={equipoData} 
               onSubmit={(data) => {
                 setEquipoData(data);
-                setCurrentStep("participantes");
+                setCurrentStep((torneoActivo as any)?.modalidad === 'SABALO' ? "pollas" : "participantes");
               }}
               modalidadTorneo={(torneoActivo as any)?.modalidad || 'MARLIN'}
             />
@@ -1072,7 +1106,7 @@ export default function Inscripcion() {
               torneo={torneoActivo}
               precioVigente={precioVigente}
               onSubmit={handlePollasSubmit}
-              onBack={() => setCurrentStep("participantes")}
+              onBack={() => setCurrentStep((torneoActivo as any)?.modalidad === 'SABALO' ? "equipo" : "participantes")}
             />
           )}
 
@@ -1115,7 +1149,16 @@ export default function Inscripcion() {
           ) : currentStep === "resumen" ? (
             <ResumenInscripcion
               equipo={equipoData}
-              participantes={participantes}
+              participantes={
+                (torneoActivo as any)?.modalidad === 'SABALO'
+                  ? [{
+                      nombre: equipoData.nombre,
+                      rol: 'Pescador',
+                      email: equipoData.email,
+                      telefono: equipoData.contacto,
+                    }]
+                  : participantes
+              }
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
               torneo={torneoActivo}
               precioVigente={precioVigente}
