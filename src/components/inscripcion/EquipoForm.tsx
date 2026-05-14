@@ -19,6 +19,7 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
   const [permisoFile, setPermisoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const isJunior = modalidadTorneo === 'JUNIOR';
+  const isSabalo = modalidadTorneo === 'SABALO';
   
   const form = useForm({
     defaultValues: {
