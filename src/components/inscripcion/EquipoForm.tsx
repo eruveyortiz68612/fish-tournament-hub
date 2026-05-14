@@ -82,12 +82,12 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
             <FormField
               control={form.control}
               name="nombre"
-              rules={{ required: isJunior ? "El nombre del participante es requerido" : "El nombre del equipo es requerido" }}
+              rules={{ required: isJunior ? "El nombre del participante es requerido" : isSabalo ? "El nombre del pescador es requerido" : "El nombre del equipo es requerido" }}
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>{isJunior ? "Nombre del Participante (Niño/a)" : "Nombre del Equipo"}</FormLabel>
+                  <FormLabel>{isJunior ? "Nombre del Participante (Niño/a)" : isSabalo ? "Nombre del Pescador" : "Nombre del Equipo"}</FormLabel>
                   <FormControl>
-                    <Input placeholder={isJunior ? "Nombre completo del niño/a" : "Ej: Los Marlinos"} {...field} />
+                    <Input placeholder={isJunior ? "Nombre completo del niño/a" : isSabalo ? "Nombre completo del pescador" : "Ej: Los Marlinos"} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
