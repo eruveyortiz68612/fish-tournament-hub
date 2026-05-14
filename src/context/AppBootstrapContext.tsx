@@ -287,13 +287,16 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       const effectiveOnline = online || !!sessionUser;
       if (effectiveOnline) {
         torneo = await withTimeout(fetchTorneoActivo(), 4000, null);
-        if (torneo) {
-          void offline.cacheTorneoData(torneo);
-        } else {
+        if (!torneo) {
           torneo = await loadCachedTorneo();
         }
       } else {
         torneo = await loadCachedTorneo();
+      }
+
+      // Defensa en profundidad: nunca tratar un torneo finalizado como activo.
+      if (torneo && torneo.finalizado) {
+        torneo = null;
       }
 
       // Done!
