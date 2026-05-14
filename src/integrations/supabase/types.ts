@@ -929,6 +929,7 @@ export type Database = {
           created_at: string
           descripcion: string | null
           id: string
+          modalidad: string
           monto: number
           nombre: string
           requiere_id: string | null
@@ -939,6 +940,7 @@ export type Database = {
           created_at?: string
           descripcion?: string | null
           id?: string
+          modalidad?: string
           monto: number
           nombre: string
           requiere_id?: string | null
@@ -949,6 +951,7 @@ export type Database = {
           created_at?: string
           descripcion?: string | null
           id?: string
+          modalidad?: string
           monto?: number
           nombre?: string
           requiere_id?: string | null

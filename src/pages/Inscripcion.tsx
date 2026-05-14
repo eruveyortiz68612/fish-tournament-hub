@@ -74,15 +74,15 @@ export default function Inscripcion() {
 
   useEffect(() => {
     checkAuth();
-    fetchPollas();
   }, []);
 
-  // Verificar inscripción existente, roles y precios escalonados cuando tengamos user y torneo
+  // Verificar inscripción existente, roles, precios y pollas cuando tengamos user y torneo
   useEffect(() => {
     if (user && torneoActivo) {
       checkExistingInscripcion();
       checkRestrictedRoles();
       fetchPrecioVigente();
+      fetchPollas();
     }
   }, [user, torneoActivo]);
 
@@ -230,12 +230,15 @@ export default function Inscripcion() {
   };
 
   const fetchPollas = async () => {
+    if (!torneoActivo) return;
+    const modalidad = (torneoActivo as any)?.modalidad || 'MARLIN';
     const { data } = await supabase
       .from("pollas")
       .select("*")
       .eq("activa", true)
+      .eq("modalidad", modalidad)
       .order("monto");
-    
+
     if (data) {
       setPollasDisponibles(data);
     }
