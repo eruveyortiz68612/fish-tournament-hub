@@ -59,7 +59,9 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
       });
       return;
     }
-    onSubmit({ ...data, permisoFile: permisoFile || null });
+    // For Sábalo (individual), use the fisher's name as capitan
+    const finalData = isSabalo ? { ...data, capitan: data.nombre } : data;
+    onSubmit({ ...finalData, permisoFile: permisoFile || null });
   };
 
   return (
