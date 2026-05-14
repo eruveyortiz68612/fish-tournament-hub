@@ -67,10 +67,12 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{isJunior ? "Datos del Participante" : "Datos del Equipo"}</CardTitle>
+        <CardTitle>{isJunior ? "Datos del Participante" : isSabalo ? "Datos del Pescador" : "Datos del Equipo"}</CardTitle>
         <CardDescription>
           {isJunior 
             ? "Información del participante junior y adulto responsable" 
+            : isSabalo
+            ? "Inscripción individual: información del pescador y permiso"
             : "Información general del equipo y permisos de pesca"}
         </CardDescription>
       </CardHeader>
