@@ -36,7 +36,9 @@ export const DashboardStats = () => {
   const channelRef = useRef<any>(null);
 
   useEffect(() => {
-    if (!torneoActivo) {
+    const torneoVigente = torneoActivo && !torneoActivo.finalizado ? torneoActivo : null;
+
+    if (!torneoVigente) {
       setStats({
         equiposInscritos: 0,
         participantesInscritos: 0,
