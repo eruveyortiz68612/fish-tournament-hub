@@ -501,6 +501,27 @@ export default function Inscripcion() {
             });
             throw participantesError;
           }
+        } else if (isSabalo) {
+          // SABALO: inscripción individual, 1 solo participante (es el pescador y responsable)
+          const pescadorInsert = {
+            equipo_id: equipoId,
+            nombre: equipoData.nombre,
+            rol_en_equipo: 'Pescador',
+            telefono: equipoData.contacto,
+            email: equipoData.email,
+            acepta_reglamento: true,
+            user_id: user.id,
+            es_responsable: true,
+            estado_pago: initialEstado,
+          };
+          const { error: participantesError } = await supabase
+            .from("participantes")
+            .insert([pescadorInsert] as any);
+
+          if (participantesError) {
+            console.error("[Inscripcion SABALO] Error insertando pescador:", participantesError, { equipoId, pescadorInsert });
+            throw participantesError;
+          }
         } else {
           const normalize = (s: string) => s.trim().toLowerCase();
           const linkedIndex = (() => {
