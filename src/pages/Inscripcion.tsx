@@ -350,13 +350,17 @@ export default function Inscripcion() {
       // 3. Crear o reutilizar equipo (reusa si ya hay uno reciente del mismo usuario con el mismo nombre)
       setPaymentOverlay((p) => ({ ...p, step: "creating" }));
       const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+      const isSabalo = (torneoActivo as any)?.modalidad === 'SABALO';
       let equipoId: string;
 
       // En JUNIOR usamos el nombre del responsable como nombre del equipo familiar
+      // En SABALO el "equipo" es individual: usamos el nombre del pescador
       const equipoNombre = isJunior
         ? `Equipo ${juniorData.responsable.nombre}`.slice(0, 100)
+        : isSabalo
+        ? `Sábalo - ${equipoData.nombre}`.slice(0, 100)
         : equipoData.nombre;
-      const equipoCapitan = isJunior ? juniorData.responsable.nombre : equipoData.capitan;
+      const equipoCapitan = isJunior ? juniorData.responsable.nombre : equipoData.capitan || equipoData.nombre;
       const equipoEmail = isJunior ? juniorData.responsable.email : equipoData.email;
       const equipoContacto = isJunior ? juniorData.responsable.telefono : equipoData.contacto;
 
