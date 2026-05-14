@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Upload, FileImage } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "sonner";
 import { MODALIDADES_PARTICIPACION_JUNIOR } from "@/lib/torneoConfig";
 import type { ModalidadTorneo } from "@/lib/torneoConfig";
 
@@ -18,6 +20,7 @@ interface EquipoFormProps {
 export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }: EquipoFormProps) {
   const [permisoFile, setPermisoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
+  const [aceptaReglamento, setAceptaReglamento] = useState<boolean>(!!initialData?.aceptaReglamento);
   const isJunior = modalidadTorneo === 'JUNIOR';
   const isSabalo = modalidadTorneo === 'SABALO';
   
@@ -59,8 +62,12 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
       });
       return;
     }
+    if (isSabalo && !aceptaReglamento) {
+      toast.error("Debes aceptar el reglamento del torneo");
+      return;
+    }
     // For Sábalo (individual), use the fisher's name as capitan
-    const finalData = isSabalo ? { ...data, capitan: data.nombre } : data;
+    const finalData = isSabalo ? { ...data, capitan: data.nombre, aceptaReglamento: true } : data;
     onSubmit({ ...finalData, permisoFile: permisoFile || null });
   };
 
@@ -295,6 +302,29 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
                 </FormItem>
               )}
             />
+
+            {isSabalo && (
+              <div className="flex items-start gap-2 rounded-md border bg-muted/50 p-3">
+                <Checkbox
+                  id="acepta-reglamento-sabalo"
+                  checked={aceptaReglamento}
+                  onCheckedChange={(checked) => setAceptaReglamento(!!checked)}
+                  className="mt-0.5"
+                />
+                <label htmlFor="acepta-reglamento-sabalo" className="text-sm leading-snug cursor-pointer">
+                  Acepto el{" "}
+                  <a
+                    href="/reglamento"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary underline hover:text-primary/80"
+                  >
+                    reglamento del torneo
+                  </a>
+                  .
+                </label>
+              </div>
+            )}
 
             <div className="flex justify-end pt-4">
               <Button type="submit">Continuar</Button>
