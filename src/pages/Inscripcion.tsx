@@ -1124,7 +1124,16 @@ export default function Inscripcion() {
           ) : currentStep === "resumen" ? (
             <ResumenInscripcion
               equipo={equipoData}
-              participantes={participantes}
+              participantes={
+                (torneoActivo as any)?.modalidad === 'SABALO'
+                  ? [{
+                      nombre: equipoData.nombre,
+                      rol: 'Pescador',
+                      email: equipoData.email,
+                      telefono: equipoData.contacto,
+                    }]
+                  : participantes
+              }
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
               torneo={torneoActivo}
               precioVigente={precioVigente}
