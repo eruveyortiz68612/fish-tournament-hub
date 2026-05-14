@@ -1,48 +1,50 @@
-## Problema
+## Objetivo
 
-En el preview se ven las estadísticas del **Torneo MDG Jr 2026** (42 participantes, 171 capturas), pero ese torneo ya está marcado como `finalizado=true` en la base de datos. El torneo vigente es **Torneo MDG Rey de Plata 2026 (Sábalo)**, que está `activo=true, finalizado=false`.
+Para torneos con `modalidad = 'SABALO'`, la inscripción debe ser **individual** (un pescador, no equipo). Se elimina el paso "Participantes" y se reemplaza por la captura individual del pescador, manteniendo todos los demás datos que hoy existen (permiso de pesca, pollas opcionales, resumen y pago).
 
-La causa es el caché offline (IndexedDB):
+## Flujo nuevo (SABALO)
 
-- `AppBootstrapContext` cachea torneos con `offline.cacheTorneoData()` pero **nunca actualiza ni elimina los torneos antiguos**.
-- `loadCachedTorneo()` busca cualquier torneo con `activo && !finalizado` en el caché. El Jr fue cacheado antes de la migración con esos flags, así que sigue apareciendo como vigente.
-- Si la consulta online a `fetchTorneoActivo` se demora (timeout de 4s) o falla, se cae al caché y se muestra el Jr.
-- `DashboardStats` confía 100% en `torneoActivo` del bootstrap, así que pinta los datos del Jr.
+```
+Pescador  →  Pollas (opcional)  →  Resumen  →  Pago
+```
 
-## Solución
+vs Marlín (sin cambios): Equipo → Participantes → Pollas → Resumen → Pago
+vs Junior (sin cambios): Participantes (responsable + hijos) → Resumen → Pago
 
-### 1. Refrescar el caché de torneos en cada bootstrap online
+## Cambios
 
-En `src/context/AppBootstrapContext.tsx`, cuando estamos online:
+### 1. Nuevo componente `ParticipanteSabaloForm`
+`src/components/inscripcion/ParticipanteSabaloForm.tsx` — un solo formulario con:
+- **Datos del pescador**: nombre, email, teléfono
+- **Permiso de pesca**: número, vigencia, foto (igual que Marlín)
+- Aceptación de reglamento
+- Sin selector de modalidad de pesca (muro/lancha): no aplica
 
-- Reemplazar la consulta puntual de `fetchTorneoActivo` por una que traiga **todos los torneos no de prueba** (mismos campos), y luego seleccionar el activo+no finalizado.
-- Antes de cachear, limpiar el caché previo de torneos (o sobrescribirlo completo) para que torneos finalizados dejen de aparecer como vigentes en sesiones offline futuras.
-- Mantener `loadCachedTorneo()` con el filtro `activo && !finalizado` (ya correcto).
+### 2. `src/pages/Inscripcion.tsx`
+- Agregar helper `isSabaloTorneo()` y estado `sabaloData` con la forma `{ pescador, permiso }`.
+- Steps progress bar: para SABALO mostrar `[Pescador, Pollas, Resumen, Pago]`.
+- En `currentStep === "equipo"`: si SABALO, renderizar `ParticipanteSabaloForm` (en vez de `EquipoForm`); al enviar, ir a `"pollas"`.
+- Submit (`handleMetodoPagoSubmit`):
+  - Crear `equipo` con `nombre = "Sábalo - {pescador.nombre}"`, `capitan/email/contacto` = pescador. Permiso del pescador.
+  - Crear **un solo** `participante` con `user_id = auth.uid()`, `es_responsable = true`, `rol_en_equipo = "Pescador"`.
+  - Pollas: igual que Marlín, filtradas ya por modalidad SABALO (lógica existente).
+  - Total: `costo_inscripcion + pollas` (1 persona).
+- Resumen: vista compacta tipo Junior pero con sección "Pescador" + "Pollas".
+- Badge superior: ya existe ('🐟 Torneo Sábalo').
 
-### 2. Endurecer la selección del torneo vigente
+### 3. `Equipos.tsx` y vistas que listan equipos
+No requieren cambios estructurales: el equipo Sábalo se guarda con un único participante. Si quieres después renombrar el label "Equipo" → "Pescador" en vistas de Sábalo, lo hacemos en una segunda iteración.
 
-- Donde se asigna `torneoActivo` en el estado, validar explícitamente `!torneo.finalizado` antes de aceptarlo (defensa en profundidad por si el caché trae algo viejo).
-- Si el caché solo contiene torneos finalizados, dejar `torneoActivo = null` para que `DashboardStats` muestre "No hay torneo activo" en lugar de stats obsoletas.
+### 4. Sin cambios de DB
+Reusamos las tablas `equipos` / `participantes` / `inscripciones` / `inscripcion_pollas` tal cual. No se requiere migración.
 
-### 3. `DashboardStats` no debe renderizar datos de torneos finalizados
+## Archivos a tocar
 
-En `src/components/DashboardStats.tsx`:
+- **Nuevo**: `src/components/inscripcion/ParticipanteSabaloForm.tsx`
+- **Editar**: `src/pages/Inscripcion.tsx` (steps, render condicional, submit branch SABALO, resumen)
 
-- Tratar `torneoActivo?.finalizado === true` igual que "no hay torneo activo": mostrar el placeholder vacío.
-- Mantener el resto del componente intacto.
+## Notas técnicas
 
-## Resultado esperado
-
-- En el preview, "Estadísticas del Torneo" mostrará al **Torneo MDG Rey de Plata 2026 (Sábalo)** con sus métricas (probablemente todas en 0 al inicio).
-- El Jr 2026 deja de aparecer como activo aunque haya estado cacheado.
-- Si en el futuro se cierra el Sábalo y aún no hay otro vigente, las tarjetas mostrarán "No hay torneo activo" en lugar de datos del torneo cerrado.
-
-## Detalles técnicos
-
-Archivos a tocar:
-
-- `src/context/AppBootstrapContext.tsx` — refrescar caché completo de torneos al estar online; filtrar `finalizado` al asignar `torneoActivo`.
-- `src/lib/offlineDB.ts` / helper `offline.cacheTorneoData` — añadir (o usar si ya existe) un método para reemplazar la lista cacheada de torneos en lugar de hacer upsert puntual.
-- `src/components/DashboardStats.tsx` — branch de "no hay torneo activo" cuando `torneoActivo.finalizado === true`.
-
-Sin cambios de DB ni de RLS.
+- El RLS de `inscripciones` exige al menos un `participante` con `user_id = auth.uid()` en el equipo: lo cumplimos creando el pescador como responsable.
+- El precio escalonado (`precios_inscripcion`) y Stripe dinámico ya funcionan por `torneo_id`, aplican igual.
+- Pollas SABALO: la query existente ya filtra `eq("modalidad", modalidad)`; basta con que existan pollas con `modalidad = 'SABALO'`. Si no hay, el paso muestra lista vacía y se puede saltar.
