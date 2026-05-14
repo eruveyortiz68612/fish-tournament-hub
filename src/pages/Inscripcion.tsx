@@ -230,12 +230,15 @@ export default function Inscripcion() {
   };
 
   const fetchPollas = async () => {
+    if (!torneoActivo) return;
+    const modalidad = (torneoActivo as any)?.modalidad || 'MARLIN';
     const { data } = await supabase
       .from("pollas")
       .select("*")
       .eq("activa", true)
+      .eq("modalidad", modalidad)
       .order("monto");
-    
+
     if (data) {
       setPollasDisponibles(data);
     }
