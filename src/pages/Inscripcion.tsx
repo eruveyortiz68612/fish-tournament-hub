@@ -74,15 +74,15 @@ export default function Inscripcion() {
 
   useEffect(() => {
     checkAuth();
-    fetchPollas();
   }, []);
 
-  // Verificar inscripción existente, roles y precios escalonados cuando tengamos user y torneo
+  // Verificar inscripción existente, roles, precios y pollas cuando tengamos user y torneo
   useEffect(() => {
     if (user && torneoActivo) {
       checkExistingInscripcion();
       checkRestrictedRoles();
       fetchPrecioVigente();
+      fetchPollas();
     }
   }, [user, torneoActivo]);
 
