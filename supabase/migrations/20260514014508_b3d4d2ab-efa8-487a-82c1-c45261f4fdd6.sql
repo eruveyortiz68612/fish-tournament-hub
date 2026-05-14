@@ -1,0 +1,1 @@
+UPDATE public.torneos SET activo = false WHERE id = '392210b4-287d-4933-8612-4d1f8b0ad497';
