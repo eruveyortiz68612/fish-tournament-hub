@@ -36,7 +36,9 @@ export const DashboardStats = () => {
   const channelRef = useRef<any>(null);
 
   useEffect(() => {
-    if (!torneoActivo) {
+    const torneoVigente = torneoActivo && !torneoActivo.finalizado ? torneoActivo : null;
+
+    if (!torneoVigente) {
       setStats({
         equiposInscritos: 0,
         participantesInscritos: 0,
@@ -50,7 +52,7 @@ export const DashboardStats = () => {
     }
 
     // Set torneo name immediately
-    setStats(prev => ({ ...prev, torneoNombre: torneoActivo.nombre }));
+    setStats(prev => ({ ...prev, torneoNombre: torneoVigente.nombre }));
 
     if (!isOnline) {
       // Offline — show placeholders, no fetch
@@ -60,20 +62,20 @@ export const DashboardStats = () => {
         capturasTotales: "—",
         capturasPendientes: "—",
         capturasValidadas: "—",
-        torneoNombre: torneoActivo.nombre,
+        torneoNombre: torneoVigente.nombre,
       });
       setLoading(false);
       return;
     }
 
-    fetchStats(torneoActivo.id, torneoActivo.nombre);
+    fetchStats(torneoVigente.id, torneoVigente.nombre);
 
     // Realtime only if online
     channelRef.current = supabase
       .channel('dashboard-stats-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'equipos' }, () => fetchStats(torneoActivo.id, torneoActivo.nombre))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'capturas' }, () => fetchStats(torneoActivo.id, torneoActivo.nombre))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'participantes' }, () => fetchStats(torneoActivo.id, torneoActivo.nombre))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'equipos' }, () => fetchStats(torneoVigente.id, torneoVigente.nombre))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'capturas' }, () => fetchStats(torneoVigente.id, torneoVigente.nombre))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'participantes' }, () => fetchStats(torneoVigente.id, torneoVigente.nombre))
       .subscribe();
 
     return () => {
@@ -81,7 +83,7 @@ export const DashboardStats = () => {
         supabase.removeChannel(channelRef.current);
       }
     };
-  }, [torneoActivo?.id, isOnline]);
+  }, [torneoActivo?.id, torneoActivo?.finalizado, isOnline]);
 
   const fetchStats = async (torneoId: string, torneoNombre: string) => {
     try {

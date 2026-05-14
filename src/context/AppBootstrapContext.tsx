@@ -148,15 +148,23 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
   };
 
   const fetchTorneoActivo = async () => {
+    // Trae todos los torneos no de prueba para refrescar el caché completo
+    // (incluye torneos finalizados, así el caché refleja su estado actual).
     const { data } = await supabase
       .from("torneos")
       .select("*")
-      .eq("activo", true)
-      .eq("finalizado", false)
       .eq("es_prueba", false)
-      .order("created_at", { ascending: false })
-      .limit(1);
-    return data?.[0] || null;
+      .order("created_at", { ascending: false });
+
+    const torneos = data || [];
+
+    // Refresca el caché de TODOS los torneos para que finalizados ya no
+    // aparezcan como vigentes en sesiones offline.
+    for (const t of torneos) {
+      void offline.cacheTorneoData(t);
+    }
+
+    return torneos.find((t) => t.activo && !t.finalizado) || null;
   };
 
   // ----------- Cache loaders -----------
@@ -279,13 +287,16 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       const effectiveOnline = online || !!sessionUser;
       if (effectiveOnline) {
         torneo = await withTimeout(fetchTorneoActivo(), 4000, null);
-        if (torneo) {
-          void offline.cacheTorneoData(torneo);
-        } else {
+        if (!torneo) {
           torneo = await loadCachedTorneo();
         }
       } else {
         torneo = await loadCachedTorneo();
+      }
+
+      // Defensa en profundidad: nunca tratar un torneo finalizado como activo.
+      if (torneo && torneo.finalizado) {
+        torneo = null;
       }
 
       // Done!
