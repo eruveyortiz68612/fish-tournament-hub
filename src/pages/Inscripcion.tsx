@@ -1006,9 +1006,17 @@ export default function Inscripcion() {
           <div className="flex justify-between mb-8">
             {(() => {
               const isJunior = (torneoActivo as any)?.modalidad === 'JUNIOR';
+              const isSabalo = (torneoActivo as any)?.modalidad === 'SABALO';
               const steps = isJunior
                 ? [
                     { id: "equipo", label: "Participantes" },
+                    { id: "resumen", label: "Resumen" },
+                    { id: "pago", label: "Pago" },
+                  ]
+                : isSabalo
+                ? [
+                    { id: "equipo", label: "Pescador" },
+                    { id: "pollas", label: "Pollas" },
                     { id: "resumen", label: "Resumen" },
                     { id: "pago", label: "Pago" },
                   ]
@@ -1052,7 +1060,7 @@ export default function Inscripcion() {
               initialData={equipoData} 
               onSubmit={(data) => {
                 setEquipoData(data);
-                setCurrentStep("participantes");
+                setCurrentStep((torneoActivo as any)?.modalidad === 'SABALO' ? "pollas" : "participantes");
               }}
               modalidadTorneo={(torneoActivo as any)?.modalidad || 'MARLIN'}
             />
