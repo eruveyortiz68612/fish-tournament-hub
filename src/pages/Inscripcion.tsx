@@ -1081,7 +1081,7 @@ export default function Inscripcion() {
               torneo={torneoActivo}
               precioVigente={precioVigente}
               onSubmit={handlePollasSubmit}
-              onBack={() => setCurrentStep("participantes")}
+              onBack={() => setCurrentStep((torneoActivo as any)?.modalidad === 'SABALO' ? "equipo" : "participantes")}
             />
           )}
 
