@@ -118,20 +118,22 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
               />
             )}
 
-            <FormField
-              control={form.control}
-              name="capitan"
-              rules={{ required: isJunior ? "El nombre del adulto responsable es requerido" : "El nombre del capitán es requerido" }}
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>{isJunior ? "Adulto Responsable" : "Capitán"}</FormLabel>
-                  <FormControl>
-                    <Input placeholder={isJunior ? "Nombre completo del adulto responsable" : "Nombre completo del capitán"} {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {!isSabalo && (
+              <FormField
+                control={form.control}
+                name="capitan"
+                rules={{ required: isJunior ? "El nombre del adulto responsable es requerido" : "El nombre del capitán es requerido" }}
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{isJunior ? "Adulto Responsable" : "Capitán"}</FormLabel>
+                    <FormControl>
+                      <Input placeholder={isJunior ? "Nombre completo del adulto responsable" : "Nombre completo del capitán"} {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
 
             <FormField
               control={form.control}
