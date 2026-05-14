@@ -303,6 +303,29 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
               )}
             />
 
+            {isSabalo && (
+              <div className="flex items-start gap-2 rounded-md border bg-muted/50 p-3">
+                <Checkbox
+                  id="acepta-reglamento-sabalo"
+                  checked={aceptaReglamento}
+                  onCheckedChange={(checked) => setAceptaReglamento(!!checked)}
+                  className="mt-0.5"
+                />
+                <label htmlFor="acepta-reglamento-sabalo" className="text-sm leading-snug cursor-pointer">
+                  Acepto el{" "}
+                  <a
+                    href="/reglamento"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary underline hover:text-primary/80"
+                  >
+                    reglamento del torneo
+                  </a>
+                  .
+                </label>
+              </div>
+            )}
+
             <div className="flex justify-end pt-4">
               <Button type="submit">Continuar</Button>
             </div>
