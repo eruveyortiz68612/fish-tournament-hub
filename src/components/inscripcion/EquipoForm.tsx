@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Upload, FileImage } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "sonner";
 import { MODALIDADES_PARTICIPACION_JUNIOR } from "@/lib/torneoConfig";
 import type { ModalidadTorneo } from "@/lib/torneoConfig";
 
