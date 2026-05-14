@@ -272,6 +272,7 @@ export default function Inscripcion() {
   };
 
   const isJuniorTorneo = () => (torneoActivo as any)?.modalidad === 'JUNIOR';
+  const isSabaloTorneo = () => (torneoActivo as any)?.modalidad === 'SABALO';
 
   const calcularTotal = () => {
     if (isJuniorTorneo()) {
