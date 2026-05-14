@@ -62,8 +62,12 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
       });
       return;
     }
+    if (isSabalo && !aceptaReglamento) {
+      toast.error("Debes aceptar el reglamento del torneo");
+      return;
+    }
     // For Sábalo (individual), use the fisher's name as capitan
-    const finalData = isSabalo ? { ...data, capitan: data.nombre } : data;
+    const finalData = isSabalo ? { ...data, capitan: data.nombre, aceptaReglamento: true } : data;
     onSubmit({ ...finalData, permisoFile: permisoFile || null });
   };
 
