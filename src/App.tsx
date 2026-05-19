@@ -25,6 +25,7 @@ import UpgradeSuccess from "./pages/UpgradeSuccess";
 import Reglamento from "./pages/Reglamento";
 import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
+import Unsubscribe from "./pages/Unsubscribe";
 
 const queryClient = new QueryClient();
 
