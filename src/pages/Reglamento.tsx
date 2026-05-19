@@ -9,6 +9,7 @@ import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 const Reglamento = () => {
   const marlinPdfUrl = "/docs/reglamento-marlin-2026.pdf";
   const juniorDocUrl = "/docs/reglamento-junior-2026.pdf";
+  const sabaloPdfUrl = "/docs/reglamento-sabalo-2026.pdf";
 
   const handleDownload = (url: string, filename: string) => {
     const link = document.createElement("a");
@@ -33,11 +34,13 @@ const Reglamento = () => {
             </p>
           </div>
 
-          <Tabs defaultValue="marlin" className="space-y-6">
-            <TabsList className="grid w-full grid-cols-2">
+          <Tabs defaultValue="sabalo" className="space-y-6">
+            <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="marlin">🎣 Marlín</TabsTrigger>
               <TabsTrigger value="junior">🧒 Junior</TabsTrigger>
+              <TabsTrigger value="sabalo">🐟 Sábalo</TabsTrigger>
             </TabsList>
+
 
             {/* MARLIN TAB */}
             <TabsContent value="marlin" className="space-y-6">
@@ -198,6 +201,29 @@ const Reglamento = () => {
                   </CardContent>
                 </Card>
               </div>
+            </TabsContent>
+
+            {/* SABALO TAB */}
+            <TabsContent value="sabalo" className="space-y-6">
+              <Card>
+                <CardHeader className="text-center border-b">
+                  <CardTitle className="flex items-center justify-center gap-2">
+                    <FileText className="h-5 w-5 text-primary" />
+                    Reglamento Oficial Sábalo — Rey de Plata 2026
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="pt-6">
+                  <div className="text-center space-y-6">
+                    <p className="text-muted-foreground">
+                      Descarga el reglamento completo del torneo Rey de Plata.
+                    </p>
+                    <Button size="lg" onClick={() => handleDownload(sabaloPdfUrl, "Reglamento-Sabalo-Rey-de-Plata-2026.pdf")} className="gap-2">
+                      <Download className="h-5 w-5" />
+                      Descargar Reglamento PDF
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
             </TabsContent>
           </Tabs>
 
