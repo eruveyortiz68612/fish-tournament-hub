@@ -243,9 +243,15 @@ const Reglamento = () => {
                     <span>Catch & Release (C&amp;R)</span>
                     <Badge variant="secondary">100 pts</Badge>
                   </div>
-                  <div className="flex justify-between items-center py-2 border-b">
-                    <span>Hook & Measure (H&amp;M)</span>
-                    <Badge variant="outline">1 pto por kg</Badge>
+                  <div className="flex justify-between items-start gap-3 py-2 border-b">
+                    <div>
+                      <p className="font-medium">Hook & Measure (H&amp;M)</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        El sábalo se pasa a la lancha juez para ser medido; el peso se calcula
+                        según la tabla oficial del paper <em>Fisheries Research</em> (ISSN 0165‑7836).
+                      </p>
+                    </div>
+                    <Badge variant="outline" className="shrink-0">1 pto por kg</Badge>
                   </div>
                   <div className="flex justify-between items-center py-2">
                     <span>TAG (bonificación)</span>

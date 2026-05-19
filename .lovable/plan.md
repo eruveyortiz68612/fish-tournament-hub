@@ -1,20 +1,23 @@
-## Objetivo
+## Plan: Reescribir fila Hook & Measure en el tab Sábalo
 
-Agregar la aceptación obligatoria del reglamento al flujo de inscripción **Sábalo**, ya que actualmente se omite (se guardaba `acepta_reglamento: true` sin confirmación del pescador).
+El reglamento Rey de Plata 2026 no incluye una fórmula explícita; remite a la **tabla oficial de peso del paper "Fisheries Research" (ISSN 0165‑7836)**: el sábalo se mide en la lancha juez y se calcula su peso según esa tabla, otorgándose **1 punto por cada kilogramo calculado**.
 
-## Cambios
+### Cambio en `src/pages/Reglamento.tsx`
 
-### `src/components/inscripcion/EquipoForm.tsx`
+Reemplazar la fila simple actual de H&M en la "Tabla de Puntuación" del tab Sábalo por un bloque con descripción multilínea, manteniendo el mismo estilo visual de las demás filas:
 
-Cuando `modalidadTorneo === 'SABALO'`:
+```tsx
+<div className="flex justify-between items-start gap-3 py-3 border-b">
+  <div>
+    <p className="font-medium">Hook & Measure (H&amp;M)</p>
+    <p className="text-xs text-muted-foreground mt-1">
+      El sábalo se pasa a la lancha juez para ser medido; el peso se
+      calcula según la tabla oficial del paper{" "}
+      <em>Fisheries Research</em> (ISSN 0165‑7836).
+    </p>
+  </div>
+  <Badge variant="outline" className="shrink-0">1 pto por kg</Badge>
+</div>
+```
 
-- Agregar estado local `aceptaReglamento: boolean` (default `false`).
-- Renderizar, antes del botón "Continuar", un `Checkbox` con label:
-  > "Acepto el [reglamento del torneo](/reglamento)" (link abre en nueva pestaña).
-- Validar en submit: si no está marcado, `toast.error("Debes aceptar el reglamento del torneo")` y no avanzar.
-- Solo se muestra para Sábalo. Marlín y Júnior no se tocan (Marlín ya lo pide por participante; Júnior queda igual).
-
-### Sin otros cambios
-
-- `Inscripcion.tsx`: no requiere cambios; sigue guardando `acepta_reglamento: true` (ahora sí confirmado por el usuario en el paso anterior).
-- Sin cambios de DB ni de otras vistas.
+Las filas de C&R y TAG se ajustan al mismo patrón (`items-start`) para alineación consistente. Sin cambios en otras secciones, DB ni edge functions.
