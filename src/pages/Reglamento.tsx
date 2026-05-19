@@ -9,6 +9,7 @@ import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 const Reglamento = () => {
   const marlinPdfUrl = "/docs/reglamento-marlin-2026.pdf";
   const juniorDocUrl = "/docs/reglamento-junior-2026.pdf";
+  const sabaloPdfUrl = "/docs/reglamento-sabalo-2026.pdf";
 
   const handleDownload = (url: string, filename: string) => {
     const link = document.createElement("a");
@@ -33,11 +34,13 @@ const Reglamento = () => {
             </p>
           </div>
 
-          <Tabs defaultValue="marlin" className="space-y-6">
-            <TabsList className="grid w-full grid-cols-2">
+          <Tabs defaultValue="sabalo" className="space-y-6">
+            <TabsList className="grid w-full grid-cols-3">
               <TabsTrigger value="marlin">🎣 Marlín</TabsTrigger>
               <TabsTrigger value="junior">🧒 Junior</TabsTrigger>
+              <TabsTrigger value="sabalo">🐟 Sábalo</TabsTrigger>
             </TabsList>
+
 
             {/* MARLIN TAB */}
             <TabsContent value="marlin" className="space-y-6">
