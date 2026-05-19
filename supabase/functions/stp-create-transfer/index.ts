@@ -127,6 +127,7 @@ serve(async (req) => {
 
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+    const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const stpEmpresa = Deno.env.get("STP_EMPRESA");
     const stpCuentaOrdenante = Deno.env.get("STP_CUENTA_ORDENANTE");
@@ -137,7 +138,45 @@ serve(async (req) => {
       throw new Error("Credenciales de STP no configuradas. Configura STP_EMPRESA, STP_CUENTA_ORDENANTE, STP_PRIVATE_KEY y STP_WSDL_URL.");
     }
 
+    // --- AuthN / AuthZ: require ADMIN or FINANZAS role ---
+    const authHeader = req.headers.get("Authorization");
+    if (!authHeader?.startsWith("Bearer ")) {
+      return new Response(
+        JSON.stringify({ error: "No autorizado" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const userClient = createClient(supabaseUrl, supabaseAnonKey, {
+      global: { headers: { Authorization: authHeader } },
+    });
+    const { data: userData, error: userErr } = await userClient.auth.getUser();
+    if (userErr || !userData?.user) {
+      return new Response(
+        JSON.stringify({ error: "No autorizado" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const supabase = createClient(supabaseUrl, supabaseKey);
+
+    const { data: roles, error: rolesErr } = await supabase
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", userData.user.id);
+    if (rolesErr) {
+      return new Response(
+        JSON.stringify({ error: "Error verificando permisos" }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+    const allowed = (roles ?? []).some((r: { role: string }) => r.role === "ADMIN" || r.role === "FINANZAS");
+    if (!allowed) {
+      return new Response(
+        JSON.stringify({ error: "Permisos insuficientes" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const { transferencia_id } = await req.json();
 
     if (!transferencia_id) {
