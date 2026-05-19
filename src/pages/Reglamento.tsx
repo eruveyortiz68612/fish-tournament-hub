@@ -224,6 +224,78 @@ const Reglamento = () => {
                   </div>
                 </CardContent>
               </Card>
+
+              {/* Puntuación Sábalo */}
+              <div className="text-center mb-4">
+                <h2 className="text-2xl font-bold mb-2">Puntuación Sábalo</h2>
+                <p className="text-muted-foreground">100% Catch & Release — Tabla oficial de puntos</p>
+              </div>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <Fish className="h-5 w-5 mr-2 text-primary" />
+                    Tabla de Puntuación
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  <div className="flex justify-between items-center py-2 border-b">
+                    <span>Catch & Release (C&amp;R)</span>
+                    <Badge variant="secondary">100 pts</Badge>
+                  </div>
+                  <div className="flex justify-between items-center py-2 border-b">
+                    <span>Hook & Measure (H&amp;M)</span>
+                    <Badge variant="outline">1 pto por kg</Badge>
+                  </div>
+                  <div className="flex justify-between items-center py-2">
+                    <span>TAG (bonificación)</span>
+                    <Badge>+20 pts</Badge>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Categorías</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2 text-sm">
+                    <div className="flex items-start gap-2">
+                      <Badge variant="outline" className="shrink-0">Campeón</Badge>
+                      <span>Catch &amp; Release Sábalo — 5 primeros lugares</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <Badge variant="outline" className="shrink-0">Primer Sábalo</Badge>
+                      <span>Primer captura y liberación de cada día</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <Badge variant="outline" className="shrink-0">Polla</Badge>
+                      <span>$4,000 — bolsa acumulada por día</span>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Requisitos</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-2 text-sm text-muted-foreground">
+                    <p>• Permiso de pesca vigente obligatorio</p>
+                    <p>• Caña y carrete (1 pieza por pescador)</p>
+                    <p>• Radio VHF en canal 71</p>
+                    <p>• Playera oficial visible en video C&amp;R</p>
+                    <p>• Zona: Río La Antigua a Río Actopan</p>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <Card className="border-destructive/50">
+                <CardContent className="pt-6">
+                  <p className="text-sm text-center">
+                    <strong className="text-destructive">Descalificación:</strong> conducta antideportiva, arponear/lesionar sábalos, salirse del área de pesca o permitir pescadores no inscritos a bordo.
+                  </p>
+                </CardContent>
+              </Card>
             </TabsContent>
           </Tabs>
 
