@@ -57,6 +57,7 @@ const App = () => (
             <Route path="/upgrade-success" element={<UpgradeSuccess />} />
             <Route path="/reglamento" element={<Reglamento />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/unsubscribe" element={<Unsubscribe />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
