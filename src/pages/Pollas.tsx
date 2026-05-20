@@ -483,7 +483,7 @@ const Pollas = () => {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="text-center p-3 bg-muted/50 rounded-lg">
                     <div className="text-xl font-bold text-primary">
-                      ${polla.totalAcumulado.toLocaleString()}
+                      {fmtMoney(polla.totalAcumulado)}
                     </div>
                     <div className="text-xs text-muted-foreground">Acumulado</div>
                   </div>
