@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Trophy, Users, Calendar, MapPin, Award, Waves, FileText, WifiOff } from "lucide-react";
 import { DashboardStats } from "@/components/DashboardStats";
+import { HomeBannerCarousel } from "@/components/anuncios/HomeBannerCarousel";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import { toast } from "sonner";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
@@ -167,6 +168,13 @@ const Index = () => {
         </div>
 
         <div className="absolute bottom-0 left-0 right-0 h-20 bg-gradient-to-t from-background to-transparent"></div>
+      </section>
+
+      {/* Banner rotativo de patrocinadores / anuncios */}
+      <section className="py-6 bg-muted/30">
+        <div className="container">
+          <HomeBannerCarousel />
+        </div>
       </section>
 
       {/* Dashboard Stats Section */}
