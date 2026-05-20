@@ -309,6 +309,9 @@ const Layout = ({ children }: LayoutProps) => {
         {children}
       </main>
 
+      {/* Tira de logos de patrocinadores */}
+      <SponsorStrip />
+
       {/* Footer */}
       <footer className="border-t py-6 bg-muted/30">
         <div className="container text-center text-sm text-muted-foreground space-y-2">
@@ -327,6 +330,9 @@ const Layout = ({ children }: LayoutProps) => {
 
       {/* Offline Badge - Floating indicator */}
       <OfflineBadge />
+
+      {/* Modal de bienvenida (1 vez por sesión) */}
+      <WelcomeModal />
     </div>
   );
 };
