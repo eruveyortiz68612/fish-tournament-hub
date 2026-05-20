@@ -302,8 +302,17 @@ const Layout = ({ children }: LayoutProps) => {
 
       {/* Footer */}
       <footer className="border-t py-6 bg-muted/30">
-        <div className="container text-center text-sm text-muted-foreground">
+        <div className="container text-center text-sm text-muted-foreground space-y-2">
           <p>&copy; {new Date().getFullYear()} Masters del Golfo. Sistema de gestión integral.</p>
+          <p className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs">
+            <Link to="/privacidad" className="hover:text-primary hover:underline">Privacidad</Link>
+            <span className="opacity-50">·</span>
+            <Link to="/terminos" className="hover:text-primary hover:underline">Términos</Link>
+            <span className="opacity-50">·</span>
+            <Link to="/privacy" className="hover:text-primary hover:underline">Privacy</Link>
+            <span className="opacity-50">·</span>
+            <Link to="/terms" className="hover:text-primary hover:underline">Terms</Link>
+          </p>
         </div>
       </footer>
 
