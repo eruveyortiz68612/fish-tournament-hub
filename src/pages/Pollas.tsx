@@ -472,7 +472,7 @@ const Pollas = () => {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-lg">{polla.nombre}</CardTitle>
-                  <Badge variant="outline">${polla.monto.toLocaleString()}</Badge>
+                  <Badge variant="outline">{fmtMoney(polla.monto)}</Badge>
                 </div>
                 {polla.descripcion && (
                   <CardDescription>{polla.descripcion}</CardDescription>
