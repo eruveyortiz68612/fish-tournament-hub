@@ -90,6 +90,10 @@ const Layout = ({ children }: LayoutProps) => {
               <HelpCircle className="inline h-4 w-4 mr-1" />
               Ayuda
             </Link>
+            <Link to="/patrocinadores" className="text-sm font-medium hover:text-primary transition-colors">
+              <Handshake className="inline h-4 w-4 mr-1" />
+              Patrocinadores
+            </Link>
             {!hasInscription && !isStaff && (
               <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
                 <FileText className="inline h-4 w-4 mr-1" />
@@ -165,6 +169,9 @@ const Layout = ({ children }: LayoutProps) => {
                   )}
                   <MobileNavLink to="/ayuda" icon={HelpCircle}>
                     Ayuda
+                  </MobileNavLink>
+                  <MobileNavLink to="/patrocinadores" icon={Handshake}>
+                    Patrocinadores
                   </MobileNavLink>
                   {!hasInscription && !isStaff && (
                     <MobileNavLink to="/inscripcion" icon={FileText}>
