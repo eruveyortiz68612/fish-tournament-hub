@@ -16,11 +16,13 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, PiggyBank } from "lucide-react";
+import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, PiggyBank, Handshake } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
+import { SponsorStrip } from "@/components/anuncios/SponsorStrip";
+import { WelcomeModal } from "@/components/anuncios/WelcomeModal";
 
 interface LayoutProps {
   children: ReactNode;
