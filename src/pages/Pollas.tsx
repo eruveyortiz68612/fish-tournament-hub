@@ -430,7 +430,7 @@ const Pollas = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-primary">
-                ${totalGeneral.toLocaleString()}
+                {fmtMoney(totalGeneral)}
               </div>
               <p className="text-xs text-muted-foreground">
                 Suma de todas las pollas
