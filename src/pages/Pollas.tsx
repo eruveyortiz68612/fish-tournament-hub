@@ -412,7 +412,7 @@ const Pollas = () => {
             </Badge>
             <button
               type="button"
-              onClick={() => torneoActivo?.id && fetchPollasLeaderboards(torneoActivo.id)}
+              onClick={() => torneoActivo?.id && fetchPollasLeaderboards(torneoActivo.id, torneoActivo.modalidad)}
               className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:opacity-90 transition-opacity"
             >
               <RefreshCw className="h-4 w-4" />
