@@ -247,7 +247,7 @@ const Pollas = () => {
     const startPolling = () => {
       if (pollIntervalId) return;
       pollIntervalId = window.setInterval(() => {
-        fetchPollasLeaderboards(torneoActivo.id);
+        fetchPollasLeaderboards(torneoActivo.id, torneoActivo.modalidad);
       }, 15000);
     };
     const stopPolling = () => {
@@ -257,7 +257,7 @@ const Pollas = () => {
       }
     };
 
-    const refreshNow = () => fetchPollasLeaderboards(torneoActivo.id);
+    const refreshNow = () => fetchPollasLeaderboards(torneoActivo.id, torneoActivo.modalidad);
     const handleVisibility = () => {
       if (!document.hidden) refreshNow();
     };
