@@ -50,7 +50,7 @@ const Terms = () => {
 
       <h2>5. Tournament rules</h2>
       <p>
-        The specific rules of each tournament (MARLIN or JUNIOR modalities, closed seasons, valid
+        The specific rules of each tournament (MARLIN, JUNIOR or SÁBALO modalities, closed seasons, valid
         species, schedules, judging) are an integral part of these Terms. By registering you agree
         to comply with said rules.
       </p>
