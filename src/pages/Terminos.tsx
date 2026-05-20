@@ -51,7 +51,7 @@ const Terminos = () => {
 
       <h2>5. Reglas del torneo</h2>
       <p>
-        El reglamento específico de cada torneo (modalidades MARLIN o JUNIOR, vedas, especies
+        El reglamento específico de cada torneo (modalidades MARLIN, JUNIOR o SÁBALO, vedas, especies
         válidas, horarios, jueceo) es parte integral de estos Términos. Al inscribirte aceptas
         cumplir con dicho reglamento.
       </p>
