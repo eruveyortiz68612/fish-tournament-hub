@@ -134,23 +134,24 @@ const Pollas = () => {
   const fetchTorneoActivo = async () => {
     const { data: torneo } = await supabase
       .from("torneos")
-      .select("id, nombre")
+      .select("id, nombre, modalidad")
       .eq("activo", true)
       .eq("finalizado", false)
       .maybeSingle();
 
     if (torneo) {
       setTorneoActivo(torneo);
-      fetchPollasLeaderboards(torneo.id);
+      fetchPollasLeaderboards(torneo.id, torneo.modalidad);
     }
   };
 
-  const fetchPollasLeaderboards = async (torneoId: string) => {
-    // Fetch pollas activas
+  const fetchPollasLeaderboards = async (torneoId: string, modalidad: string) => {
+    // Fetch pollas activas de la modalidad del torneo
     const { data: pollas } = await supabase
       .from("pollas")
       .select("id, nombre, descripcion, monto")
       .eq("activa", true)
+      .eq("modalidad", modalidad)
       .order("monto", { ascending: false });
 
     if (!pollas) return;
