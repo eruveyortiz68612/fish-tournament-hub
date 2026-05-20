@@ -71,7 +71,10 @@ const Pollas = () => {
   const [loading, setLoading] = useState(true);
   const [pollasLeaderboards, setPollasLeaderboards] = useState<PollaLeaderboard[]>([]);
   const [isRealtime, setIsRealtime] = useState(true);
-  const [torneoActivo, setTorneoActivo] = useState<{ id: string; nombre: string } | null>(null);
+  const [torneoActivo, setTorneoActivo] = useState<{ id: string; nombre: string; modalidad: string } | null>(null);
+
+  const fmtMoney = (cents: number) =>
+    `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   useEffect(() => {
