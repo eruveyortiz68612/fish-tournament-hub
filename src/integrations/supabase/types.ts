@@ -14,6 +14,80 @@ export type Database = {
   }
   public: {
     Tables: {
+      anuncios_inapp: {
+        Row: {
+          activo: boolean
+          clicks: number
+          created_at: string
+          created_by: string | null
+          cta_texto: string | null
+          cta_url: string | null
+          descripcion: string | null
+          fecha_fin: string
+          fecha_inicio: string
+          id: string
+          imagen_url: string | null
+          impresiones: number
+          nivel_patrocinio: string | null
+          prioridad: number
+          sponsor_id: string | null
+          tipo: string
+          titulo: string
+          ubicaciones: string[]
+          updated_at: string
+        }
+        Insert: {
+          activo?: boolean
+          clicks?: number
+          created_at?: string
+          created_by?: string | null
+          cta_texto?: string | null
+          cta_url?: string | null
+          descripcion?: string | null
+          fecha_fin: string
+          fecha_inicio?: string
+          id?: string
+          imagen_url?: string | null
+          impresiones?: number
+          nivel_patrocinio?: string | null
+          prioridad?: number
+          sponsor_id?: string | null
+          tipo: string
+          titulo: string
+          ubicaciones?: string[]
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean
+          clicks?: number
+          created_at?: string
+          created_by?: string | null
+          cta_texto?: string | null
+          cta_url?: string | null
+          descripcion?: string | null
+          fecha_fin?: string
+          fecha_inicio?: string
+          id?: string
+          imagen_url?: string | null
+          impresiones?: number
+          nivel_patrocinio?: string | null
+          prioridad?: number
+          sponsor_id?: string | null
+          tipo?: string
+          titulo?: string
+          ubicaciones?: string[]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "anuncios_inapp_sponsor_id_fkey"
+            columns: ["sponsor_id"]
+            isOneToOne: false
+            referencedRelation: "sponsors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_log: {
         Row: {
           accion: string
@@ -1608,6 +1682,8 @@ export type Database = {
         }
         Returns: boolean
       }
+      increment_anuncio_click: { Args: { _id: string }; Returns: undefined }
+      increment_anuncio_impresion: { Args: { _id: string }; Returns: undefined }
       is_team_member: {
         Args: { _equipo_id: string; _user_id: string }
         Returns: boolean

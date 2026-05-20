@@ -10,6 +10,7 @@ import EquipoCapturasDialog from "@/components/leaderboard/EquipoCapturasDialog"
 import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { Button } from "@/components/ui/button";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
+import { LeaderboardBanner } from "@/components/anuncios/LeaderboardBanner";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 const Leaderboard = () => {
@@ -320,6 +321,9 @@ const Leaderboard = () => {
     <Layout>
       <div className="container py-12">
         <div className="max-w-6xl mx-auto">
+          <div className="mb-6">
+            <LeaderboardBanner />
+          </div>
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
             <div>
               <h1 className="text-4xl font-bold mb-2">Leaderboard</h1>

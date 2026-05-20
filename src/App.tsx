@@ -19,6 +19,7 @@ import Finanzas from "./pages/Finanzas";
 import Jueceo from "./pages/Jueceo";
 import Admin from "./pages/Admin";
 import Marketing from "./pages/Marketing";
+import Patrocinadores from "./pages/Patrocinadores";
 import Ayuda from "./pages/Ayuda";
 import Pollas from "./pages/Pollas";
 import UpgradeSuccess from "./pages/UpgradeSuccess";
@@ -56,6 +57,7 @@ const App = () => (
             <Route path="/jueceo" element={<Jueceo />} />
             <Route path="/admin" element={<Admin />} />
             <Route path="/marketing" element={<Marketing />} />
+            <Route path="/patrocinadores" element={<Patrocinadores />} />
             <Route path="/ayuda" element={<Ayuda />} />
             <Route path="/pollas" element={<Pollas />} />
             <Route path="/upgrade-success" element={<UpgradeSuccess />} />

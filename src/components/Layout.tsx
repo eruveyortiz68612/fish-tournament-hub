@@ -16,11 +16,13 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, PiggyBank } from "lucide-react";
+import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, PiggyBank, Handshake } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
+import { SponsorStrip } from "@/components/anuncios/SponsorStrip";
+import { WelcomeModal } from "@/components/anuncios/WelcomeModal";
 
 interface LayoutProps {
   children: ReactNode;
@@ -87,6 +89,10 @@ const Layout = ({ children }: LayoutProps) => {
             <Link to="/ayuda" className="text-sm font-medium hover:text-primary transition-colors">
               <HelpCircle className="inline h-4 w-4 mr-1" />
               Ayuda
+            </Link>
+            <Link to="/patrocinadores" className="text-sm font-medium hover:text-primary transition-colors">
+              <Handshake className="inline h-4 w-4 mr-1" />
+              Patrocinadores
             </Link>
             {!hasInscription && !isStaff && (
               <Link to="/inscripcion" className="text-sm font-medium hover:text-primary transition-colors">
@@ -163,6 +169,9 @@ const Layout = ({ children }: LayoutProps) => {
                   )}
                   <MobileNavLink to="/ayuda" icon={HelpCircle}>
                     Ayuda
+                  </MobileNavLink>
+                  <MobileNavLink to="/patrocinadores" icon={Handshake}>
+                    Patrocinadores
                   </MobileNavLink>
                   {!hasInscription && !isStaff && (
                     <MobileNavLink to="/inscripcion" icon={FileText}>
@@ -300,6 +309,9 @@ const Layout = ({ children }: LayoutProps) => {
         {children}
       </main>
 
+      {/* Tira de logos de patrocinadores */}
+      <SponsorStrip />
+
       {/* Footer */}
       <footer className="border-t py-6 bg-muted/30">
         <div className="container text-center text-sm text-muted-foreground space-y-2">
@@ -318,6 +330,9 @@ const Layout = ({ children }: LayoutProps) => {
 
       {/* Offline Badge - Floating indicator */}
       <OfflineBadge />
+
+      {/* Modal de bienvenida (1 vez por sesión) */}
+      <WelcomeModal />
     </div>
   );
 };

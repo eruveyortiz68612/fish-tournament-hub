@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Megaphone, Users, Calendar, BarChart3, Link as LinkIcon, Images } from "lucide-react";
+import { Megaphone, Users, Calendar, BarChart3, Link as LinkIcon, Images, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { SponsorsPanel } from "@/components/marketing/SponsorsPanel";
 import { PostsCalendar } from "@/components/marketing/PostsCalendar";
@@ -11,6 +11,7 @@ import { MarketingDashboard } from "@/components/marketing/MarketingDashboard";
 import { MarketingAlerts } from "@/components/marketing/MarketingAlerts";
 import { SocialAccountsPanel } from "@/components/marketing/SocialAccountsPanel";
 import { MediaGallery } from "@/components/marketing/MediaGallery";
+import { AnunciosInAppPanel } from "@/components/marketing/AnunciosInAppPanel";
 
 const Marketing = () => {
   const navigate = useNavigate();
@@ -80,10 +81,14 @@ const Marketing = () => {
         <MarketingAlerts />
 
         <Tabs defaultValue="dashboard" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-5 lg:w-[800px]">
+          <TabsList className="grid w-full grid-cols-6 lg:w-[960px]">
             <TabsTrigger value="dashboard" className="flex items-center gap-2">
               <BarChart3 className="h-4 w-4" />
               Dashboard
+            </TabsTrigger>
+            <TabsTrigger value="anuncios" className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4" />
+              Anuncios in-app
             </TabsTrigger>
             <TabsTrigger value="sponsors" className="flex items-center gap-2">
               <Users className="h-4 w-4" />
@@ -105,6 +110,10 @@ const Marketing = () => {
 
           <TabsContent value="dashboard">
             <MarketingDashboard />
+          </TabsContent>
+
+          <TabsContent value="anuncios">
+            <AnunciosInAppPanel />
           </TabsContent>
 
           <TabsContent value="sponsors">
