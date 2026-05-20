@@ -73,7 +73,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       }
       
       if (captura.tag) {
-        puntos += 10;
+        puntos += 20;
       }
       
       return puntos;
@@ -97,7 +97,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       }
       
       if (captura.tag) {
-        puntos += 10;
+        puntos += 20;
       }
       
       return puntos;
@@ -434,7 +434,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                           {torneo?.modalidad === 'JUNIOR'
                             ? "Junior: puntos fijos por especie según tabla"
                             : captura.tipo === "LIBERACION" 
-                              ? "Marlín Azul: 300pts | Marlín Blanco: 100pts | +10 por TAG"
+                              ? "Marlín Azul: 300pts | Marlín Blanco: 100pts | +20 por TAG"
                               : "1pt/lb + Bonus: ≥350lb=+800pts | <350lb y ≥99\"=+500pts | <99\"=-100pts"}
                         </p>
                         <FormMessage />

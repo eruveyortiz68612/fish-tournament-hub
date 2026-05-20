@@ -89,7 +89,7 @@ const Reglamento = () => {
                     </div>
                     <div className="flex justify-between items-center py-2">
                       <span>TAG (bonificación)</span>
-                      <Badge>+10 pts</Badge>
+                      <Badge>+20 pts</Badge>
                     </div>
                   </CardContent>
                 </Card>
