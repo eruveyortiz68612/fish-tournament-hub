@@ -71,7 +71,10 @@ const Pollas = () => {
   const [loading, setLoading] = useState(true);
   const [pollasLeaderboards, setPollasLeaderboards] = useState<PollaLeaderboard[]>([]);
   const [isRealtime, setIsRealtime] = useState(true);
-  const [torneoActivo, setTorneoActivo] = useState<{ id: string; nombre: string } | null>(null);
+  const [torneoActivo, setTorneoActivo] = useState<{ id: string; nombre: string; modalidad: string } | null>(null);
+
+  const fmtMoney = (cents: number) =>
+    `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -131,23 +134,24 @@ const Pollas = () => {
   const fetchTorneoActivo = async () => {
     const { data: torneo } = await supabase
       .from("torneos")
-      .select("id, nombre")
+      .select("id, nombre, modalidad")
       .eq("activo", true)
       .eq("finalizado", false)
       .maybeSingle();
 
     if (torneo) {
       setTorneoActivo(torneo);
-      fetchPollasLeaderboards(torneo.id);
+      fetchPollasLeaderboards(torneo.id, torneo.modalidad);
     }
   };
 
-  const fetchPollasLeaderboards = async (torneoId: string) => {
-    // Fetch pollas activas
+  const fetchPollasLeaderboards = async (torneoId: string, modalidad: string) => {
+    // Fetch pollas activas de la modalidad del torneo
     const { data: pollas } = await supabase
       .from("pollas")
       .select("id, nombre, descripcion, monto")
       .eq("activa", true)
+      .eq("modalidad", modalidad)
       .order("monto", { ascending: false });
 
     if (!pollas) return;
@@ -243,7 +247,7 @@ const Pollas = () => {
     const startPolling = () => {
       if (pollIntervalId) return;
       pollIntervalId = window.setInterval(() => {
-        fetchPollasLeaderboards(torneoActivo.id);
+        fetchPollasLeaderboards(torneoActivo.id, torneoActivo.modalidad);
       }, 15000);
     };
     const stopPolling = () => {
@@ -253,7 +257,7 @@ const Pollas = () => {
       }
     };
 
-    const refreshNow = () => fetchPollasLeaderboards(torneoActivo.id);
+    const refreshNow = () => fetchPollasLeaderboards(torneoActivo.id, torneoActivo.modalidad);
     const handleVisibility = () => {
       if (!document.hidden) refreshNow();
     };
@@ -408,7 +412,7 @@ const Pollas = () => {
             </Badge>
             <button
               type="button"
-              onClick={() => torneoActivo?.id && fetchPollasLeaderboards(torneoActivo.id)}
+              onClick={() => torneoActivo?.id && fetchPollasLeaderboards(torneoActivo.id, torneoActivo.modalidad)}
               className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:opacity-90 transition-opacity"
             >
               <RefreshCw className="h-4 w-4" />
@@ -426,7 +430,7 @@ const Pollas = () => {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-primary">
-                ${totalGeneral.toLocaleString()}
+                {fmtMoney(totalGeneral)}
               </div>
               <p className="text-xs text-muted-foreground">
                 Suma de todas las pollas
@@ -468,7 +472,7 @@ const Pollas = () => {
               <CardHeader>
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-lg">{polla.nombre}</CardTitle>
-                  <Badge variant="outline">${polla.monto.toLocaleString()}</Badge>
+                  <Badge variant="outline">{fmtMoney(polla.monto)}</Badge>
                 </div>
                 {polla.descripcion && (
                   <CardDescription>{polla.descripcion}</CardDescription>
@@ -479,7 +483,7 @@ const Pollas = () => {
                 <div className="grid grid-cols-2 gap-4">
                   <div className="text-center p-3 bg-muted/50 rounded-lg">
                     <div className="text-xl font-bold text-primary">
-                      ${polla.totalAcumulado.toLocaleString()}
+                      {fmtMoney(polla.totalAcumulado)}
                     </div>
                     <div className="text-xs text-muted-foreground">Acumulado</div>
                   </div>
