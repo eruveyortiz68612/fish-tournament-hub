@@ -54,7 +54,7 @@ const calcularPuntosManual = (
     if (e.includes("marlin azul")) puntos = 300;
     else if (e.includes("marlin blanco")) puntos = 100;
     else puntos = 50;
-    if (tag) puntos += 10;
+    if (tag) puntos += 20;
     return puntos;
   }
   return 0;
@@ -441,7 +441,7 @@ export function CapturaManualDialog({
                   setFormData((p) => ({ ...p, tag: !!c }))
                 }
               />
-              <Label htmlFor="tag-manual">¿Llevaba TAG? (+10 pts)</Label>
+              <Label htmlFor="tag-manual">¿Llevaba TAG? (+20 pts)</Label>
             </div>
           )}
 
