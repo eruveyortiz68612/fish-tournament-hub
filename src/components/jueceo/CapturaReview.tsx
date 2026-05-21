@@ -296,6 +296,13 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                 </p>
               </div>
             </div>
+            {captura.liberado && (
+              <div className="col-span-2 text-sm">
+                <span className="inline-flex items-center rounded-md bg-success/15 text-success px-2 py-1 font-medium">
+                  Liberado con éxito (+100 pts)
+                </span>
+              </div>
+            )}
           </>
         )}
         {captura.tipo === "PESAJE" && !isSabalo && (
