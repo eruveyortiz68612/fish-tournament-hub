@@ -99,6 +99,7 @@ export function CapturaManualDialog({
     contorno_cm: "",
     hora_captura: nowLocalDatetime(),
     tag: false,
+    liberado: false,
     puntos: "",
     motivo: "",
   });
