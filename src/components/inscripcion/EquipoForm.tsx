@@ -5,11 +5,13 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Upload, FileImage } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Upload, FileImage, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { MODALIDADES_PARTICIPACION_JUNIOR } from "@/lib/torneoConfig";
 import type { ModalidadTorneo } from "@/lib/torneoConfig";
+import { extractPermisoFromPdf } from "@/lib/permisoPdfExtractor";
 
 interface EquipoFormProps {
   initialData: any;
