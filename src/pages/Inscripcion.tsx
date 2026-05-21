@@ -436,6 +436,9 @@ export default function Inscripcion() {
             permiso_num: equipoData.permisoNum || 'N/A',
             permiso_vigencia: equipoData.permisoVigencia || new Date().toISOString().split('T')[0],
             permiso_foto_url: permisoFotoUrl,
+            embarcacion: equipoData.embarcacion || null,
+            permiso_num_extraido: equipoData.permisoNumExtraido || null,
+            permiso_extraccion_status: equipoData.permisoExtraccionStatus || null,
           });
 
         if (equipoError) throw equipoError;
