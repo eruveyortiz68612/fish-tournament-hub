@@ -226,24 +226,35 @@ const Leaderboard = () => {
               logo_url: captura.equipo.logo_url,
               puntos: 0,
               capturas: 0,
+              primera_hora: null as string | null,
             });
           }
           const g = partGroups.get(groupKey);
           g.puntos += captura.puntos || 0;
           g.capturas += 1;
+          const hora = captura.hora_captura || captura.created_at;
+          if (hora && (!g.primera_hora || hora < g.primera_hora)) {
+            g.primera_hora = hora;
+          }
         });
 
-        const arr = Array.from(partGroups.values()).sort((a, b) => b.puntos - a.puntos);
+        const arr = Array.from(partGroups.values()).sort((a, b) => {
+          if (b.puntos !== a.puntos) return b.puntos - a.puntos;
+          // Desempate: hora más temprana primero
+          if (!a.primera_hora) return 1;
+          if (!b.primera_hora) return -1;
+          return a.primera_hora.localeCompare(b.primera_hora);
+        });
         setEquipos(arr);
         await cacheLeaderboardData(selectedTorneo, arr);
       } else {
         // Agrupar por equipo y sumar puntos
         const equiposMap = new Map();
-        
+
         data.forEach((captura: any) => {
           if (!captura.equipo) return;
           const equipoId = captura.equipo.id;
-          
+
           if (!equiposMap.has(equipoId)) {
             equiposMap.set(equipoId, {
               id: equipoId,
@@ -252,17 +263,27 @@ const Leaderboard = () => {
               logo_url: captura.equipo.logo_url,
               puntos: 0,
               capturas: 0,
+              primera_hora: null as string | null,
             });
           }
-          
+
           const equipo = equiposMap.get(equipoId);
           equipo.puntos += captura.puntos || 0;
           equipo.capturas += 1;
+          const hora = captura.hora_captura || captura.created_at;
+          if (hora && (!equipo.primera_hora || hora < equipo.primera_hora)) {
+            equipo.primera_hora = hora;
+          }
         });
-        
+
         const equiposArray = Array.from(equiposMap.values())
-          .sort((a, b) => b.puntos - a.puntos);
-        
+          .sort((a, b) => {
+            if (b.puntos !== a.puntos) return b.puntos - a.puntos;
+            if (!a.primera_hora) return 1;
+            if (!b.primera_hora) return -1;
+            return a.primera_hora.localeCompare(b.primera_hora);
+          });
+
         setEquipos(equiposArray);
         await cacheLeaderboardData(selectedTorneo, equiposArray);
       }
