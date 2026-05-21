@@ -9,7 +9,7 @@ import * as pdfjsLib from "pdfjs-dist";
 // Worker en módulo ESM (Vite resuelve el ?url automáticamente)
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
-import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import pdfWorker from "pdfjs-dist/build/pdf.worker.mjs?url";
 
 (pdfjsLib as any).GlobalWorkerOptions.workerSrc = pdfWorker;
 
