@@ -25,6 +25,11 @@ export function getPuntosJunior(especie: string): number {
   return found?.puntos ?? 0;
 }
 
+export function esModalidadSabalo(modalidad?: string | null): boolean {
+  return modalidad === 'SABALO';
+}
+
+
 export function getModalidadLabel(modalidad: ModalidadTorneo): string {
   switch (modalidad) {
     case 'MARLIN': return 'Marlín';
