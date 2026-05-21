@@ -50,9 +50,13 @@ const calcularPuntosManual = (
   especie: string,
   tipo: "PESAJE" | "LIBERACION",
   tag: boolean,
+  pesoKgSabalo?: number,
 ): number => {
   if (modalidad === "JUNIOR") {
     return getPuntosJunior(especie);
+  }
+  if (esModalidadSabalo(modalidad)) {
+    return calcPuntosSabalo(tipo, pesoKgSabalo ?? 0, tag);
   }
   if (tipo === "LIBERACION") {
     let puntos = 0;
@@ -64,6 +68,14 @@ const calcularPuntosManual = (
     return puntos;
   }
   return 0;
+};
+
+// Devuelve la fecha/hora actual en formato `YYYY-MM-DDTHH:mm` (local) para
+// inputs `datetime-local`.
+const nowLocalDatetime = (): string => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 export function CapturaManualDialog({
@@ -82,10 +94,16 @@ export function CapturaManualDialog({
     tipo: "PESAJE" as "PESAJE" | "LIBERACION",
     peso_lb: "",
     longitud_in: "",
+    largo_cm: "",
+    contorno_cm: "",
+    hora_captura: nowLocalDatetime(),
     tag: false,
     puntos: "",
     motivo: "",
   });
+
+  const isJunior = torneo?.modalidad === "JUNIOR";
+  const isSabalo = esModalidadSabalo(torneo?.modalidad);
 
   const isJunior = torneo?.modalidad === "JUNIOR";
   const selectedParticipante = participantes.find(
