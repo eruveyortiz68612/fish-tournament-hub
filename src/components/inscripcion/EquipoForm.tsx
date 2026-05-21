@@ -5,11 +5,13 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Upload, FileImage } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Upload, FileImage, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { MODALIDADES_PARTICIPACION_JUNIOR } from "@/lib/torneoConfig";
 import type { ModalidadTorneo } from "@/lib/torneoConfig";
+import { extractPermisoFromPdf } from "@/lib/permisoPdfExtractor";
 
 interface EquipoFormProps {
   initialData: any;
@@ -21,31 +23,59 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
   const [permisoFile, setPermisoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [aceptaReglamento, setAceptaReglamento] = useState<boolean>(!!initialData?.aceptaReglamento);
+  const [extracting, setExtracting] = useState(false);
+  const [extractStatus, setExtractStatus] = useState<"ok" | "fallo" | null>(null);
+  const [extractedPermiso, setExtractedPermiso] = useState<string>("");
   const isJunior = modalidadTorneo === 'JUNIOR';
   const isSabalo = modalidadTorneo === 'SABALO';
-  
+
   const form = useForm({
     defaultValues: {
       ...initialData,
+      embarcacion: initialData.embarcacion || "",
       edadParticipante: initialData.edadParticipante || "",
       modalidadParticipacion: initialData.modalidadParticipacion || "",
     },
   });
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        form.setError("permisoFoto", { 
-          message: "La imagen no debe superar 5MB" 
-        });
-        return;
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      form.setError("permisoFoto", { message: "El archivo no debe superar 10MB" });
+      return;
+    }
+    setPermisoFile(file);
+    setExtractStatus(null);
+    setExtractedPermiso("");
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (isPdf) {
+      setPreviewUrl("");
+      setExtracting(true);
+      try {
+        const res = await extractPermisoFromPdf(file);
+        if (res.status === "ok" && res.permisoNum) {
+          setExtractStatus("ok");
+          setExtractedPermiso(res.permisoNum);
+          // Solo precargamos si el campo está vacío para no pisar lo que tecleó el usuario
+          if (!form.getValues("permisoNum")) {
+            form.setValue("permisoNum", res.permisoNum);
+          }
+          toast.success(`Número de permiso detectado: ${res.permisoNum}`);
+        } else {
+          setExtractStatus("fallo");
+          toast.message("No pudimos leer el número del permiso", {
+            description: "Captúralo manualmente en el campo de matrícula.",
+          });
+        }
+      } finally {
+        setExtracting(false);
       }
-      setPermisoFile(file);
+    } else {
       const url = URL.createObjectURL(file);
       setPreviewUrl(url);
-      form.clearErrors("permisoFoto");
     }
+    form.clearErrors("permisoFoto");
   };
 
   const handleSubmit = (data: any) => {
@@ -66,9 +96,14 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
       toast.error("Debes aceptar el reglamento del torneo");
       return;
     }
-    // For Sábalo (individual), use the fisher's name as capitan
     const finalData = isSabalo ? { ...data, capitan: data.nombre, aceptaReglamento: true } : data;
-    onSubmit({ ...finalData, permisoFile: permisoFile || null });
+    // Pasamos también los datos de extracción para guardarlos en la BD
+    onSubmit({
+      ...finalData,
+      permisoFile: permisoFile || null,
+      permisoNumExtraido: extractedPermiso || null,
+      permisoExtraccionStatus: extractStatus,
+    });
   };
 
   return (
@@ -214,12 +249,34 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
               <>
                 <FormField
                   control={form.control}
+                  name="embarcacion"
+                  rules={{ required: "El nombre de la embarcación es requerido" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nombre de la Embarcación</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Ej: Sea Hunter" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
                   name="permisoNum"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Matrícula de la Lancha</FormLabel>
+                      <FormLabel className="flex items-center gap-2">
+                        Matrícula / Número de Permiso
+                        {extractStatus === "ok" && (
+                          <Badge variant="secondary" className="gap-1">
+                            <CheckCircle2 className="h-3 w-3" /> Detectado del PDF
+                          </Badge>
+                        )}
+                      </FormLabel>
                       <FormControl>
-                        <Input placeholder="Ej: ABC-1234" {...field} />
+                        <Input placeholder="Ej: DGOPA/12345/120524" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -261,22 +318,22 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
               render={() => (
                 <FormItem>
                   <FormLabel>
-                    {isJunior ? "Foto del Permiso de Pesca (opcional)" : "Foto del Permiso de Pesca *"}
+                    {isJunior ? "Permiso de Pesca (PDF o imagen, opcional)" : "Permiso de Pesca (PDF o imagen) *"}
                   </FormLabel>
                   <FormControl>
                     <div className="space-y-4">
-                      <div className="flex items-center gap-4">
-                        <label 
-                          htmlFor="permiso-upload" 
+                      <div className="flex items-center gap-4 flex-wrap">
+                        <label
+                          htmlFor="permiso-upload"
                           className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md cursor-pointer hover:bg-primary/90 transition-colors"
                         >
                           <Upload className="h-4 w-4" />
-                          Subir Foto
+                          Subir archivo
                         </label>
                         <input
                           id="permiso-upload"
                           type="file"
-                          accept="image/*"
+                          accept="image/*,application/pdf"
                           onChange={handleFileChange}
                           className="hidden"
                         />
@@ -286,12 +343,29 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
                             {permisoFile.name}
                           </span>
                         )}
+                        {extracting && (
+                          <span className="text-sm text-muted-foreground flex items-center gap-2">
+                            <Loader2 className="h-4 w-4 animate-spin" /> Leyendo permiso…
+                          </span>
+                        )}
                       </div>
+                      {extractStatus === "ok" && extractedPermiso && (
+                        <div className="text-sm rounded-md border border-primary/30 bg-primary/5 p-2 flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 text-primary" />
+                          Permiso detectado en el PDF: <strong>{extractedPermiso}</strong>
+                        </div>
+                      )}
+                      {extractStatus === "fallo" && (
+                        <div className="text-sm rounded-md border border-destructive/30 bg-destructive/5 p-2 flex items-center gap-2 text-destructive">
+                          <AlertCircle className="h-4 w-4" />
+                          No pudimos leer el número del permiso. Captúralo manualmente arriba.
+                        </div>
+                      )}
                       {previewUrl && (
                         <div className="border rounded-md p-2">
-                          <img 
-                            src={previewUrl} 
-                            alt="Vista previa del permiso" 
+                          <img
+                            src={previewUrl}
+                            alt="Vista previa del permiso"
                             className="max-h-48 mx-auto object-contain"
                           />
                         </div>

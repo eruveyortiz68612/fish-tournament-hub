@@ -536,12 +536,15 @@ export type Database = {
           contacto: string
           created_at: string
           email: string
+          embarcacion: string | null
           estado: string
           id: string
           logo_url: string | null
           nombre: string
+          permiso_extraccion_status: string | null
           permiso_foto_url: string | null
           permiso_num: string
+          permiso_num_extraido: string | null
           permiso_vigencia: string
           updated_at: string
         }
@@ -550,12 +553,15 @@ export type Database = {
           contacto: string
           created_at?: string
           email?: string
+          embarcacion?: string | null
           estado?: string
           id?: string
           logo_url?: string | null
           nombre: string
+          permiso_extraccion_status?: string | null
           permiso_foto_url?: string | null
           permiso_num: string
+          permiso_num_extraido?: string | null
           permiso_vigencia: string
           updated_at?: string
         }
@@ -564,12 +570,15 @@ export type Database = {
           contacto?: string
           created_at?: string
           email?: string
+          embarcacion?: string | null
           estado?: string
           id?: string
           logo_url?: string | null
           nombre?: string
+          permiso_extraccion_status?: string | null
           permiso_foto_url?: string | null
           permiso_num?: string
+          permiso_num_extraido?: string | null
           permiso_vigencia?: string
           updated_at?: string
         }
