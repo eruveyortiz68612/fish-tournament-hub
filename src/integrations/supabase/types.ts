@@ -207,16 +207,20 @@ export type Database = {
       capturas: {
         Row: {
           comentario_juez: string | null
+          contorno_cm: number | null
           created_at: string
           equipo_id: string
           especie: string
           estado: Database["public"]["Enums"]["estado_captura"]
+          hora_captura: string | null
           id: string
           juez_id: string | null
+          largo_cm: number | null
           longitud_in: number | null
           media_url: string | null
           motivo_rechazo: string | null
           participante_id: string | null
+          peso_kg: number | null
           peso_lb: number | null
           puntos: number | null
           tag: boolean | null
@@ -226,16 +230,20 @@ export type Database = {
         }
         Insert: {
           comentario_juez?: string | null
+          contorno_cm?: number | null
           created_at?: string
           equipo_id: string
           especie: string
           estado?: Database["public"]["Enums"]["estado_captura"]
+          hora_captura?: string | null
           id?: string
           juez_id?: string | null
+          largo_cm?: number | null
           longitud_in?: number | null
           media_url?: string | null
           motivo_rechazo?: string | null
           participante_id?: string | null
+          peso_kg?: number | null
           peso_lb?: number | null
           puntos?: number | null
           tag?: boolean | null
@@ -245,16 +253,20 @@ export type Database = {
         }
         Update: {
           comentario_juez?: string | null
+          contorno_cm?: number | null
           created_at?: string
           equipo_id?: string
           especie?: string
           estado?: Database["public"]["Enums"]["estado_captura"]
+          hora_captura?: string | null
           id?: string
           juez_id?: string | null
+          largo_cm?: number | null
           longitud_in?: number | null
           media_url?: string | null
           motivo_rechazo?: string | null
           participante_id?: string | null
+          peso_kg?: number | null
           peso_lb?: number | null
           puntos?: number | null
           tag?: boolean | null

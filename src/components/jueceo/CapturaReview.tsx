@@ -11,9 +11,14 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Check, X, Award, Ruler, Weight } from "lucide-react";
+import { Check, X, Award, Ruler, Weight, Clock } from "lucide-react";
 import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
-import { getPuntosJunior } from "@/lib/torneoConfig";
+import { getPuntosJunior, esModalidadSabalo } from "@/lib/torneoConfig";
+import {
+  calcPesoSabaloKg,
+  calcPuntosSabalo,
+  KG_TO_LB,
+} from "@/lib/sabaloWeight";
 
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
@@ -51,19 +56,28 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
   const [action, setAction] = useState<"PUBLICADO" | "RECHAZADO">("PUBLICADO");
   const [loading, setLoading] = useState(false);
 
+  const isSabalo = esModalidadSabalo(torneo?.modalidad);
+
   // Calcular puntos según la tabla de reglas y modalidad del torneo
   const calcularPuntos = (peso?: number | null, longitud?: number | null) => {
     const modalidad = torneo?.modalidad;
-    
+
     // JUNIOR: puntos fijos por especie
     if (modalidad === 'JUNIOR') {
       return getPuntosJunior(captura.especie);
     }
-    
+
+    // SÁBALO
+    if (isSabalo) {
+      const tipo = captura.tipo === "LIBERACION" ? "LIBERACION" : "PESAJE";
+      const pesoKg = captura.peso_kg != null ? Number(captura.peso_kg) : 0;
+      return calcPuntosSabalo(tipo, pesoKg, !!captura.tag);
+    }
+
     // LIBERACIÓN (MARLIN)
     if (captura.tipo === "LIBERACION") {
       let puntos = 0;
-      
+
       if (captura.especie.toLowerCase().includes("marlin azul") || captura.especie.toLowerCase() === "marlin azul") {
         puntos = 300;
       } else if (captura.especie.toLowerCase().includes("marlin blanco") || captura.especie.toLowerCase() === "marlin blanco") {
@@ -71,38 +85,38 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       } else {
         puntos = 50;
       }
-      
+
       if (captura.tag) {
         puntos += 20;
       }
-      
+
       return puntos;
     }
-    
+
     // PESAJE (MARLIN)
     if (captura.tipo === "PESAJE") {
       const pesoLb = peso || 0;
       const longitudIn = longitud || 0;
-      
+
       if (longitudIn > 0 && longitudIn < 99) {
         return -100;
       }
-      
+
       let puntos = pesoLb;
-      
+
       if (pesoLb >= 350) {
         puntos += 800;
       } else if (longitudIn >= 99 && pesoLb > 0 && pesoLb < 350) {
         puntos += 500;
       }
-      
+
       if (captura.tag) {
         puntos += 20;
       }
-      
+
       return puntos;
     }
-    
+
     return 0;
   };
 
@@ -260,7 +274,31 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
       {/* Detalles de la captura */}
       <div className="grid grid-cols-2 gap-4">
-        {captura.tipo === "PESAJE" && (
+        {captura.tipo === "PESAJE" && isSabalo && (
+          <>
+            <div className="flex items-center gap-2">
+              <Weight className="h-4 w-4 text-muted-foreground" />
+              <div>
+                <p className="text-xs text-muted-foreground">Peso</p>
+                <p className="font-semibold">
+                  {captura.peso_kg != null
+                    ? `${Math.floor(Number(captura.peso_kg))} kg`
+                    : "-"}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Ruler className="h-4 w-4 text-muted-foreground" />
+              <div>
+                <p className="text-xs text-muted-foreground">Largo / Contorno</p>
+                <p className="font-semibold">
+                  {captura.largo_cm ?? "-"} cm / {captura.contorno_cm ?? "-"} cm
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+        {captura.tipo === "PESAJE" && !isSabalo && (
           <>
             <div className="flex items-center gap-2">
               <Weight className="h-4 w-4 text-muted-foreground" />
@@ -277,6 +315,22 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
               </div>
             </div>
           </>
+        )}
+        {captura.hora_captura && (
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-muted-foreground" />
+            <div>
+              <p className="text-xs text-muted-foreground">Hora de captura</p>
+              <p className="font-semibold">
+                {new Date(captura.hora_captura).toLocaleString("es-MX", {
+                  day: "2-digit",
+                  month: "2-digit",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </p>
+            </div>
+          </div>
         )}
         <div className="flex items-center gap-2">
           <Award className="h-4 w-4 text-muted-foreground" />

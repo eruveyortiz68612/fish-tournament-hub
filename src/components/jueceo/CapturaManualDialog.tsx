@@ -23,7 +23,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
-import { ESPECIES_JUNIOR, getPuntosJunior } from "@/lib/torneoConfig";
+import { ESPECIES_JUNIOR, getPuntosJunior, esModalidadSabalo } from "@/lib/torneoConfig";
+import {
+  calcPesoSabaloKg,
+  calcPuntosSabalo,
+  medidasSabaloFueraDeRango,
+  KG_TO_LB,
+} from "@/lib/sabaloWeight";
 
 interface CapturaManualDialogProps {
   open: boolean;
@@ -44,9 +50,13 @@ const calcularPuntosManual = (
   especie: string,
   tipo: "PESAJE" | "LIBERACION",
   tag: boolean,
+  pesoKgSabalo?: number,
 ): number => {
   if (modalidad === "JUNIOR") {
     return getPuntosJunior(especie);
+  }
+  if (esModalidadSabalo(modalidad)) {
+    return calcPuntosSabalo(tipo, pesoKgSabalo ?? 0, tag);
   }
   if (tipo === "LIBERACION") {
     let puntos = 0;
@@ -58,6 +68,14 @@ const calcularPuntosManual = (
     return puntos;
   }
   return 0;
+};
+
+// Devuelve la fecha/hora actual en formato `YYYY-MM-DDTHH:mm` (local) para
+// inputs `datetime-local`.
+const nowLocalDatetime = (): string => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 export function CapturaManualDialog({
@@ -76,12 +94,17 @@ export function CapturaManualDialog({
     tipo: "PESAJE" as "PESAJE" | "LIBERACION",
     peso_lb: "",
     longitud_in: "",
+    largo_cm: "",
+    contorno_cm: "",
+    hora_captura: nowLocalDatetime(),
     tag: false,
     puntos: "",
     motivo: "",
   });
 
   const isJunior = torneo?.modalidad === "JUNIOR";
+  const isSabalo = esModalidadSabalo(torneo?.modalidad);
+
   const selectedParticipante = participantes.find(
     (p) => p.id === formData.participante_id,
   );
@@ -93,16 +116,21 @@ export function CapturaManualDialog({
       setMediaFiles([]);
       setFormData({
         participante_id: "",
-        especie: "",
+        especie: isSabalo ? "Sábalo" : "",
         tipo: "PESAJE",
         peso_lb: "",
         longitud_in: "",
+        largo_cm: "",
+        contorno_cm: "",
+        hora_captura: nowLocalDatetime(),
         tag: false,
         puntos: "",
         motivo: "",
       });
+    } else if (isSabalo && !formData.especie) {
+      setFormData((p) => ({ ...p, especie: "Sábalo", hora_captura: p.hora_captura || nowLocalDatetime() }));
     }
-  }, [open]);
+  }, [open, isSabalo]);
 
   // Cargar TODOS los participantes pagados del torneo activo (con su equipo)
   useEffect(() => {
@@ -152,6 +180,19 @@ export function CapturaManualDialog({
   }, [open, torneo?.id]);
 
   // Auto-calcular puntos
+  // Peso calculado del sábalo (kg) — valor exacto, sin redondear
+  const pesoKgSabalo =
+    isSabalo &&
+    formData.tipo === "PESAJE" &&
+    formData.largo_cm &&
+    formData.contorno_cm
+      ? calcPesoSabaloKg(
+          parseFloat(formData.largo_cm),
+          parseFloat(formData.contorno_cm),
+        )
+      : 0;
+
+  // Auto-calcular puntos
   useEffect(() => {
     if (!formData.especie) return;
     const calc = calcularPuntosManual(
@@ -159,9 +200,16 @@ export function CapturaManualDialog({
       formData.especie,
       formData.tipo,
       formData.tag,
+      pesoKgSabalo,
     );
     setFormData((prev) => ({ ...prev, puntos: String(calc) }));
-  }, [formData.especie, formData.tipo, formData.tag, torneo?.modalidad]);
+  }, [
+    formData.especie,
+    formData.tipo,
+    formData.tag,
+    torneo?.modalidad,
+    pesoKgSabalo,
+  ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -216,23 +264,42 @@ export function CapturaManualDialog({
 
       // 2) Insertar captura directamente como PUBLICADO
       const puntosFinal = parseInt(formData.puntos) || 0;
+      const horaCapturaIso = formData.hora_captura
+        ? new Date(formData.hora_captura).toISOString()
+        : new Date().toISOString();
+
+      const insertPayload: any = {
+        equipo_id: equipoIdFinal,
+        torneo_id: torneo.id,
+        especie: formData.especie,
+        tipo: formData.tipo,
+        peso_lb: formData.peso_lb ? parseInt(formData.peso_lb) : null,
+        longitud_in: formData.longitud_in
+          ? parseInt(formData.longitud_in)
+          : null,
+        tag: formData.tag,
+        puntos: puntosFinal,
+        estado: "PUBLICADO",
+        juez_id: user.id,
+        participante_id: participanteIdFinal,
+        hora_captura: horaCapturaIso,
+      };
+
+      if (isSabalo && formData.tipo === "PESAJE") {
+        const largo = parseFloat(formData.largo_cm) || 0;
+        const contorno = parseFloat(formData.contorno_cm) || 0;
+        insertPayload.largo_cm = largo || null;
+        insertPayload.contorno_cm = contorno || null;
+        insertPayload.peso_kg = pesoKgSabalo || null;
+        // Respaldo interno en lb (no se muestra en UI Sábalo)
+        insertPayload.peso_lb = pesoKgSabalo
+          ? Math.round(pesoKgSabalo * KG_TO_LB)
+          : null;
+      }
+
       const { data: captura, error: capErr } = await supabase
         .from("capturas")
-        .insert({
-          equipo_id: equipoIdFinal,
-          torneo_id: torneo.id,
-          especie: formData.especie,
-          tipo: formData.tipo,
-          peso_lb: formData.peso_lb ? parseInt(formData.peso_lb) : null,
-          longitud_in: formData.longitud_in
-            ? parseInt(formData.longitud_in)
-            : null,
-          tag: formData.tag,
-          puntos: puntosFinal,
-          estado: "PUBLICADO",
-          juez_id: user.id,
-          participante_id: participanteIdFinal,
-        } as any)
+        .insert(insertPayload)
         .select()
         .single();
 
@@ -391,6 +458,8 @@ export function CapturaManualDialog({
                   ))}
                 </SelectContent>
               </Select>
+            ) : isSabalo ? (
+              <Input value="Sábalo" disabled />
             ) : (
               <Input
                 value={formData.especie}
@@ -402,8 +471,93 @@ export function CapturaManualDialog({
             )}
           </div>
 
-          {/* Peso / Longitud (PESAJE) */}
-          {formData.tipo === "PESAJE" && !isJunior && (
+          {/* Hora de captura (todas las modalidades) — desempate */}
+          <div className="space-y-2">
+            <Label>Hora de captura *</Label>
+            <Input
+              type="datetime-local"
+              value={formData.hora_captura}
+              onChange={(e) =>
+                setFormData((p) => ({ ...p, hora_captura: e.target.value }))
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              Usada como criterio de desempate (la captura más temprana gana).
+            </p>
+          </div>
+
+          {/* Sábalo PESAJE: largo + contorno en cm */}
+          {formData.tipo === "PESAJE" && isSabalo && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Largo (cm)</Label>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.1"
+                    value={formData.largo_cm}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, largo_cm: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Contorno (cm)</Label>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.1"
+                    value={formData.contorno_cm}
+                    onChange={(e) =>
+                      setFormData((p) => ({
+                        ...p,
+                        contorno_cm: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+              {formData.largo_cm && formData.contorno_cm && (
+                <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
+                  <div>
+                    Peso estimado:{" "}
+                    <span className="font-semibold">
+                      {Math.floor(pesoKgSabalo)} kg
+                    </span>
+                  </div>
+                  <div>
+                    Puntos:{" "}
+                    <span className="font-semibold">
+                      {calcPuntosSabalo("PESAJE", pesoKgSabalo, formData.tag)}
+                    </span>
+                  </div>
+                  {medidasSabaloFueraDeRango(
+                    parseFloat(formData.largo_cm),
+                    parseFloat(formData.contorno_cm),
+                  ) && (
+                    <div className="text-warning text-xs">
+                      ⚠ Medidas fuera del rango plausible (largo 25–235 cm,
+                      contorno 10–150 cm).
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="tag-sabalo"
+                  checked={formData.tag}
+                  onCheckedChange={(c) =>
+                    setFormData((p) => ({ ...p, tag: !!c }))
+                  }
+                />
+                <Label htmlFor="tag-sabalo">¿Llevaba TAG? (+20 pts)</Label>
+              </div>
+            </>
+          )}
+
+          {/* Peso / Longitud (PESAJE) — Marlín */}
+          {formData.tipo === "PESAJE" && !isJunior && !isSabalo && (
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Peso (lb)</Label>

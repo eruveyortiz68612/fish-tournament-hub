@@ -10,6 +10,10 @@ interface Captura {
   especie: string;
   peso_lb: number | null;
   longitud_in: number | null;
+  largo_cm?: number | null;
+  contorno_cm?: number | null;
+  peso_kg?: number | null;
+  hora_captura?: string | null;
   puntos: number | null;
   tipo: "PESAJE" | "LIBERACION";
   tag: boolean | null;
@@ -163,72 +167,97 @@ export default function EquipoCapturasDialog({
                     {isStaff && <TableHead>Media</TableHead>}
                     <TableHead>Especie</TableHead>
                     <TableHead>Tipo</TableHead>
-                    <TableHead>Peso (lb)</TableHead>
-                    <TableHead>Longitud (in)</TableHead>
+                    <TableHead>Peso</TableHead>
+                    <TableHead>Medidas</TableHead>
+                    <TableHead>Hora</TableHead>
                     <TableHead>TAG</TableHead>
                     <TableHead>Estado</TableHead>
                     <TableHead className="text-right">Puntos</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {capturas.map((captura) => (
-                    <TableRow key={captura.id}>
-                      {isStaff && (
+                  {capturas.map((captura) => {
+                    const isSabalo = captura.peso_kg != null || captura.largo_cm != null;
+                    const horaStr = captura.hora_captura
+                      ? new Date(captura.hora_captura).toLocaleString("es-MX", {
+                          day: "2-digit",
+                          month: "2-digit",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })
+                      : "-";
+                    return (
+                      <TableRow key={captura.id}>
+                        {isStaff && (
+                          <TableCell>
+                            {captura.media_url ? (
+                              <button
+                                onClick={() => handleMediaClick(captura)}
+                                className="flex items-center gap-1 text-primary hover:underline"
+                                disabled={loadingMedia}
+                              >
+                                {isVideo(captura.media_url) ? (
+                                  <>
+                                    <Video className="h-4 w-4" />
+                                    <span className="text-xs">Ver video</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <ImageIcon className="h-4 w-4" />
+                                    <span className="text-xs">Ver foto</span>
+                                  </>
+                                )}
+                              </button>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">Sin media</span>
+                            )}
+                          </TableCell>
+                        )}
                         <TableCell>
-                          {captura.media_url ? (
-                            <button
-                              onClick={() => handleMediaClick(captura)}
-                              className="flex items-center gap-1 text-primary hover:underline"
-                              disabled={loadingMedia}
-                            >
-                              {isVideo(captura.media_url) ? (
-                                <>
-                                  <Video className="h-4 w-4" />
-                                  <span className="text-xs">Ver video</span>
-                                </>
-                              ) : (
-                                <>
-                                  <ImageIcon className="h-4 w-4" />
-                                  <span className="text-xs">Ver foto</span>
-                                </>
-                              )}
-                            </button>
+                          <Badge variant="outline">{captura.especie}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={captura.tipo === "PESAJE" ? "default" : "secondary"}>
+                            {captura.tipo}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="font-medium">
+                          {isSabalo
+                            ? captura.peso_kg != null
+                              ? `${Math.floor(Number(captura.peso_kg))} kg`
+                              : "-"
+                            : captura.peso_lb
+                              ? `${captura.peso_lb} lb`
+                              : "-"}
+                        </TableCell>
+                        <TableCell className="font-medium text-xs">
+                          {isSabalo
+                            ? captura.largo_cm && captura.contorno_cm
+                              ? `L ${captura.largo_cm}cm / C ${captura.contorno_cm}cm`
+                              : "-"
+                            : captura.longitud_in
+                              ? `${captura.longitud_in} in`
+                              : "-"}
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {horaStr}
+                        </TableCell>
+                        <TableCell>
+                          {captura.tag ? (
+                            <Badge className="bg-success">Con TAG</Badge>
                           ) : (
-                            <span className="text-muted-foreground text-xs">Sin media</span>
+                            <span className="text-muted-foreground">-</span>
                           )}
                         </TableCell>
-                      )}
-                      <TableCell>
-                        <Badge variant="outline">{captura.especie}</Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={captura.tipo === "PESAJE" ? "default" : "secondary"}>
-                          {captura.tipo}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {captura.peso_lb ? `${captura.peso_lb} lb` : "-"}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {captura.longitud_in ? `${captura.longitud_in} in` : "-"}
-                      </TableCell>
-                      <TableCell>
-                        {captura.tag ? (
-                          <Badge className="bg-success">Con TAG</Badge>
-                        ) : (
-                          <span className="text-muted-foreground">-</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="default">
-                          PUBLICADO
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-bold text-primary">
-                        {captura.puntos || 0}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                        <TableCell>
+                          <Badge variant="default">PUBLICADO</Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-bold text-primary">
+                          {captura.puntos || 0}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}
