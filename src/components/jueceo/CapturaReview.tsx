@@ -71,7 +71,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
     if (isSabalo) {
       const tipo = captura.tipo === "LIBERACION" ? "LIBERACION" : "PESAJE";
       const pesoKg = captura.peso_kg != null ? Number(captura.peso_kg) : 0;
-      return calcPuntosSabalo(tipo, pesoKg, !!captura.tag);
+      return calcPuntosSabalo(tipo, pesoKg, !!captura.tag, !!captura.liberado);
     }
 
     // LIBERACIÓN (MARLIN)
