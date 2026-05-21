@@ -11,9 +11,14 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { Check, X, Award, Ruler, Weight } from "lucide-react";
+import { Check, X, Award, Ruler, Weight, Clock } from "lucide-react";
 import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
-import { getPuntosJunior } from "@/lib/torneoConfig";
+import { getPuntosJunior, esModalidadSabalo } from "@/lib/torneoConfig";
+import {
+  calcPesoSabaloKg,
+  calcPuntosSabalo,
+  KG_TO_LB,
+} from "@/lib/sabaloWeight";
 
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
