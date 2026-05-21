@@ -581,6 +581,17 @@ const Equipos = () => {
                     <div>
                       <p className="text-sm font-medium">Permiso</p>
                       <p className="text-sm text-muted-foreground">{selectedEquipo.permiso_num}</p>
+                      {selectedEquipo.permiso_num_extraido && (
+                        <p className="text-xs text-muted-foreground">
+                          <span className="font-medium">Detectado del PDF:</span>{" "}
+                          <span className="font-mono">{selectedEquipo.permiso_num_extraido}</span>
+                        </p>
+                      )}
+                      {selectedEquipo.embarcacion && (
+                        <p className="text-xs text-muted-foreground">
+                          Embarcación: {selectedEquipo.embarcacion}
+                        </p>
+                      )}
                       <p className="text-xs text-muted-foreground">
                         Vigencia: {new Date(selectedEquipo.permiso_vigencia).toLocaleDateString()}
                       </p>
