@@ -56,9 +56,12 @@ export default function Inscripcion() {
     capitan: "",
     email: "",
     contacto: "",
+    embarcacion: "",
     permisoNum: "",
     permisoVigencia: "",
     permisoFile: null as File | null,
+    permisoNumExtraido: null as string | null,
+    permisoExtraccionStatus: null as string | null,
     edadParticipante: "",
     modalidadParticipacion: "",
   });
