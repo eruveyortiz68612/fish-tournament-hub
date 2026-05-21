@@ -34,8 +34,13 @@ const Jueceo = () => {
   }, []);
 
   useEffect(() => {
-    if (torneos.length > 0 || selectedTorneoId === "todos") {
+    if (selectedTorneoId && selectedTorneoId !== "todos") {
       fetchData();
+    } else {
+      setCapturasReportadas([]);
+      setCapturasPublicadas([]);
+      setCapturasRechazadas([]);
+      setLoading(false);
     }
   }, [selectedTorneoId, torneos]);
 
