@@ -154,12 +154,15 @@ export function CapturaManualDialog({
           return;
         }
 
-        const { data: parts } = await supabase
+        const partsQuery = supabase
           .from("participantes")
           .select("id, nombre, equipo_id, estado_pago, es_responsable")
           .in("equipo_id", equipoIds)
-          .eq("estado_pago", "PAGADO")
-          .eq("es_responsable", false);
+          .eq("estado_pago", "PAGADO");
+        // En MARLIN/JUNIOR el responsable no pesca; en SABALO sí (equipo individual).
+        const { data: parts } = isSabalo
+          ? await partsQuery
+          : await partsQuery.eq("es_responsable", false);
 
         const items: ParticipanteItem[] = (parts || [])
           .map((p: any) => ({
@@ -177,7 +180,7 @@ export function CapturaManualDialog({
         setLoadingParticipantes(false);
       }
     })();
-  }, [open, torneo?.id]);
+  }, [open, torneo?.id, isSabalo]);
 
   // Auto-calcular puntos
   // Peso calculado del sábalo (kg) — valor exacto, sin redondear
