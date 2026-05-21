@@ -105,7 +105,6 @@ export function CapturaManualDialog({
   const isJunior = torneo?.modalidad === "JUNIOR";
   const isSabalo = esModalidadSabalo(torneo?.modalidad);
 
-  const isJunior = torneo?.modalidad === "JUNIOR";
   const selectedParticipante = participantes.find(
     (p) => p.id === formData.participante_id,
   );
@@ -117,16 +116,21 @@ export function CapturaManualDialog({
       setMediaFiles([]);
       setFormData({
         participante_id: "",
-        especie: "",
+        especie: isSabalo ? "Sábalo" : "",
         tipo: "PESAJE",
         peso_lb: "",
         longitud_in: "",
+        largo_cm: "",
+        contorno_cm: "",
+        hora_captura: nowLocalDatetime(),
         tag: false,
         puntos: "",
         motivo: "",
       });
+    } else if (isSabalo && !formData.especie) {
+      setFormData((p) => ({ ...p, especie: "Sábalo", hora_captura: p.hora_captura || nowLocalDatetime() }));
     }
-  }, [open]);
+  }, [open, isSabalo]);
 
   // Cargar TODOS los participantes pagados del torneo activo (con su equipo)
   useEffect(() => {
