@@ -1,93 +1,77 @@
 
-# Plan: Patrocinadores y Anuncios in-app
+## Objetivo
 
-Crear un módulo visual de comunicación dentro de la app, gestionado por MKT, para dar visibilidad a patrocinadores y publicar anuncios institucionales/promos. Sin aprobación previa (MKT publica directo) y con vigencia por fechas.
+Que el Excel exportado en `/equipos` incluya dos datos por equipo:
+- **Nombre de la embarcación** → captura manual en el formulario del equipo.
+- **Número del permiso de pesca** → extraído automáticamente del PDF del permiso CONAPESCA al subirlo (con opción a editar).
 
-## 1. Ubicaciones visuales (todas)
+## Cambios
 
-1. **Banner rotativo en Home** — Carrusel hero arriba del dashboard (auto-play 5s, swipe en mobile, indicadores). Pieza grande con imagen + título + CTA opcional.
-2. **Tira de logos (sponsor strip)** — Fila horizontal de logos en footer del Layout (visible en todas las páginas autenticadas). Logos en escala de grises con hover a color, click abre link.
-3. **Banner en Leaderboard** — Banner horizontal compacto arriba del ranking, alta visibilidad durante el evento.
-4. **Pantalla "Patrocinadores" dedicada** — Nueva ruta `/patrocinadores` con grid de patrocinadores por nivel (Diamante/Oro/Plata/Bronce) + sección de promos activas. Link en el menú lateral.
-5. **Modal/popup al entrar** — Anuncio destacado opcional al abrir la app (1 vez por sesión, con "no mostrar de nuevo" en localStorage).
+### 1. Base de datos (migración)
 
-## 2. Tipos de pieza que MKT puede crear
+Agregar a `public.equipos`:
+- `embarcacion` text (nullable) — nombre de la embarcación.
+- `permiso_num_extraido` text (nullable) — valor leído del PDF (auditoría / mostrar al usuario).
+- `permiso_extraccion_status` text (nullable) — `ok` | `manual` | `fallo` | `pendiente`.
 
-- **Logo de patrocinador** — Imagen + link + nivel (para sponsor strip y pantalla dedicada).
-- **Promoción con imagen + CTA** — Banner visual con título, descripción corta, imagen y botón con link.
-- **Anuncio institucional** — Comunicado del torneo (sin patrocinador asociado).
-- **Modal/popup** — Pieza tipo promo que se muestra al entrar a la app.
+Se conserva `permiso_num` como fuente de verdad (puede ser auto-rellenado o editado por el usuario).
 
-Cada pieza define en qué **ubicación(es)** se muestra (multi-select) y su **vigencia** (fecha inicio/fin).
+### 2. Edge Function `extraer-permiso-pesca`
 
-## 3. Panel de gestión (MKT)
+Nueva función serverless:
+- Input: `{ equipo_id, permiso_foto_url }`.
+- Descarga el PDF desde Storage (`permisos` bucket) usando service role.
+- Extrae texto con `unpdf` (Deno-friendly, sin OCR — los permisos CONAPESCA son PDFs con texto seleccionable).
+- Aplica regex para CONAPESCA, p.ej.:
+  - `/PERMISO\s*N[ºo°.]?\s*[:\-]?\s*([A-Z0-9\-\/]+)/i`
+  - fallback: `/DGOPA[\s\-\/.]?\d+[\-\/.]?\d+[\-\/.]?\d+/i`
+- Guarda en `equipos`: `permiso_num_extraido` + `permiso_extraccion_status`.
+- Si `permiso_num` está vacío, lo rellena. Si difiere, no sobreescribe — solo lo deja en `permiso_num_extraido` para que el usuario decida.
+- Si el PDF no tiene texto (escaneado), devuelve `fallo` y el usuario captura manual.
+- `verify_jwt = true` (es operación autenticada del flujo de inscripción).
 
-Nueva pestaña en `/marketing` → **"Anuncios in-app"**, con:
+### 3. UI — `src/components/inscripcion/EquipoForm.tsx`
 
-- Tabla de anuncios (título, tipo, ubicaciones, vigencia, estado activo/programado/expirado, vistas, clicks).
-- Botón "Nuevo anuncio" → formulario con:
-  - Tipo (logo / promo / anuncio / modal)
-  - Título, descripción, imagen (uploader a bucket `marketing-media`)
-  - Link/CTA (URL + texto del botón)
-  - Ubicaciones (checkboxes: home, strip, leaderboard, pantalla dedicada, modal)
-  - Patrocinador asociado (select de `sponsors` existentes, opcional)
-  - Nivel de patrocinio (diamante/oro/plata/bronce, solo si es logo)
-  - Fecha inicio + fecha fin
-  - Orden/prioridad
-- Acciones: editar, pausar, duplicar, eliminar.
-- Preview en vivo de cómo se verá la pieza.
+- Nuevo input requerido: **"Nombre de la embarcación"** → `embarcacion`.
+- Después de subir el PDF del permiso, invocar la edge function.
+- Mostrar resultado:
+  - `ok`: precarga `permiso_num` con el valor extraído + chip "Detectado del PDF" + botón "Editar".
+  - `fallo`: aviso "No pudimos leer el permiso, captúralo manualmente".
+- El usuario siempre puede sobrescribir.
 
-## 4. Métricas básicas
+### 4. UI — edición de equipo existente (`Equipos.tsx`)
 
-Contador de **impresiones** y **clicks** por anuncio para que MKT vea performance. Métricas visibles en la tabla del panel.
+Si ya existe el modal/edición de equipo en `/equipos`, agregar el campo embarcación ahí también y permitir re-disparar la extracción si se reemplaza el PDF.
 
-## 5. Detalles técnicos
+### 5. Exportación Excel — `src/pages/Equipos.tsx` (`handleExportExcel`)
 
-**Nueva tabla `anuncios_inapp`:**
-- `id, tipo` (logo|promo|anuncio|modal), `titulo, descripcion, imagen_url, cta_texto, cta_url`
-- `sponsor_id` (FK opcional a `sponsors`)
-- `nivel_patrocinio` (diamante|oro|plata|bronce, nullable)
-- `ubicaciones text[]` (home, strip, leaderboard, pantalla, modal)
-- `fecha_inicio, fecha_fin timestamptz`
-- `prioridad int, activo bool`
-- `impresiones int, clicks int`
-- `created_by, created_at, updated_at`
+Agregar columnas en la hoja **Equipos**, después de "Permiso #":
+- `"Embarcación"` → `eq.embarcacion || ""`
+- `"Permiso (extraído PDF)"` → `eq.permiso_num_extraido || ""` (opcional, ayuda a auditar discrepancias)
 
-**RLS:**
-- SELECT público para piezas activas y vigentes (cualquiera ve banners).
-- ALL para roles MARKETING y ADMIN.
+`Permiso #` ya está presente y sigue siendo el valor "oficial" del equipo.
 
-**Frontend:**
-- Hook `useAnunciosActivos(ubicacion)` que filtra por `now() between fecha_inicio and fecha_fin`.
-- Componentes nuevos: `HomeBannerCarousel`, `SponsorStrip`, `LeaderboardBanner`, `WelcomeModal`, página `Patrocinadores.tsx`.
-- Panel: `src/components/marketing/AnunciosInAppPanel.tsx` + dialog de creación/edición.
-- Funciones RPC ligeras `increment_impresion(id)` y `increment_click(id)`.
-
-**Storage:** Reutilizar bucket `marketing-media` (ya público).
-
-**Sin Edge Functions** — todo client-side + RLS.
-
-## 6. Fuera de alcance (no se hace ahora)
-
-- Segmentación por rol/modalidad (todos ven igual; sólo vigencia por fechas).
-- Aprobación por comité (MKT publica directo).
-- Notificaciones push o WhatsApp (cancelado previamente).
-- A/B testing.
+## Detalles técnicos
 
 ```text
-┌─────────────────────────────────────┐
-│ HOME                                │
-│ ┌─────────────────────────────────┐ │
-│ │ [Banner rotativo patrocinador]  │ │ ← home
-│ └─────────────────────────────────┘ │
-│  Stats / accesos rápidos            │
-│                                     │
-│  ─── logos patrocinadores ───       │ ← strip
-└─────────────────────────────────────┘
-
-LEADERBOARD: [Banner sponsor] + tabla
-/patrocinadores: grid por nivel + promos
-Modal: 1 vez por sesión al entrar
+Flujo de subida del PDF:
+  1. EquipoForm sube PDF a storage (bucket `permisos`)
+  2. Llama supabase.functions.invoke('extraer-permiso-pesca', { equipo_id, permiso_foto_url })
+  3. Edge function:
+       a. Descarga PDF (service role)
+       b. const { extractText } = await import('npm:unpdf')
+       c. Aplica regex CONAPESCA
+       d. UPDATE equipos SET permiso_num_extraido=..., permiso_extraccion_status=...
+  4. UI muestra resultado y precarga input permiso_num
 ```
 
-¿Apruebas este plan para implementarlo?
+Librería: `unpdf` (~150KB, Deno compatible, sin dependencias nativas, devuelve texto plano sin OCR).
+
+RLS: la función usa `SERVICE_ROLE_KEY` para escribir; no requiere cambios de policies.
+
+Costo: ~0 (no usa IA, solo parsing local en la edge function).
+
+## Fuera de alcance
+
+- OCR para PDFs escaneados (los permisos CONAPESCA actuales son digitales). Si más adelante aparecen escaneados, se puede agregar Gemini Vision como fallback.
+- Validar la vigencia leyendo la fecha del PDF — `permiso_vigencia` se mantiene manual.
