@@ -318,22 +318,22 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
               render={() => (
                 <FormItem>
                   <FormLabel>
-                    {isJunior ? "Foto del Permiso de Pesca (opcional)" : "Foto del Permiso de Pesca *"}
+                    {isJunior ? "Permiso de Pesca (PDF o imagen, opcional)" : "Permiso de Pesca (PDF o imagen) *"}
                   </FormLabel>
                   <FormControl>
                     <div className="space-y-4">
-                      <div className="flex items-center gap-4">
-                        <label 
-                          htmlFor="permiso-upload" 
+                      <div className="flex items-center gap-4 flex-wrap">
+                        <label
+                          htmlFor="permiso-upload"
                           className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-md cursor-pointer hover:bg-primary/90 transition-colors"
                         >
                           <Upload className="h-4 w-4" />
-                          Subir Foto
+                          Subir archivo
                         </label>
                         <input
                           id="permiso-upload"
                           type="file"
-                          accept="image/*"
+                          accept="image/*,application/pdf"
                           onChange={handleFileChange}
                           className="hidden"
                         />
@@ -343,12 +343,29 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
                             {permisoFile.name}
                           </span>
                         )}
+                        {extracting && (
+                          <span className="text-sm text-muted-foreground flex items-center gap-2">
+                            <Loader2 className="h-4 w-4 animate-spin" /> Leyendo permiso…
+                          </span>
+                        )}
                       </div>
+                      {extractStatus === "ok" && extractedPermiso && (
+                        <div className="text-sm rounded-md border border-primary/30 bg-primary/5 p-2 flex items-center gap-2">
+                          <CheckCircle2 className="h-4 w-4 text-primary" />
+                          Permiso detectado en el PDF: <strong>{extractedPermiso}</strong>
+                        </div>
+                      )}
+                      {extractStatus === "fallo" && (
+                        <div className="text-sm rounded-md border border-destructive/30 bg-destructive/5 p-2 flex items-center gap-2 text-destructive">
+                          <AlertCircle className="h-4 w-4" />
+                          No pudimos leer el número del permiso. Captúralo manualmente arriba.
+                        </div>
+                      )}
                       {previewUrl && (
                         <div className="border rounded-md p-2">
-                          <img 
-                            src={previewUrl} 
-                            alt="Vista previa del permiso" 
+                          <img
+                            src={previewUrl}
+                            alt="Vista previa del permiso"
                             className="max-h-48 mx-auto object-contain"
                           />
                         </div>
