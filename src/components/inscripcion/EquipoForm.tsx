@@ -249,12 +249,34 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
               <>
                 <FormField
                   control={form.control}
+                  name="embarcacion"
+                  rules={{ required: "El nombre de la embarcación es requerido" }}
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nombre de la Embarcación</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Ej: Sea Hunter" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
                   name="permisoNum"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Matrícula de la Lancha</FormLabel>
+                      <FormLabel className="flex items-center gap-2">
+                        Matrícula / Número de Permiso
+                        {extractStatus === "ok" && (
+                          <Badge variant="secondary" className="gap-1">
+                            <CheckCircle2 className="h-3 w-3" /> Detectado del PDF
+                          </Badge>
+                        )}
+                      </FormLabel>
                       <FormControl>
-                        <Input placeholder="Ej: ABC-1234" {...field} />
+                        <Input placeholder="Ej: DGOPA/12345/120524" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
