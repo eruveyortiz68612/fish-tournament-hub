@@ -37,6 +37,7 @@ export function calcPuntosSabalo(
   tipo: TipoCapturaSabalo,
   pesoKg: number,
   tag: boolean,
+  liberado: boolean = false,
 ): number {
   let puntos = 0;
   if (tipo === "LIBERACION") {
@@ -44,6 +45,8 @@ export function calcPuntosSabalo(
   } else {
     // H&M / PESAJE: 1 pt por kg, redondeo HACIA ABAJO
     puntos = Math.max(0, Math.floor(Number(pesoKg) || 0));
+    // Bono +100 si tras el pesaje se liberó con éxito
+    if (liberado) puntos += 100;
   }
   if (tag) puntos += 20;
   return puntos;

@@ -71,7 +71,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
     if (isSabalo) {
       const tipo = captura.tipo === "LIBERACION" ? "LIBERACION" : "PESAJE";
       const pesoKg = captura.peso_kg != null ? Number(captura.peso_kg) : 0;
-      return calcPuntosSabalo(tipo, pesoKg, !!captura.tag);
+      return calcPuntosSabalo(tipo, pesoKg, !!captura.tag, !!captura.liberado);
     }
 
     // LIBERACIÓN (MARLIN)
@@ -296,6 +296,13 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                 </p>
               </div>
             </div>
+            {captura.liberado && (
+              <div className="col-span-2 text-sm">
+                <span className="inline-flex items-center rounded-md bg-success/15 text-success px-2 py-1 font-medium">
+                  Liberado con éxito (+100 pts)
+                </span>
+              </div>
+            )}
           </>
         )}
         {captura.tipo === "PESAJE" && !isSabalo && (

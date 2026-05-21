@@ -51,12 +51,13 @@ const calcularPuntosManual = (
   tipo: "PESAJE" | "LIBERACION",
   tag: boolean,
   pesoKgSabalo?: number,
+  liberadoSabalo?: boolean,
 ): number => {
   if (modalidad === "JUNIOR") {
     return getPuntosJunior(especie);
   }
   if (esModalidadSabalo(modalidad)) {
-    return calcPuntosSabalo(tipo, pesoKgSabalo ?? 0, tag);
+    return calcPuntosSabalo(tipo, pesoKgSabalo ?? 0, tag, !!liberadoSabalo);
   }
   if (tipo === "LIBERACION") {
     let puntos = 0;
@@ -98,6 +99,7 @@ export function CapturaManualDialog({
     contorno_cm: "",
     hora_captura: nowLocalDatetime(),
     tag: false,
+    liberado: false,
     puntos: "",
     motivo: "",
   });
@@ -124,6 +126,7 @@ export function CapturaManualDialog({
         contorno_cm: "",
         hora_captura: nowLocalDatetime(),
         tag: false,
+        liberado: false,
         puntos: "",
         motivo: "",
       });
@@ -204,12 +207,14 @@ export function CapturaManualDialog({
       formData.tipo,
       formData.tag,
       pesoKgSabalo,
+      formData.liberado,
     );
     setFormData((prev) => ({ ...prev, puntos: String(calc) }));
   }, [
     formData.especie,
     formData.tipo,
     formData.tag,
+    formData.liberado,
     torneo?.modalidad,
     pesoKgSabalo,
   ]);
@@ -281,6 +286,7 @@ export function CapturaManualDialog({
           ? parseInt(formData.longitud_in)
           : null,
         tag: formData.tag,
+        liberado: isSabalo && formData.tipo === "PESAJE" ? formData.liberado : false,
         puntos: puntosFinal,
         estado: "PUBLICADO",
         juez_id: user.id,
@@ -532,7 +538,7 @@ export function CapturaManualDialog({
                   <div>
                     Puntos:{" "}
                     <span className="font-semibold">
-                      {calcPuntosSabalo("PESAJE", pesoKgSabalo, formData.tag)}
+                      {calcPuntosSabalo("PESAJE", pesoKgSabalo, formData.tag, formData.liberado)}
                     </span>
                   </div>
                   {medidasSabaloFueraDeRango(
@@ -546,6 +552,16 @@ export function CapturaManualDialog({
                   )}
                 </div>
               )}
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="liberado-sabalo"
+                  checked={formData.liberado}
+                  onCheckedChange={(c) =>
+                    setFormData((p) => ({ ...p, liberado: !!c }))
+                  }
+                />
+                <Label htmlFor="liberado-sabalo">¿Liberado con éxito tras el pesaje? (+100 pts)</Label>
+              </div>
               <div className="flex items-center space-x-2">
                 <Checkbox
                   id="tag-sabalo"
