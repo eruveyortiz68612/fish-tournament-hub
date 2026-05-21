@@ -207,12 +207,14 @@ export function CapturaManualDialog({
       formData.tipo,
       formData.tag,
       pesoKgSabalo,
+      formData.liberado,
     );
     setFormData((prev) => ({ ...prev, puntos: String(calc) }));
   }, [
     formData.especie,
     formData.tipo,
     formData.tag,
+    formData.liberado,
     torneo?.modalidad,
     pesoKgSabalo,
   ]);
