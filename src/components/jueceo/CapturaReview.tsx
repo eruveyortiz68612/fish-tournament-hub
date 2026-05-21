@@ -274,7 +274,31 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
       {/* Detalles de la captura */}
       <div className="grid grid-cols-2 gap-4">
-        {captura.tipo === "PESAJE" && (
+        {captura.tipo === "PESAJE" && isSabalo && (
+          <>
+            <div className="flex items-center gap-2">
+              <Weight className="h-4 w-4 text-muted-foreground" />
+              <div>
+                <p className="text-xs text-muted-foreground">Peso</p>
+                <p className="font-semibold">
+                  {captura.peso_kg != null
+                    ? `${Math.floor(Number(captura.peso_kg))} kg`
+                    : "-"}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Ruler className="h-4 w-4 text-muted-foreground" />
+              <div>
+                <p className="text-xs text-muted-foreground">Largo / Contorno</p>
+                <p className="font-semibold">
+                  {captura.largo_cm ?? "-"} cm / {captura.contorno_cm ?? "-"} cm
+                </p>
+              </div>
+            </div>
+          </>
+        )}
+        {captura.tipo === "PESAJE" && !isSabalo && (
           <>
             <div className="flex items-center gap-2">
               <Weight className="h-4 w-4 text-muted-foreground" />
@@ -291,6 +315,22 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
               </div>
             </div>
           </>
+        )}
+        {captura.hora_captura && (
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-muted-foreground" />
+            <div>
+              <p className="text-xs text-muted-foreground">Hora de captura</p>
+              <p className="font-semibold">
+                {new Date(captura.hora_captura).toLocaleString("es-MX", {
+                  day: "2-digit",
+                  month: "2-digit",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </p>
+            </div>
+          </div>
         )}
         <div className="flex items-center gap-2">
           <Award className="h-4 w-4 text-muted-foreground" />
