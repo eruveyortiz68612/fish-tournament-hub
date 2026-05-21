@@ -51,12 +51,13 @@ const calcularPuntosManual = (
   tipo: "PESAJE" | "LIBERACION",
   tag: boolean,
   pesoKgSabalo?: number,
+  liberadoSabalo?: boolean,
 ): number => {
   if (modalidad === "JUNIOR") {
     return getPuntosJunior(especie);
   }
   if (esModalidadSabalo(modalidad)) {
-    return calcPuntosSabalo(tipo, pesoKgSabalo ?? 0, tag);
+    return calcPuntosSabalo(tipo, pesoKgSabalo ?? 0, tag, !!liberadoSabalo);
   }
   if (tipo === "LIBERACION") {
     let puntos = 0;
