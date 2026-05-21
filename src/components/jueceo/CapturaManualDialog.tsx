@@ -23,7 +23,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
-import { ESPECIES_JUNIOR, getPuntosJunior } from "@/lib/torneoConfig";
+import { ESPECIES_JUNIOR, getPuntosJunior, esModalidadSabalo } from "@/lib/torneoConfig";
+import {
+  calcPesoSabaloKg,
+  calcPuntosSabalo,
+  medidasSabaloFueraDeRango,
+  KG_TO_LB,
+} from "@/lib/sabaloWeight";
 
 interface CapturaManualDialogProps {
   open: boolean;
