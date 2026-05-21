@@ -96,6 +96,7 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
       toast.error("Debes aceptar el reglamento del torneo");
       return;
     }
+    const finalData = isSabalo ? { ...data, capitan: data.nombre, aceptaReglamento: true } : data;
     // Pasamos también los datos de extracción para guardarlos en la BD
     onSubmit({
       ...finalData,
