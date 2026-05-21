@@ -10,6 +10,10 @@ interface Captura {
   especie: string;
   peso_lb: number | null;
   longitud_in: number | null;
+  largo_cm?: number | null;
+  contorno_cm?: number | null;
+  peso_kg?: number | null;
+  hora_captura?: string | null;
   puntos: number | null;
   tipo: "PESAJE" | "LIBERACION";
   tag: boolean | null;
