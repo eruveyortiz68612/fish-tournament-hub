@@ -264,23 +264,42 @@ export function CapturaManualDialog({
 
       // 2) Insertar captura directamente como PUBLICADO
       const puntosFinal = parseInt(formData.puntos) || 0;
+      const horaCapturaIso = formData.hora_captura
+        ? new Date(formData.hora_captura).toISOString()
+        : new Date().toISOString();
+
+      const insertPayload: any = {
+        equipo_id: equipoIdFinal,
+        torneo_id: torneo.id,
+        especie: formData.especie,
+        tipo: formData.tipo,
+        peso_lb: formData.peso_lb ? parseInt(formData.peso_lb) : null,
+        longitud_in: formData.longitud_in
+          ? parseInt(formData.longitud_in)
+          : null,
+        tag: formData.tag,
+        puntos: puntosFinal,
+        estado: "PUBLICADO",
+        juez_id: user.id,
+        participante_id: participanteIdFinal,
+        hora_captura: horaCapturaIso,
+      };
+
+      if (isSabalo && formData.tipo === "PESAJE") {
+        const largo = parseFloat(formData.largo_cm) || 0;
+        const contorno = parseFloat(formData.contorno_cm) || 0;
+        insertPayload.largo_cm = largo || null;
+        insertPayload.contorno_cm = contorno || null;
+        insertPayload.peso_kg = pesoKgSabalo || null;
+        // Respaldo interno en lb (no se muestra en UI Sábalo)
+        insertPayload.peso_lb = pesoKgSabalo
+          ? Math.round(pesoKgSabalo * KG_TO_LB)
+          : null;
+      }
+
       const { data: captura, error: capErr } = await supabase
         .from("capturas")
-        .insert({
-          equipo_id: equipoIdFinal,
-          torneo_id: torneo.id,
-          especie: formData.especie,
-          tipo: formData.tipo,
-          peso_lb: formData.peso_lb ? parseInt(formData.peso_lb) : null,
-          longitud_in: formData.longitud_in
-            ? parseInt(formData.longitud_in)
-            : null,
-          tag: formData.tag,
-          puntos: puntosFinal,
-          estado: "PUBLICADO",
-          juez_id: user.id,
-          participante_id: participanteIdFinal,
-        } as any)
+        .insert(insertPayload)
         .select()
         .single();
 
