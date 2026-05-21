@@ -23,31 +23,59 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
   const [permisoFile, setPermisoFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
   const [aceptaReglamento, setAceptaReglamento] = useState<boolean>(!!initialData?.aceptaReglamento);
+  const [extracting, setExtracting] = useState(false);
+  const [extractStatus, setExtractStatus] = useState<"ok" | "fallo" | null>(null);
+  const [extractedPermiso, setExtractedPermiso] = useState<string>("");
   const isJunior = modalidadTorneo === 'JUNIOR';
   const isSabalo = modalidadTorneo === 'SABALO';
-  
+
   const form = useForm({
     defaultValues: {
       ...initialData,
+      embarcacion: initialData.embarcacion || "",
       edadParticipante: initialData.edadParticipante || "",
       modalidadParticipacion: initialData.modalidadParticipacion || "",
     },
   });
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 5 * 1024 * 1024) {
-        form.setError("permisoFoto", { 
-          message: "La imagen no debe superar 5MB" 
-        });
-        return;
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      form.setError("permisoFoto", { message: "El archivo no debe superar 10MB" });
+      return;
+    }
+    setPermisoFile(file);
+    setExtractStatus(null);
+    setExtractedPermiso("");
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (isPdf) {
+      setPreviewUrl("");
+      setExtracting(true);
+      try {
+        const res = await extractPermisoFromPdf(file);
+        if (res.status === "ok" && res.permisoNum) {
+          setExtractStatus("ok");
+          setExtractedPermiso(res.permisoNum);
+          // Solo precargamos si el campo está vacío para no pisar lo que tecleó el usuario
+          if (!form.getValues("permisoNum")) {
+            form.setValue("permisoNum", res.permisoNum);
+          }
+          toast.success(`Número de permiso detectado: ${res.permisoNum}`);
+        } else {
+          setExtractStatus("fallo");
+          toast.message("No pudimos leer el número del permiso", {
+            description: "Captúralo manualmente en el campo de matrícula.",
+          });
+        }
+      } finally {
+        setExtracting(false);
       }
-      setPermisoFile(file);
+    } else {
       const url = URL.createObjectURL(file);
       setPreviewUrl(url);
-      form.clearErrors("permisoFoto");
     }
+    form.clearErrors("permisoFoto");
   };
 
   const handleSubmit = (data: any) => {
