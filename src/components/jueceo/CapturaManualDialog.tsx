@@ -180,7 +180,7 @@ export function CapturaManualDialog({
         setLoadingParticipantes(false);
       }
     })();
-  }, [open, torneo?.id]);
+  }, [open, torneo?.id, isSabalo]);
 
   // Auto-calcular puntos
   // Peso calculado del sábalo (kg) — valor exacto, sin redondear
