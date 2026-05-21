@@ -180,6 +180,19 @@ export function CapturaManualDialog({
   }, [open, torneo?.id]);
 
   // Auto-calcular puntos
+  // Peso calculado del sábalo (kg) — valor exacto, sin redondear
+  const pesoKgSabalo =
+    isSabalo &&
+    formData.tipo === "PESAJE" &&
+    formData.largo_cm &&
+    formData.contorno_cm
+      ? calcPesoSabaloKg(
+          parseFloat(formData.largo_cm),
+          parseFloat(formData.contorno_cm),
+        )
+      : 0;
+
+  // Auto-calcular puntos
   useEffect(() => {
     if (!formData.especie) return;
     const calc = calcularPuntosManual(
@@ -187,9 +200,16 @@ export function CapturaManualDialog({
       formData.especie,
       formData.tipo,
       formData.tag,
+      pesoKgSabalo,
     );
     setFormData((prev) => ({ ...prev, puntos: String(calc) }));
-  }, [formData.especie, formData.tipo, formData.tag, torneo?.modalidad]);
+  }, [
+    formData.especie,
+    formData.tipo,
+    formData.tag,
+    torneo?.modalidad,
+    pesoKgSabalo,
+  ]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
