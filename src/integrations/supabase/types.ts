@@ -216,6 +216,7 @@ export type Database = {
           id: string
           juez_id: string | null
           largo_cm: number | null
+          liberado: boolean
           longitud_in: number | null
           media_url: string | null
           motivo_rechazo: string | null
@@ -239,6 +240,7 @@ export type Database = {
           id?: string
           juez_id?: string | null
           largo_cm?: number | null
+          liberado?: boolean
           longitud_in?: number | null
           media_url?: string | null
           motivo_rechazo?: string | null
@@ -262,6 +264,7 @@ export type Database = {
           id?: string
           juez_id?: string | null
           largo_cm?: number | null
+          liberado?: boolean
           longitud_in?: number | null
           media_url?: string | null
           motivo_rechazo?: string | null
