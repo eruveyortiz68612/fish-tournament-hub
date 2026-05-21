@@ -286,6 +286,7 @@ export function CapturaManualDialog({
           ? parseInt(formData.longitud_in)
           : null,
         tag: formData.tag,
+        liberado: isSabalo && formData.tipo === "PESAJE" ? formData.liberado : false,
         puntos: puntosFinal,
         estado: "PUBLICADO",
         juez_id: user.id,
