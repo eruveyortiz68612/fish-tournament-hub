@@ -56,19 +56,28 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
   const [action, setAction] = useState<"PUBLICADO" | "RECHAZADO">("PUBLICADO");
   const [loading, setLoading] = useState(false);
 
+  const isSabalo = esModalidadSabalo(torneo?.modalidad);
+
   // Calcular puntos según la tabla de reglas y modalidad del torneo
   const calcularPuntos = (peso?: number | null, longitud?: number | null) => {
     const modalidad = torneo?.modalidad;
-    
+
     // JUNIOR: puntos fijos por especie
     if (modalidad === 'JUNIOR') {
       return getPuntosJunior(captura.especie);
     }
-    
+
+    // SÁBALO
+    if (isSabalo) {
+      const tipo = captura.tipo === "LIBERACION" ? "LIBERACION" : "PESAJE";
+      const pesoKg = captura.peso_kg != null ? Number(captura.peso_kg) : 0;
+      return calcPuntosSabalo(tipo, pesoKg, !!captura.tag);
+    }
+
     // LIBERACIÓN (MARLIN)
     if (captura.tipo === "LIBERACION") {
       let puntos = 0;
-      
+
       if (captura.especie.toLowerCase().includes("marlin azul") || captura.especie.toLowerCase() === "marlin azul") {
         puntos = 300;
       } else if (captura.especie.toLowerCase().includes("marlin blanco") || captura.especie.toLowerCase() === "marlin blanco") {
@@ -76,38 +85,38 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       } else {
         puntos = 50;
       }
-      
+
       if (captura.tag) {
         puntos += 20;
       }
-      
+
       return puntos;
     }
-    
+
     // PESAJE (MARLIN)
     if (captura.tipo === "PESAJE") {
       const pesoLb = peso || 0;
       const longitudIn = longitud || 0;
-      
+
       if (longitudIn > 0 && longitudIn < 99) {
         return -100;
       }
-      
+
       let puntos = pesoLb;
-      
+
       if (pesoLb >= 350) {
         puntos += 800;
       } else if (longitudIn >= 99 && pesoLb > 0 && pesoLb < 350) {
         puntos += 500;
       }
-      
+
       if (captura.tag) {
         puntos += 20;
       }
-      
+
       return puntos;
     }
-    
+
     return 0;
   };
 
