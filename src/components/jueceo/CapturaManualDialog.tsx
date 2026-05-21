@@ -458,6 +458,8 @@ export function CapturaManualDialog({
                   ))}
                 </SelectContent>
               </Select>
+            ) : isSabalo ? (
+              <Input value="Sábalo" disabled />
             ) : (
               <Input
                 value={formData.especie}
@@ -469,8 +471,93 @@ export function CapturaManualDialog({
             )}
           </div>
 
-          {/* Peso / Longitud (PESAJE) */}
-          {formData.tipo === "PESAJE" && !isJunior && (
+          {/* Hora de captura (todas las modalidades) — desempate */}
+          <div className="space-y-2">
+            <Label>Hora de captura *</Label>
+            <Input
+              type="datetime-local"
+              value={formData.hora_captura}
+              onChange={(e) =>
+                setFormData((p) => ({ ...p, hora_captura: e.target.value }))
+              }
+            />
+            <p className="text-xs text-muted-foreground">
+              Usada como criterio de desempate (la captura más temprana gana).
+            </p>
+          </div>
+
+          {/* Sábalo PESAJE: largo + contorno en cm */}
+          {formData.tipo === "PESAJE" && isSabalo && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Largo (cm)</Label>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.1"
+                    value={formData.largo_cm}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, largo_cm: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Contorno (cm)</Label>
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.1"
+                    value={formData.contorno_cm}
+                    onChange={(e) =>
+                      setFormData((p) => ({
+                        ...p,
+                        contorno_cm: e.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+              {formData.largo_cm && formData.contorno_cm && (
+                <div className="rounded-md border bg-muted/40 p-3 text-sm space-y-1">
+                  <div>
+                    Peso estimado:{" "}
+                    <span className="font-semibold">
+                      {Math.floor(pesoKgSabalo)} kg
+                    </span>
+                  </div>
+                  <div>
+                    Puntos:{" "}
+                    <span className="font-semibold">
+                      {calcPuntosSabalo("PESAJE", pesoKgSabalo, formData.tag)}
+                    </span>
+                  </div>
+                  {medidasSabaloFueraDeRango(
+                    parseFloat(formData.largo_cm),
+                    parseFloat(formData.contorno_cm),
+                  ) && (
+                    <div className="text-warning text-xs">
+                      ⚠ Medidas fuera del rango plausible (largo 25–235 cm,
+                      contorno 10–150 cm).
+                    </div>
+                  )}
+                </div>
+              )}
+              <div className="flex items-center space-x-2">
+                <Checkbox
+                  id="tag-sabalo"
+                  checked={formData.tag}
+                  onCheckedChange={(c) =>
+                    setFormData((p) => ({ ...p, tag: !!c }))
+                  }
+                />
+                <Label htmlFor="tag-sabalo">¿Llevaba TAG? (+20 pts)</Label>
+              </div>
+            </>
+          )}
+
+          {/* Peso / Longitud (PESAJE) — Marlín */}
+          {formData.tipo === "PESAJE" && !isJunior && !isSabalo && (
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label>Peso (lb)</Label>
