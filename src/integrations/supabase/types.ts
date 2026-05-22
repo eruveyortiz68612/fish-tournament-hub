@@ -1746,6 +1746,7 @@ export type Database = {
         | "VALIDADO"
         | "PUBLICADO"
         | "RECHAZADO"
+        | "PENDIENTE_PUBLICACION"
       estado_pago: "EN_REVISION" | "PAGADO" | "RECHAZADO" | "PENDIENTE_PAGO"
       modalidad_torneo: "MARLIN" | "JUNIOR" | "SABALO"
       social_platform: "TWITTER" | "INSTAGRAM" | "FACEBOOK" | "TIKTOK"
@@ -1892,6 +1893,7 @@ export const Constants = {
         "VALIDADO",
         "PUBLICADO",
         "RECHAZADO",
+        "PENDIENTE_PUBLICACION",
       ],
       estado_pago: ["EN_REVISION", "PAGADO", "RECHAZADO", "PENDIENTE_PAGO"],
       modalidad_torneo: ["MARLIN", "JUNIOR", "SABALO"],
