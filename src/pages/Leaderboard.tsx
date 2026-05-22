@@ -320,17 +320,18 @@ const Leaderboard = () => {
   const handleEquipoClick = async (equipo: any) => {
     setSelectedEquipo(equipo);
     
-    // Fetch capturas del equipo - visible para todos
+    // Fetch capturas del equipo - solo publicadas
     const { data } = await supabase
       .from("capturas")
       .select("*")
       .eq("equipo_id", equipo.id)
       .eq("torneo_id", selectedTorneo)
-      .in("estado", ["VALIDADO", "PUBLICADO"])
+      .eq("estado", "PUBLICADO")
       .order("created_at", { ascending: false });
     setEquipoCapturas(data || []);
     setDialogOpen(true);
   };
+
 
   const formatCacheTime = (isoString: string) => {
     const date = new Date(isoString);
