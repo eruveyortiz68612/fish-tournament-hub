@@ -62,7 +62,7 @@ const Leaderboard = () => {
           event: '*',
           schema: 'public',
           table: 'capturas',
-          filter: 'estado=in.(VALIDADO,PUBLICADO)'
+          filter: 'estado=in.(PUBLICADO,PENDIENTE_PUBLICACION)'
         },
         () => {
           fetchLeaderboard();
