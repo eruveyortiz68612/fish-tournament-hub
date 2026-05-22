@@ -161,10 +161,19 @@ const Leaderboard = () => {
           modalidad
         )
       `)
-      .in("estado", ["VALIDADO", "PUBLICADO"])
+      .eq("estado", "PUBLICADO")
       .eq("torneo_id", selectedTorneo);
 
     const { data } = await query;
+
+    // Conteo de pendientes de autorización (banner discreto)
+    const { count: pCount } = await supabase
+      .from("capturas")
+      .select("id", { count: "exact", head: true })
+      .eq("torneo_id", selectedTorneo)
+      .eq("estado", "PENDIENTE_PUBLICACION");
+    setPendientesCount(pCount || 0);
+
 
     // For Junior tournaments, fetch inscripciones to get modalidad_participacion per equipo
     const currentTorneo = torneos.find(t => t.id === selectedTorneo);
