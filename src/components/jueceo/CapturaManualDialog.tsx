@@ -338,10 +338,8 @@ export function CapturaManualDialog({
         });
       }
 
-      // 4) Publicar en leaderboard
-      await supabase.from("leaderboard_publicado").insert({
-        captura_id: captura.id,
-      });
+      // 4) NO publicar al leaderboard aquí: queda en cola PENDIENTE_PUBLICACION.
+      //    El juez debe autorizarla desde "Vista previa Leaderboard".
 
       // 5) Audit log
       await supabase.from("audit_log").insert({
