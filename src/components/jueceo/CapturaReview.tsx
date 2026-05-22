@@ -163,8 +163,10 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Usuario no autenticado");
 
+      const finalEstado = data.estado === "PUBLICADO" ? "PENDIENTE_PUBLICACION" : "RECHAZADO";
+
       const updateData: any = {
-        estado: data.estado,
+        estado: finalEstado,
         juez_id: user.id,
         puntos: data.estado === "PUBLICADO" ? data.puntos : 0,
       };
@@ -190,32 +192,8 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
       if (error) throw error;
 
-      // Si fue aprobada y publicada, agregar al leaderboard y notificar éxito
-      if (data.estado === "PUBLICADO") {
-        const { error: leaderboardError } = await supabase
-          .from("leaderboard_publicado")
-          .insert({
-            captura_id: captura.id,
-          });
-        
-        if (leaderboardError) {
-          console.error("Error al publicar en leaderboard:", leaderboardError);
-        }
-
-        // Crear notificación de éxito
-        if (equipo) {
-          let mensaje = `Tu captura de ${captura.especie} (${captura.tipo}) ha sido validada y publicada en el leaderboard. ¡Felicidades! Puntos obtenidos: ${data.puntos}`;
-          if (data.comentario_juez && data.comentario_juez.trim().length > 0) {
-            mensaje += `\n\nNota del juez: ${data.comentario_juez.trim()}`;
-          }
-          await supabase.from("notificaciones").insert({
-            equipo_id: equipo.id,
-            tipo: "exito_captura",
-            titulo: "¡Captura Validada!",
-            mensaje,
-          });
-        }
-      }
+      // Si fue aprobada, NO se publica todavía: queda en cola pendiente de autorización del juez.
+      // Notificación al equipo: enviada hasta autorización.
 
       // Si fue rechazada, crear notificación in-app
       if (data.estado === "RECHAZADO" && data.motivo_rechazo && equipo) {
@@ -227,9 +205,14 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
         });
       }
 
-      toast.success(`Captura ${data.estado === "PUBLICADO" ? "aprobada" : "rechazada"} exitosamente`);
+      toast.success(
+        data.estado === "PUBLICADO"
+          ? "Captura enviada a la cola de publicación del leaderboard"
+          : "Captura rechazada exitosamente"
+      );
       handleCloseDialog();
       onSuccess();
+
     } catch (error: any) {
       console.error("Error al revisar captura:", error);
       toast.error(error.message || "Error al procesar la captura");
