@@ -12,8 +12,10 @@ import { toast } from "sonner";
 import { CapturaReview } from "@/components/jueceo/CapturaReview";
 import { CapturaManualDialog } from "@/components/jueceo/CapturaManualDialog";
 import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
+import { LeaderboardPreview } from "@/components/jueceo/LeaderboardPreview";
 import { Button } from "@/components/ui/button";
-import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User, Plus } from "lucide-react";
+import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User, Plus, Eye } from "lucide-react";
+
 
 const Jueceo = () => {
   const [capturasReportadas, setCapturasReportadas] = useState<any[]>([]);
@@ -45,6 +47,7 @@ const Jueceo = () => {
   }, [selectedTorneoId, torneos]);
 
   const [hasAccess, setHasAccess] = useState<boolean | null>(null);
+  const [isJuez, setIsJuez] = useState(false);
 
   const checkAccess = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -64,6 +67,8 @@ const Jueceo = () => {
       r.role === "JUEZ" || r.role === "OPERACIONES" || r.role === "ADMIN"
     ) ?? false;
 
+    setIsJuez(roles?.some(r => r.role === "JUEZ" || r.role === "ADMIN") ?? false);
+
     if (!allowed) {
       toast.error("No tienes permisos para acceder a esta página");
       setHasAccess(false);
@@ -73,6 +78,7 @@ const Jueceo = () => {
 
     setHasAccess(true);
   };
+
 
   const fetchTorneos = async () => {
     const { data } = await supabase.from("torneos").select("id, nombre, activo, finalizado, modalidad");
@@ -103,9 +109,10 @@ const Jueceo = () => {
 
       if (capturasData.data) {
         setCapturasReportadas(capturasData.data.filter(c => c.estado === "REPORTADO"));
-        setCapturasPublicadas(capturasData.data.filter(c => c.estado === "PUBLICADO"));
+        setCapturasPublicadas(capturasData.data.filter(c => c.estado === "PUBLICADO" || c.estado === "PENDIENTE_PUBLICACION"));
         setCapturasRechazadas(capturasData.data.filter(c => c.estado === "RECHAZADO"));
       }
+
       
       setEquipos(equiposData.data || []);
       setParticipantes(participantesData.data || []);
@@ -410,7 +417,21 @@ const Jueceo = () => {
             </TabsTrigger>
             <TabsTrigger value="aprobadas">Aprobadas</TabsTrigger>
             <TabsTrigger value="rechazadas">Rechazadas</TabsTrigger>
+            <TabsTrigger value="preview">
+              <Eye className="h-4 w-4 mr-1" />
+              Vista previa Leaderboard
+            </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="preview">
+            {selectedTorneoId && selectedTorneoId !== "todos" ? (
+              <LeaderboardPreview torneoId={selectedTorneoId} isJuez={isJuez} />
+            ) : (
+              <Card><CardContent className="py-12 text-center text-muted-foreground">Selecciona un torneo activo.</CardContent></Card>
+            )}
+          </TabsContent>
+
+
 
           <TabsContent value="pendientes">
             {renderCapturasAgrupadas(

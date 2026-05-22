@@ -176,7 +176,7 @@ const Pollas = () => {
       .from("capturas")
       .select("equipo_id, especie, puntos, estado")
       .eq("torneo_id", torneoId)
-      .in("estado", ["VALIDADO", "PUBLICADO"]);
+      .eq("estado", "PUBLICADO");
 
     const leaderboards: PollaLeaderboard[] = pollas.map(polla => {
       // Filtrar inscripciones de esta polla

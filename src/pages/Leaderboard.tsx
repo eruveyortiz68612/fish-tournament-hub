@@ -4,7 +4,7 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trophy, Medal, Award, WifiOff, RefreshCw, AlertCircle, Fish, FileText } from "lucide-react";
+import { Trophy, Medal, Award, WifiOff, RefreshCw, AlertCircle, Fish, FileText, Clock } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import EquipoCapturasDialog from "@/components/leaderboard/EquipoCapturasDialog";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
@@ -26,6 +26,8 @@ const Leaderboard = () => {
   const [cacheTime, setCacheTime] = useState<string | null>(null);
   const [modalidadFilter, setModalidadFilter] = useState<string>("todos");
   const [inscripcionesMap, setInscripcionesMap] = useState<Map<string, string>>(new Map());
+  const [pendientesCount, setPendientesCount] = useState(0);
+
 
   const { offline } = useAppBootstrap();
   const {
@@ -60,7 +62,7 @@ const Leaderboard = () => {
           event: '*',
           schema: 'public',
           table: 'capturas',
-          filter: 'estado=in.(VALIDADO,PUBLICADO)'
+          filter: 'estado=in.(PUBLICADO,PENDIENTE_PUBLICACION)'
         },
         () => {
           fetchLeaderboard();
@@ -159,10 +161,19 @@ const Leaderboard = () => {
           modalidad
         )
       `)
-      .in("estado", ["VALIDADO", "PUBLICADO"])
+      .eq("estado", "PUBLICADO")
       .eq("torneo_id", selectedTorneo);
 
     const { data } = await query;
+
+    // Conteo de pendientes de autorización (banner discreto)
+    const { count: pCount } = await supabase
+      .from("capturas")
+      .select("id", { count: "exact", head: true })
+      .eq("torneo_id", selectedTorneo)
+      .eq("estado", "PENDIENTE_PUBLICACION");
+    setPendientesCount(pCount || 0);
+
 
     // For Junior tournaments, fetch inscripciones to get modalidad_participacion per equipo
     const currentTorneo = torneos.find(t => t.id === selectedTorneo);
@@ -309,17 +320,18 @@ const Leaderboard = () => {
   const handleEquipoClick = async (equipo: any) => {
     setSelectedEquipo(equipo);
     
-    // Fetch capturas del equipo - visible para todos
+    // Fetch capturas del equipo - solo publicadas
     const { data } = await supabase
       .from("capturas")
       .select("*")
       .eq("equipo_id", equipo.id)
       .eq("torneo_id", selectedTorneo)
-      .in("estado", ["VALIDADO", "PUBLICADO"])
+      .eq("estado", "PUBLICADO")
       .order("created_at", { ascending: false });
     setEquipoCapturas(data || []);
     setDialogOpen(true);
   };
+
 
   const formatCacheTime = (isoString: string) => {
     const date = new Date(isoString);
@@ -444,6 +456,17 @@ const Leaderboard = () => {
               <strong>Resultados en vivo no oficiales.</strong> Los resultados serán oficiales una vez que se cierre la báscula y se validen todas las capturas.
             </AlertDescription>
           </Alert>
+
+          {/* Banner de capturas pendientes de autorización del juez */}
+          {pendientesCount > 0 && (
+            <Alert className="mb-4 border-primary/40 bg-primary/5">
+              <Clock className="h-4 w-4 text-primary" />
+              <AlertDescription>
+                ⏳ <strong>{pendientesCount}</strong> {pendientesCount === 1 ? "captura pendiente" : "capturas pendientes"} de autorización del juez. El leaderboard se actualizará cuando el juez las publique.
+              </AlertDescription>
+            </Alert>
+          )}
+
 
           {/* Podium for Top 3 */}
           {!loading && filteredEquipos.length >= 3 && (

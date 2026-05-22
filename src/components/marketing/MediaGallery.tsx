@@ -203,7 +203,7 @@ export function MediaGallery() {
           )
         `,
         )
-        .in("capturas.estado", ["VALIDADO", "PUBLICADO"])
+        .eq("capturas.estado", "PUBLICADO")
         .order("created_at", { ascending: false })
         .limit(1000);
 
