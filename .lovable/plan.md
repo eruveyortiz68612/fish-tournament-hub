@@ -1,72 +1,90 @@
+
 ## Objetivo
 
-En la modalidad **Sábalo**, cuando una captura se midió y pesó (PESAJE) y además se liberó con éxito, debe sumarse el bono de **+100 puntos** del release. Hoy PESAJE y LIBERACION son excluyentes, así que ese bono no se está aplicando.
+Dar al juez una **vista previa visual del leaderboard** que mezcle capturas ya publicadas + pendientes, para que pueda verificar cómo quedarían las premiaciones antes de autorizar la publicación al público.
 
-## Cambios
+## Flujo de estados (sin cambios respecto al plan anterior)
 
-### 1. Lógica de puntos (`src/lib/sabaloWeight.ts`)
-Extender `calcPuntosSabalo` para aceptar un parámetro `liberado: boolean` adicional. Regla nueva (solo Sábalo):
+```text
+REPORTADO → EN_BASCULA → VALIDADO → PENDIENTE_PUBLICACION → PUBLICADO
+                                          ↑__ Despublicar __|
+```
 
-- **PESAJE puro:** `floor(peso_kg)` + (tag ? 20 : 0)
-- **PESAJE + liberado:** `floor(peso_kg)` + **100** + (tag ? 20 : 0)
-- **LIBERACION** (sin pesaje): 100 + (tag ? 20 : 0) — igual que hoy
+- `PENDIENTE_PUBLICACION`: validada por juez, esperando autorización para salir al público.
+- `PUBLICADO`: visible en leaderboard público.
 
-No se cambia la firma del campo `tipo` en BD; el "liberado con éxito" se modela como una bandera adicional para PESAJE.
+## Cambios principales
 
-### 2. Persistencia
-Reutilizar la columna existente `capturas.tag` NO sería correcto (tag = marca TAG física del pez). Se agrega columna nueva:
+### 1. Migración DB
+- Agregar `'PENDIENTE_PUBLICACION'` al enum `estado_captura`.
+- Política RLS `DELETE` en `leaderboard_publicado` para `JUEZ`/`ADMIN` (necesaria para despublicar).
 
-- `capturas.liberado boolean not null default false`
+### 2. Nueva pestaña en `/jueceo`: **"Vista previa del Leaderboard"**
 
-Migración aditiva, sin tocar datos existentes.
+Tabs en la página de juez:
+- Captura / Revisión (existente)
+- **Vista previa del Leaderboard** (nueva)
 
-### 3. Hoja de captura — Captura Manual (Juez)
-Archivo: `src/components/jueceo/CapturaManualDialog.tsx`
+La pestaña muestra una tabla idéntica al leaderboard público pero **incluye capturas `PENDIENTE_PUBLICACION` junto con `PUBLICADO`**, recalcula el ranking, y distingue visualmente:
 
-- Cuando `isSabalo && tipo === "PESAJE"`, mostrar un checkbox **"Liberado con éxito (+100 pts)"**.
-- Incluir `liberado` en el `formData`, pasarlo a `calcPuntosSabalo` para el preview de puntos, y guardarlo en `insertPayload.liberado`.
+- **Badge amarillo "Pendiente"** en filas con captura no autorizada.
+- **Fondo tenue amarillo** en esas filas.
+- **Flecha de diff de posición** vs el ranking público actual:
+  - 🟢 ▲ subió N puestos
+  - 🔴 ▼ bajó N puestos
+  - ⚪ ─ sin cambio
+  - 🆕 NUEVO si el equipo no estaba en el público
 
-### 4. Hoja de captura — Reporte del equipo
-Archivo: `src/pages/RegistrarCaptura.tsx`
+Por cada captura pendiente listada en el detalle de un equipo:
+- Badge "Pendiente de autorización"
+- Botón individual **"Autorizar esta captura"** (solo JUEZ)
 
-- En Sábalo, cuando el tipo sea PESAJE, mostrar el mismo checkbox "Liberado con éxito (+100 pts)".
-- Persistir `liberado` al insertar la captura.
+Arriba de la tabla:
+- Contador "N capturas pendientes de autorización"
+- Botón global **"Autorizar y publicar todas (N)"** (solo JUEZ)
+- Botón secundario **"Refrescar"** + suscripción realtime a `capturas`
 
-### 5. Review del juez y leaderboard
-Archivos: `src/components/jueceo/CapturaReview.tsx`, `src/pages/Leaderboard.tsx`, `src/components/leaderboard/EquipoCapturasDialog.tsx`
+### 3. Acción "Autorizar y publicar" (por fila o global)
 
-- Pasar `captura.liberado` a `calcPuntosSabalo` para recálculos.
-- En la vista de detalle de captura Sábalo, mostrar una etiqueta "Liberado con éxito" cuando aplique.
-- No cambia el orden ni el criterio de desempate (hora_captura sigue igual).
+Transacción:
+1. `UPDATE capturas SET estado='PUBLICADO' WHERE id IN (...) AND estado='PENDIENTE_PUBLICACION'`
+2. `INSERT INTO leaderboard_publicado (captura_id) VALUES (...)`
+3. `INSERT INTO audit_log` con:
+   - `accion = 'AUTORIZAR_PUBLICACION_LEADERBOARD'`
+   - `entidad = 'capturas'`
+   - `entidad_id = '<id o "BATCH">'`
+   - `actor_id = auth.uid()` (juez)
+   - `detalles_json = { captura_ids: [...], total: N, torneo_id }`
+
+### 4. Cambios en `CapturaReview.tsx`
+- "Aprobar y publicar" deja la captura en `PENDIENTE_PUBLICACION` (no inserta en `leaderboard_publicado` todavía). Mensaje: "Enviado a cola de publicación".
+
+### 5. Cambios en `Leaderboard.tsx` (público)
+- Filtra solo `estado='PUBLICADO'` (igual que hoy, pero excluyendo explícitamente `PENDIENTE_PUBLICACION`).
+- Banner discreto arriba: "⏳ N capturas pendientes de autorización del juez" (sin revelar equipo/puntos).
+- `EquipoCapturasDialog`: solo capturas `PUBLICADO`.
+
+### 6. Reversión (despublicar)
+En cada fila publicada del modo juez: botón **"Despublicar"** que abre diálogo con `motivo` obligatorio, cambia estado a `PENDIENTE_PUBLICACION`, borra de `leaderboard_publicado`, registra en `audit_log` con `accion='DESPUBLICAR_CAPTURA'` y motivo.
 
 ## Detalles técnicos
 
-```ts
-// sabaloWeight.ts
-export function calcPuntosSabalo(
-  tipo: "PESAJE" | "LIBERACION",
-  pesoKg: number,
-  tag: boolean,
-  liberado: boolean = false,
-): number {
-  let puntos = 0;
-  if (tipo === "LIBERACION") {
-    puntos = 100;
-  } else {
-    puntos = Math.max(0, Math.floor(Number(pesoKg) || 0));
-    if (liberado) puntos += 100;   // bono release tras pesaje
-  }
-  if (tag) puntos += 20;
-  return puntos;
-}
-```
-
-```sql
--- migración
-ALTER TABLE public.capturas
-  ADD COLUMN IF NOT EXISTS liberado boolean NOT NULL DEFAULT false;
-```
+- **Ubicación nuevo componente**: `src/components/jueceo/LeaderboardPreview.tsx`.
+- **Lógica de ranking compartida**: extraer cálculo (suma de puntos, ordenamiento, criterios de desempate) a `src/lib/leaderboardRanking.ts` para reusar entre `Leaderboard.tsx` y `LeaderboardPreview.tsx` y garantizar consistencia.
+- **Diff de posición**: calcular dos rankings (solo `PUBLICADO` vs `PUBLICADO + PENDIENTE_PUBLICACION`) y mostrar delta por `equipo_id`.
+- **Realtime**: suscripción a `capturas` filtro `estado IN ('PENDIENTE_PUBLICACION','PUBLICADO')` en preview y al banner público.
+- **Seguridad**: botones de autorización/despublicación condicionados por `has_role(JUEZ)` en cliente; RLS ya restringe `UPDATE capturas` a JUEZ/OPERACIONES/ADMIN.
 
 ## Fuera de alcance
-- Lógica MARLIN/JUNIOR (no se toca).
-- No se cambia tipografía ni layout del formulario, solo se añade el checkbox.
+- Notificaciones push/WhatsApp por autorización.
+- Programación automática por horario.
+- Vista previa para roles no-juez.
+
+## Archivos a tocar
+- Migración SQL (enum + RLS DELETE).
+- `src/lib/leaderboardRanking.ts` (nuevo, extraer lógica).
+- `src/components/jueceo/LeaderboardPreview.tsx` (nuevo).
+- `src/pages/Jueceo.tsx` (agregar tab).
+- `src/components/jueceo/CapturaReview.tsx` (cambiar destino a `PENDIENTE_PUBLICACION` + botón despublicar).
+- `src/pages/Leaderboard.tsx` (banner pendientes + filtro estricto).
+- `src/components/leaderboard/EquipoCapturasDialog.tsx` (filtro `PUBLICADO`).
