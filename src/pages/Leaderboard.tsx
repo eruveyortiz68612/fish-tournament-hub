@@ -4,7 +4,7 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Trophy, Medal, Award, WifiOff, RefreshCw, AlertCircle, Fish, FileText } from "lucide-react";
+import { Trophy, Medal, Award, WifiOff, RefreshCw, AlertCircle, Fish, FileText, Clock } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import EquipoCapturasDialog from "@/components/leaderboard/EquipoCapturasDialog";
 import { OfflineIndicator } from "@/components/OfflineIndicator";
