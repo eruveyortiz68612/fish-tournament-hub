@@ -103,9 +103,10 @@ const Jueceo = () => {
 
       if (capturasData.data) {
         setCapturasReportadas(capturasData.data.filter(c => c.estado === "REPORTADO"));
-        setCapturasPublicadas(capturasData.data.filter(c => c.estado === "PUBLICADO"));
+        setCapturasPublicadas(capturasData.data.filter(c => c.estado === "PUBLICADO" || c.estado === "PENDIENTE_PUBLICACION"));
         setCapturasRechazadas(capturasData.data.filter(c => c.estado === "RECHAZADO"));
       }
+
       
       setEquipos(equiposData.data || []);
       setParticipantes(participantesData.data || []);
