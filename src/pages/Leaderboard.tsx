@@ -457,6 +457,17 @@ const Leaderboard = () => {
             </AlertDescription>
           </Alert>
 
+          {/* Banner de capturas pendientes de autorización del juez */}
+          {pendientesCount > 0 && (
+            <Alert className="mb-4 border-primary/40 bg-primary/5">
+              <Clock className="h-4 w-4 text-primary" />
+              <AlertDescription>
+                ⏳ <strong>{pendientesCount}</strong> {pendientesCount === 1 ? "captura pendiente" : "capturas pendientes"} de autorización del juez. El leaderboard se actualizará cuando el juez las publique.
+              </AlertDescription>
+            </Alert>
+          )}
+
+
           {/* Podium for Top 3 */}
           {!loading && filteredEquipos.length >= 3 && (
             <div className="grid grid-cols-3 gap-4 mb-8">
