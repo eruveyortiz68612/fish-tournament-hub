@@ -26,6 +26,8 @@ const Leaderboard = () => {
   const [cacheTime, setCacheTime] = useState<string | null>(null);
   const [modalidadFilter, setModalidadFilter] = useState<string>("todos");
   const [inscripcionesMap, setInscripcionesMap] = useState<Map<string, string>>(new Map());
+  const [pendientesCount, setPendientesCount] = useState(0);
+
 
   const { offline } = useAppBootstrap();
   const {
