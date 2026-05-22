@@ -417,7 +417,21 @@ const Jueceo = () => {
             </TabsTrigger>
             <TabsTrigger value="aprobadas">Aprobadas</TabsTrigger>
             <TabsTrigger value="rechazadas">Rechazadas</TabsTrigger>
+            <TabsTrigger value="preview">
+              <Eye className="h-4 w-4 mr-1" />
+              Vista previa Leaderboard
+            </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="preview">
+            {selectedTorneoId && selectedTorneoId !== "todos" ? (
+              <LeaderboardPreview torneoId={selectedTorneoId} isJuez={isJuez} />
+            ) : (
+              <Card><CardContent className="py-12 text-center text-muted-foreground">Selecciona un torneo activo.</CardContent></Card>
+            )}
+          </TabsContent>
+
+
 
           <TabsContent value="pendientes">
             {renderCapturasAgrupadas(
