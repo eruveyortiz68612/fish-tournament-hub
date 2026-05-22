@@ -47,6 +47,7 @@ const Jueceo = () => {
   }, [selectedTorneoId, torneos]);
 
   const [hasAccess, setHasAccess] = useState<boolean | null>(null);
+  const [isJuez, setIsJuez] = useState(false);
 
   const checkAccess = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -66,6 +67,8 @@ const Jueceo = () => {
       r.role === "JUEZ" || r.role === "OPERACIONES" || r.role === "ADMIN"
     ) ?? false;
 
+    setIsJuez(roles?.some(r => r.role === "JUEZ" || r.role === "ADMIN") ?? false);
+
     if (!allowed) {
       toast.error("No tienes permisos para acceder a esta página");
       setHasAccess(false);
@@ -75,6 +78,7 @@ const Jueceo = () => {
 
     setHasAccess(true);
   };
+
 
   const fetchTorneos = async () => {
     const { data } = await supabase.from("torneos").select("id, nombre, activo, finalizado, modalidad");
