@@ -357,7 +357,7 @@ export function CapturaManualDialog({
         },
       });
 
-      toast.success("Captura manual registrada y publicada");
+      toast.success("Captura enviada a cola. Autorízala en 'Vista previa Leaderboard'.");
       onSuccess();
       onOpenChange(false);
     } catch (error: any) {
