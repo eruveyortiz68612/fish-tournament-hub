@@ -12,8 +12,10 @@ import { toast } from "sonner";
 import { CapturaReview } from "@/components/jueceo/CapturaReview";
 import { CapturaManualDialog } from "@/components/jueceo/CapturaManualDialog";
 import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
+import { LeaderboardPreview } from "@/components/jueceo/LeaderboardPreview";
 import { Button } from "@/components/ui/button";
-import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User, Plus } from "lucide-react";
+import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User, Plus, Eye } from "lucide-react";
+
 
 const Jueceo = () => {
   const [capturasReportadas, setCapturasReportadas] = useState<any[]>([]);
