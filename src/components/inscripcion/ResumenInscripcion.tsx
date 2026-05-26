@@ -50,12 +50,12 @@ export function ResumenInscripcion({
         <CardTitle>Resumen de Inscripción</CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Equipo */}
+        {/* Datos principales */}
         <div>
-          <h3 className="font-semibold mb-2">Datos del Equipo</h3>
+          <h3 className="font-semibold mb-2">{isSabalo ? "Datos del Pescador" : "Datos del Equipo"}</h3>
           <div className="text-sm space-y-1 text-muted-foreground">
             <p><span className="font-medium">Nombre:</span> {equipo.nombre}</p>
-            <p><span className="font-medium">Capitán:</span> {equipo.capitan}</p>
+            {!isSabalo && <p><span className="font-medium">Capitán:</span> {equipo.capitan}</p>}
             <p><span className="font-medium">Contacto:</span> {equipo.contacto}</p>
             <p><span className="font-medium">Permiso:</span> {equipo.permisoNum}</p>
             <p><span className="font-medium">Vigencia:</span> {equipo.permisoVigencia}</p>
