@@ -293,6 +293,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "capturas_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos_publicos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "capturas_torneo_id_fkey"
             columns: ["torneo_id"]
             isOneToOne: false
@@ -842,6 +849,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "inscripciones_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos_publicos"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "inscripciones_torneo_id_fkey"
             columns: ["torneo_id"]
             isOneToOne: false
@@ -981,6 +995,13 @@ export type Database = {
             referencedRelation: "equipos_leaderboard"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "notificaciones_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos_publicos"
+            referencedColumns: ["id"]
+          },
         ]
       }
       pagos: {
@@ -1104,6 +1125,13 @@ export type Database = {
             columns: ["equipo_id"]
             isOneToOne: false
             referencedRelation: "equipos_leaderboard"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participantes_equipo_id_fkey"
+            columns: ["equipo_id"]
+            isOneToOne: false
+            referencedRelation: "equipos_publicos"
             referencedColumns: ["id"]
           },
         ]
@@ -1645,6 +1673,24 @@ export type Database = {
           created_at?: string | null
           estado?: string | null
           id?: string | null
+          nombre?: string | null
+        }
+        Relationships: []
+      }
+      equipos_publicos: {
+        Row: {
+          id: string | null
+          logo_url: string | null
+          nombre: string | null
+        }
+        Insert: {
+          id?: string | null
+          logo_url?: string | null
+          nombre?: string | null
+        }
+        Update: {
+          id?: string | null
+          logo_url?: string | null
           nombre?: string | null
         }
         Relationships: []
