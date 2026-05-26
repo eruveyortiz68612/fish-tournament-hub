@@ -1521,6 +1521,7 @@ export type Database = {
           descripcion: string | null
           es_prueba: boolean
           fecha_fin: string | null
+          fecha_inicio: string | null
           fechas: string
           finalizado: boolean | null
           id: string
@@ -1539,6 +1540,7 @@ export type Database = {
           descripcion?: string | null
           es_prueba?: boolean
           fecha_fin?: string | null
+          fecha_inicio?: string | null
           fechas: string
           finalizado?: boolean | null
           id?: string
@@ -1557,6 +1559,7 @@ export type Database = {
           descripcion?: string | null
           es_prueba?: boolean
           fecha_fin?: string | null
+          fecha_inicio?: string | null
           fechas?: string
           finalizado?: boolean | null
           id?: string
