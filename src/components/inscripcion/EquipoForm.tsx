@@ -79,19 +79,13 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
   };
 
   const handleSubmit = (data: any) => {
-    // For Junior, permit photo is optional
-    if (!isJunior && !permisoFile) {
-      form.setError("permisoFoto", { 
-        message: "Debes subir una foto del permiso de pesca" 
-      });
-      return;
-    }
     if (isJunior && !data.modalidadParticipacion) {
       form.setError("modalidadParticipacion", {
         message: "Selecciona la modalidad de participación"
       });
       return;
     }
+
     if (isSabalo && !aceptaReglamento) {
       toast.error("Debes aceptar el reglamento del torneo");
       return;
@@ -318,8 +312,9 @@ export function EquipoForm({ initialData, onSubmit, modalidadTorneo = 'MARLIN' }
               render={() => (
                 <FormItem>
                   <FormLabel>
-                    {isJunior ? "Permiso de Pesca (PDF o imagen, opcional)" : "Permiso de Pesca (PDF o imagen) *"}
+                    Permiso de Pesca (PDF o imagen, opcional)
                   </FormLabel>
+
                   <FormControl>
                     <div className="space-y-4">
                       <div className="flex items-center gap-4 flex-wrap">
