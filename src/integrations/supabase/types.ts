@@ -1738,6 +1738,10 @@ export type Database = {
         Args: { payload: Json; queue_name: string }
         Returns: number
       }
+      get_inscripcion_estado_pago: {
+        Args: { _id: string }
+        Returns: Database["public"]["Enums"]["estado_pago"]
+      }
       get_torneo_stats: {
         Args: { _torneo_id: string }
         Returns: {
