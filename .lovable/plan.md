@@ -1,23 +1,26 @@
 ## Problema
 
-La captura se publicó directo al leaderboard sin autorización porque `CapturaManualDialog.tsx` (el formulario "Captura manual" del juez) todavía:
-1. Inserta la captura con `estado: 'PUBLICADO'` (línea 291)
-2. Inserta inmediatamente en `leaderboard_publicado` (línea 342)
+Cuando se despublica una captura desde "Vista previa Leaderboard", queda en estado `PENDIENTE_PUBLICACION`. Como la pestaña "Aprobadas" del Jueceo agrupa `PUBLICADO` + `PENDIENTE_PUBLICACION`, la captura sigue apareciendo como aprobada y no se puede volver a juzgar (aprobar de nuevo o rechazar).
 
-Esto bypassa el gate de `PENDIENTE_PUBLICACION` que ya implementamos en `CapturaReview.tsx`.
+## Solución
 
-## Cambios
+Al despublicar, devolver la captura a la pestaña **Pendientes** para que el juez decida de nuevo si la aprueba o la rechaza.
 
-### `src/components/jueceo/CapturaManualDialog.tsx`
-- Cambiar `estado: "PUBLICADO"` → `estado: "PENDIENTE_PUBLICACION"`.
-- Eliminar el `INSERT INTO leaderboard_publicado` (líneas ~342). Ahora solo entra a la cola.
-- Actualizar el toast de éxito: "Captura enviada a cola de publicación. Autorízala desde 'Vista previa Leaderboard'."
+### Cambios
 
-## Resultado esperado
+1. **`src/components/jueceo/LeaderboardPreview.tsx` — función `despublicar`**
+   - Cambiar `estado: "PENDIENTE_PUBLICACION"` → `estado: "REPORTADO"`.
+   - Limpiar `puntos` (poner a `0`) y `comentario_juez` para que vuelva a pasar por el flujo de revisión limpio.
+   - Eliminar entrada de `leaderboard_publicado` (ya se hace).
+   - Mantener el `audit_log` con el motivo.
+   - Mensaje toast: "Captura devuelta a Pendientes para nueva revisión".
 
-Todo flujo de creación de capturas (reporte de equipo + revisión, o captura manual del juez) termina en `PENDIENTE_PUBLICACION`. La única forma de pasar a `PUBLICADO` es desde la pestaña "Vista previa Leaderboard" con el botón de autorización.
+2. **`src/pages/Jueceo.tsx` — filtros de pestañas (línea 111-113)**
+   - "Pendientes" sigue mostrando `REPORTADO` (la captura despublicada caerá aquí automáticamente).
+   - "Aprobadas" deja de mezclar estados: solo mostrará `PUBLICADO` y `PENDIENTE_PUBLICACION` propios de capturas manuales/aprobadas-en-cola. Sin cambio necesario, salvo confirmar que la despublicada ya no aparece.
 
-## Archivos a tocar
-- `src/components/jueceo/CapturaManualDialog.tsx` (solo el handler de submit y el mensaje de éxito).
+### Resultado
 
-Sin cambios de DB ni de otros componentes.
+- Despublicar → la captura aparece en **Pendientes** del Jueceo.
+- El juez la reabre con el diálogo de revisión existente y decide: **Aprobar** (vuelve a `PENDIENTE_PUBLICACION` para republicar) o **Rechazar** (`RECHAZADO`).
+- No se necesita migración de BD ni cambios al backend.

@@ -183,7 +183,7 @@ export function LeaderboardPreview({ torneoId, isJuez }: Props) {
       const { data: { user } } = await supabase.auth.getUser();
       const { error: upErr } = await supabase
         .from("capturas")
-        .update({ estado: "PENDIENTE_PUBLICACION" })
+        .update({ estado: "REPORTADO", puntos: 0, comentario_juez: null })
         .eq("id", despublicarId);
       if (upErr) throw upErr;
       await supabase.from("leaderboard_publicado").delete().eq("captura_id", despublicarId);
@@ -194,7 +194,7 @@ export function LeaderboardPreview({ torneoId, isJuez }: Props) {
         actor_id: user?.id,
         detalles_json: { motivo: motivoDespublicar.trim(), torneo_id: torneoId },
       });
-      toast.success("Captura quitada del leaderboard público");
+      toast.success("Captura devuelta a Pendientes para nueva revisión");
       setDespublicarId(null);
       setMotivoDespublicar("");
       await fetchData();
