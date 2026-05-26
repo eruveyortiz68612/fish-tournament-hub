@@ -5,8 +5,11 @@ import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw, Medal, Fish } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw, Medal, Fish, AlertTriangle } from "lucide-react";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
+
+// ===== Tipos =====
 
 interface TeamRanking {
   equipoId: string;
@@ -27,42 +30,60 @@ interface PollaLeaderboard {
   rankings: TeamRanking[];
 }
 
-// Especies que califican para cada tipo de polla
+interface PescadorRanking {
+  participanteId: string;
+  nombre: string;
+  equipoNombre: string;
+  puntos: number;
+  capturas: number;
+}
+
+type SabaloDayState = "ACTIVO" | "DESIERTO_TRASLADADO" | "DESIERTO_FINAL";
+
+interface SabaloDay {
+  rankings: PescadorRanking[];
+  bolsaCents: number;
+  state: SabaloDayState;
+  label: string;
+}
+
+interface SabaloPollaLeaderboard {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  monto: number;
+  totalAcumulado: number;
+  inscritosCount: number;
+  dia1: SabaloDay;
+  dia2: SabaloDay;
+  general: PescadorRanking[];
+  desierta: boolean;
+  reintegroPorInscrito: number;
+}
+
+// ===== Filtros de especies para Marlín =====
+
 const MARLIN_SPECIES = ["marlin", "marlin azul", "marlin negro", "marlin rayado", "pez vela", "sailfish", "blue marlin", "black marlin", "striped marlin"];
 const TUNA_SPECIES = ["atun", "atún", "tuna", "yellowfin tuna", "atún aleta amarilla", "bluefin tuna", "atún aleta azul"];
 
 const getSpeciesFilter = (pollaNombre: string): (especie: string) => boolean => {
   const nombreLower = pollaNombre.toLowerCase();
-  
-  // Billfish pollas (Mamastrosa, Media, Mini) - solo Marlin
   if (nombreLower.includes("billfish") || nombreLower.includes("mamastrosa") || nombreLower.includes("media") || nombreLower.includes("mini")) {
-    return (especie: string) => {
-      const especieLower = especie.toLowerCase();
-      return MARLIN_SPECIES.some(m => especieLower.includes(m));
-    };
+    return (especie: string) => MARLIN_SPECIES.some(m => especie.toLowerCase().includes(m));
   }
-  
-  // Atún polla - solo atunes
   if (nombreLower.includes("atún") || nombreLower.includes("atun") || nombreLower.includes("tuna")) {
-    return (especie: string) => {
-      const especieLower = especie.toLowerCase();
-      return TUNA_SPECIES.some(t => especieLower.includes(t));
-    };
+    return (especie: string) => TUNA_SPECIES.some(t => especie.toLowerCase().includes(t));
   }
-  
-  // Especies Varias - cualquier pez EXCEPTO marlin y atún
   if (nombreLower.includes("especies") || nombreLower.includes("varias")) {
     return (especie: string) => {
-      const especieLower = especie.toLowerCase();
-      const isMarlin = MARLIN_SPECIES.some(m => especieLower.includes(m));
-      const isTuna = TUNA_SPECIES.some(t => especieLower.includes(t));
-      return !isMarlin && !isTuna;
+      const el = especie.toLowerCase();
+      return !MARLIN_SPECIES.some(m => el.includes(m)) && !TUNA_SPECIES.some(t => el.includes(t));
     };
   }
-  
-  // Default: todas las especies califican
   return () => true;
 };
+
+// ===== Componente =====
 
 const Pollas = () => {
   const navigate = useNavigate();
@@ -70,12 +91,20 @@ const Pollas = () => {
   const [hasAccess, setHasAccess] = useState(false);
   const [loading, setLoading] = useState(true);
   const [pollasLeaderboards, setPollasLeaderboards] = useState<PollaLeaderboard[]>([]);
+  const [sabaloPollas, setSabaloPollas] = useState<SabaloPollaLeaderboard[]>([]);
   const [isRealtime, setIsRealtime] = useState(true);
-  const [torneoActivo, setTorneoActivo] = useState<{ id: string; nombre: string; modalidad: string } | null>(null);
+  const [torneoActivo, setTorneoActivo] = useState<{
+    id: string;
+    nombre: string;
+    modalidad: string;
+    fecha_inicio: string | null;
+    fecha_fin: string | null;
+    finalizado: boolean;
+  } | null>(null);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const fmtMoney = (cents: number) =>
     `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
@@ -88,7 +117,7 @@ const Pollas = () => {
     });
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event, session) => {
+      (_event, session) => {
         setUser(session?.user ?? null);
         if (session?.user) {
           checkAccess(session.user.id);
@@ -108,10 +137,7 @@ const Pollas = () => {
         .from("participantes")
         .select("equipo_id, equipos(inscripciones(estado_pago))")
         .eq("user_id", userId),
-      supabase
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", userId)
+      supabase.from("user_roles").select("role").eq("user_id", userId),
     ]);
 
     const hasPaidInscription = inscriptionsResult.data?.some(p => {
@@ -119,7 +145,7 @@ const Pollas = () => {
       return equipos?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
     });
 
-    const isStaff = rolesResult.data?.some(r => 
+    const isStaff = rolesResult.data?.some(r =>
       ["ADMIN", "FINANZAS", "JUEZ", "OPERACIONES", "MARKETING"].includes(r.role)
     );
 
@@ -134,29 +160,27 @@ const Pollas = () => {
   const fetchTorneoActivo = async () => {
     const { data: torneo } = await supabase
       .from("torneos")
-      .select("id, nombre, modalidad")
+      .select("id, nombre, modalidad, fecha_inicio, fecha_fin, finalizado")
       .eq("activo", true)
       .eq("finalizado", false)
       .maybeSingle();
 
     if (torneo) {
-      setTorneoActivo(torneo);
-      fetchPollasLeaderboards(torneo.id, torneo.modalidad);
+      setTorneoActivo(torneo as any);
+      fetchPollasLeaderboards(torneo as any);
     }
   };
 
-  const fetchPollasLeaderboards = async (torneoId: string, modalidad: string) => {
-    // Fetch pollas activas de la modalidad del torneo
+  const fetchPollasLeaderboards = async (torneo: NonNullable<typeof torneoActivo>) => {
     const { data: pollas } = await supabase
       .from("pollas")
       .select("id, nombre, descripcion, monto")
       .eq("activa", true)
-      .eq("modalidad", modalidad)
+      .eq("modalidad", torneo.modalidad)
       .order("monto", { ascending: false });
 
     if (!pollas) return;
 
-    // Fetch inscripciones a pollas con datos del equipo
     const { data: inscripcionPollas } = await supabase
       .from("inscripcion_pollas")
       .select(`
@@ -171,58 +195,57 @@ const Pollas = () => {
       `)
       .eq("estado", "activa");
 
-    // Fetch capturas validadas o publicadas del torneo
+    if (torneo.modalidad === "SABALO") {
+      await buildSabaloLeaderboards(torneo, pollas, inscripcionPollas || []);
+      setPollasLeaderboards([]);
+    } else {
+      buildMarlinLeaderboards(torneo, pollas, inscripcionPollas || []);
+      setSabaloPollas([]);
+    }
+    setLastUpdated(new Date());
+  };
+
+  // ===== Marlín (comportamiento previo) =====
+  const buildMarlinLeaderboards = async (
+    torneo: NonNullable<typeof torneoActivo>,
+    pollas: any[],
+    inscripcionPollas: any[]
+  ) => {
     const { data: capturas } = await supabase
       .from("capturas")
       .select("equipo_id, especie, puntos, estado")
-      .eq("torneo_id", torneoId)
+      .eq("torneo_id", torneo.id)
       .eq("estado", "PUBLICADO");
 
     const leaderboards: PollaLeaderboard[] = pollas.map(polla => {
-      // Filtrar inscripciones de esta polla
-      const inscripcionesPolla = inscripcionPollas?.filter(ip => 
-        ip.polla_id === polla.id && 
-        (ip.inscripcion as any)?.torneo_id === torneoId &&
-        (ip.inscripcion as any)?.estado_pago === "PAGADO"
-      ) || [];
+      const inscripcionesPolla = inscripcionPollas.filter(ip =>
+        ip.polla_id === polla.id &&
+        ip.inscripcion?.torneo_id === torneo.id &&
+        ip.inscripcion?.estado_pago === "PAGADO"
+      );
 
       const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
-      
-      // Obtener el filtro de especies para esta polla
       const speciesFilter = getSpeciesFilter(polla.nombre);
-      
-      // Calcular rankings por equipo - incluir TODOS los equipos inscritos
       const equiposMap = new Map<string, TeamRanking>();
-      
+
       inscripcionesPolla.forEach(ip => {
-        const equipo = (ip.inscripcion as any)?.equipo;
+        const equipo = ip.inscripcion?.equipo;
         if (!equipo) return;
-        
-        const equipoId = equipo.id;
-        
-        if (!equiposMap.has(equipoId)) {
-          // Filtrar capturas de este equipo que califican para esta polla
-          const capturasEquipo = capturas?.filter(c => 
-            c.equipo_id === equipoId && speciesFilter(c.especie)
-          ) || [];
-          
-          const totalPuntos = capturasEquipo.reduce((sum, c) => sum + (c.puntos || 0), 0);
-          
-          // Agregar TODOS los equipos inscritos, incluso sin capturas
-          equiposMap.set(equipoId, {
-            equipoId,
-            nombre: equipo.nombre || "Equipo",
-            capitan: equipo.capitan || "Sin capitán",
-            logo_url: equipo.logo_url || null,
-            puntos: totalPuntos,
-            capturas: capturasEquipo.length
-          });
-        }
+        if (equiposMap.has(equipo.id)) return;
+        const capturasEquipo = (capturas || []).filter(c =>
+          c.equipo_id === equipo.id && speciesFilter(c.especie)
+        );
+        equiposMap.set(equipo.id, {
+          equipoId: equipo.id,
+          nombre: equipo.nombre || "Equipo",
+          capitan: equipo.capitan || "Sin capitán",
+          logo_url: equipo.logo_url || null,
+          puntos: capturasEquipo.reduce((s, c) => s + (c.puntos || 0), 0),
+          capturas: capturasEquipo.length,
+        });
       });
 
-      // Convertir a array y ordenar por puntos (descendente)
-      const rankings = Array.from(equiposMap.values())
-        .sort((a, b) => b.puntos - a.puntos);
+      const rankings = Array.from(equiposMap.values()).sort((a, b) => b.puntos - a.puntos);
 
       return {
         id: polla.id,
@@ -231,12 +254,154 @@ const Pollas = () => {
         monto: polla.monto,
         totalAcumulado,
         equiposCount: rankings.length,
-        rankings
+        rankings,
       };
     });
 
     setPollasLeaderboards(leaderboards);
-    setLastUpdated(new Date());
+  };
+
+  // ===== Sábalo (por pescador, día 1 / día 2) =====
+  const buildSabaloLeaderboards = async (
+    torneo: NonNullable<typeof torneoActivo>,
+    pollas: any[],
+    inscripcionPollas: any[]
+  ) => {
+    // Capturas con participante_id y hora
+    const { data: capturas } = await supabase
+      .from("capturas")
+      .select("id, equipo_id, participante_id, especie, puntos, estado, hora_captura, updated_at")
+      .eq("torneo_id", torneo.id)
+      .eq("estado", "PUBLICADO");
+
+    // Cargar TODOS los participantes de los equipos inscritos en la polla
+    const equipoIds = Array.from(new Set(
+      inscripcionPollas
+        .map(ip => ip.inscripcion?.equipo_id)
+        .filter(Boolean)
+    ));
+
+    const { data: participantes } = equipoIds.length
+      ? await supabase
+          .from("participantes")
+          .select("id, nombre, equipo_id")
+          .in("equipo_id", equipoIds)
+      : { data: [] as any[] };
+
+    const participantesById = new Map<string, { nombre: string; equipo_id: string }>();
+    (participantes || []).forEach(p => participantesById.set(p.id, { nombre: p.nombre, equipo_id: p.equipo_id }));
+
+    const equipoNameById = new Map<string, string>();
+    inscripcionPollas.forEach(ip => {
+      const eq = ip.inscripcion?.equipo;
+      if (eq?.id) equipoNameById.set(eq.id, eq.nombre || "");
+    });
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const dia1Closed = !!torneo.fecha_inicio && todayStr > torneo.fecha_inicio;
+    const dia2Closed = !!torneo.fecha_fin && todayStr > torneo.fecha_fin;
+
+    const leaderboards: SabaloPollaLeaderboard[] = pollas.map(polla => {
+      const inscripcionesPolla = inscripcionPollas.filter(ip =>
+        ip.polla_id === polla.id &&
+        ip.inscripcion?.torneo_id === torneo.id &&
+        ip.inscripcion?.estado_pago === "PAGADO"
+      );
+      const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
+      const inscritosCount = inscripcionesPolla.length;
+
+      // Set de equipos elegibles (los inscritos a esta polla)
+      const equiposElegibles = new Set<string>(
+        inscripcionesPolla.map(ip => ip.inscripcion?.equipo_id).filter(Boolean)
+      );
+
+      // Helper: arma ranking por participante a partir de capturas filtradas por fecha
+      const buildRanking = (filterFn: (capDate: string | null) => boolean): PescadorRanking[] => {
+        const map = new Map<string, PescadorRanking>();
+        (capturas || []).forEach(c => {
+          if (!equiposElegibles.has(c.equipo_id)) return;
+          const capDate = (c.hora_captura || c.updated_at)?.slice(0, 10) || null;
+          if (!filterFn(capDate)) return;
+          const partId = c.participante_id;
+          if (!partId) return;
+          const meta = participantesById.get(partId);
+          if (!meta) return;
+          const prev = map.get(partId) || {
+            participanteId: partId,
+            nombre: meta.nombre,
+            equipoNombre: equipoNameById.get(meta.equipo_id) || "",
+            puntos: 0,
+            capturas: 0,
+          };
+          prev.puntos += c.puntos || 0;
+          prev.capturas += 1;
+          map.set(partId, prev);
+        });
+        return Array.from(map.values()).sort((a, b) => b.puntos - a.puntos);
+      };
+
+      const dia1Rankings = torneo.fecha_inicio
+        ? buildRanking(d => d === torneo.fecha_inicio)
+        : [];
+      const dia2Rankings = torneo.fecha_fin
+        ? buildRanking(d => d === torneo.fecha_fin)
+        : [];
+      const generalRankings = buildRanking(() => true);
+
+      const dia1Tieneganador = dia1Rankings.some(r => r.puntos > 0);
+      const dia2Tieneganador = dia2Rankings.some(r => r.puntos > 0);
+
+      let dia1Bolsa = Math.floor(totalAcumulado * 0.5);
+      let dia2Bolsa = totalAcumulado - dia1Bolsa;
+      let dia1State: SabaloDayState = "ACTIVO";
+      let dia2State: SabaloDayState = "ACTIVO";
+
+      // Si día 1 cerró sin ganador → su bolsa pasa al día 2
+      if (dia1Closed && !dia1Tieneganador) {
+        dia1State = "DESIERTO_TRASLADADO";
+        dia2Bolsa = totalAcumulado;
+        dia1Bolsa = 0;
+      }
+
+      // Si torneo finalizado y día 2 también desierto → polla desierta
+      const desierta = torneo.finalizado && !dia1Tieneganador && !dia2Tieneganador;
+      if (desierta) {
+        dia1State = "DESIERTO_FINAL";
+        dia2State = "DESIERTO_FINAL";
+      } else if (dia2Closed && !dia2Tieneganador) {
+        dia2State = "DESIERTO_FINAL";
+      }
+
+      const reintegroPorInscrito = desierta && inscritosCount > 0
+        ? Math.floor((totalAcumulado * 0.9) / inscritosCount)
+        : 0;
+
+      return {
+        id: polla.id,
+        nombre: polla.nombre,
+        descripcion: polla.descripcion,
+        monto: polla.monto,
+        totalAcumulado,
+        inscritosCount,
+        dia1: {
+          rankings: dia1Rankings,
+          bolsaCents: dia1Bolsa,
+          state: dia1State,
+          label: torneo.fecha_inicio || "Día 1",
+        },
+        dia2: {
+          rankings: dia2Rankings,
+          bolsaCents: dia2Bolsa,
+          state: dia2State,
+          label: torneo.fecha_fin || "Día 2",
+        },
+        general: generalRankings,
+        desierta,
+        reintegroPorInscrito,
+      };
+    });
+
+    setSabaloPollas(leaderboards);
   };
 
   // Realtime + fallback polling
@@ -247,7 +412,7 @@ const Pollas = () => {
     const startPolling = () => {
       if (pollIntervalId) return;
       pollIntervalId = window.setInterval(() => {
-        fetchPollasLeaderboards(torneoActivo.id, torneoActivo.modalidad);
+        fetchPollasLeaderboards(torneoActivo);
       }, 15000);
     };
     const stopPolling = () => {
@@ -257,10 +422,8 @@ const Pollas = () => {
       }
     };
 
-    const refreshNow = () => fetchPollasLeaderboards(torneoActivo.id, torneoActivo.modalidad);
-    const handleVisibility = () => {
-      if (!document.hidden) refreshNow();
-    };
+    const refreshNow = () => fetchPollasLeaderboards(torneoActivo);
+    const handleVisibility = () => { if (!document.hidden) refreshNow(); };
 
     refreshNow();
     window.addEventListener("focus", refreshNow);
@@ -268,26 +431,13 @@ const Pollas = () => {
 
     const channel = supabase
       .channel("pollas-leaderboard")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "inscripcion_pollas" },
-        refreshNow
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "inscripciones" },
-        refreshNow
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "capturas" },
-        refreshNow
-      )
+      .on("postgres_changes", { event: "*", schema: "public", table: "inscripcion_pollas" }, refreshNow)
+      .on("postgres_changes", { event: "*", schema: "public", table: "inscripciones" }, refreshNow)
+      .on("postgres_changes", { event: "*", schema: "public", table: "capturas" }, refreshNow)
       .subscribe((status) => {
         const subscribed = status === "SUBSCRIBED";
         setIsRealtime(subscribed);
-        if (subscribed) stopPolling();
-        else startPolling();
+        if (subscribed) stopPolling(); else startPolling();
       });
 
     return () => {
@@ -296,10 +446,17 @@ const Pollas = () => {
       document.removeEventListener("visibilitychange", handleVisibility);
       supabase.removeChannel(channel);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [torneoActivo?.id]);
 
-  const totalGeneral = pollasLeaderboards.reduce((sum, p) => sum + p.totalAcumulado, 0);
-  const totalEquiposUnicos = new Set(pollasLeaderboards.flatMap(p => p.rankings.map(r => r.equipoId))).size;
+  const isSabalo = torneoActivo?.modalidad === "SABALO";
+  const totalGeneral = isSabalo
+    ? sabaloPollas.reduce((s, p) => s + p.totalAcumulado, 0)
+    : pollasLeaderboards.reduce((s, p) => s + p.totalAcumulado, 0);
+  const pollasCount = isSabalo ? sabaloPollas.length : pollasLeaderboards.length;
+  const participantesUnicos = isSabalo
+    ? new Set(sabaloPollas.flatMap(p => p.general.map(r => r.participanteId))).size
+    : new Set(pollasLeaderboards.flatMap(p => p.rankings.map(r => r.equipoId))).size;
 
   const getMedalColor = (rank: number) => {
     switch (rank) {
@@ -310,18 +467,10 @@ const Pollas = () => {
     }
   };
 
-  const getRankBadge = (rank: number) => {
-    if (rank <= 3) {
-      return (
-        <Medal className={`h-5 w-5 ${getMedalColor(rank)}`} />
-      );
-    }
-    return (
-      <span className="text-sm font-bold text-muted-foreground w-5 text-center">
-        {rank}
-      </span>
-    );
-  };
+  const getRankBadge = (rank: number) =>
+    rank <= 3
+      ? <Medal className={`h-5 w-5 ${getMedalColor(rank)}`} />
+      : <span className="text-sm font-bold text-muted-foreground w-5 text-center">{rank}</span>;
 
   if (loading) {
     return (
@@ -387,9 +536,12 @@ const Pollas = () => {
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 animate-fade-in">
           <div>
-            <h1 className="text-3xl font-bold">Leaderboard de Pollas</h1>
+            <h1 className="text-3xl font-bold">Premiación de Pollas</h1>
             {torneoActivo && (
-              <p className="text-muted-foreground">{torneoActivo.nombre}</p>
+              <p className="text-muted-foreground">
+                {torneoActivo.nombre}
+                {isSabalo && " · Bolsa repartida 50% día 1 / 50% día 2"}
+              </p>
             )}
           </div>
           <div className="flex items-center gap-2">
@@ -398,21 +550,11 @@ const Pollas = () => {
               className="w-fit flex items-center gap-1"
               title={lastUpdated ? `Última actualización: ${lastUpdated.toLocaleTimeString()}` : undefined}
             >
-              {isRealtime ? (
-                <>
-                  <Wifi className="h-3 w-3 animate-pulse" />
-                  Tiempo Real
-                </>
-              ) : (
-                <>
-                  <WifiOff className="h-3 w-3" />
-                  Actualización manual
-                </>
-              )}
+              {isRealtime ? <><Wifi className="h-3 w-3 animate-pulse" />Tiempo Real</> : <><WifiOff className="h-3 w-3" />Actualización manual</>}
             </Badge>
             <button
               type="button"
-              onClick={() => torneoActivo?.id && fetchPollasLeaderboards(torneoActivo.id, torneoActivo.modalidad)}
+              onClick={() => torneoActivo && fetchPollasLeaderboards(torneoActivo)}
               className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:opacity-90 transition-opacity"
             >
               <RefreshCw className="h-4 w-4" />
@@ -429,12 +571,8 @@ const Pollas = () => {
               <DollarSign className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-primary">
-                {fmtMoney(totalGeneral)}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Suma de todas las pollas
-              </p>
+              <div className="text-2xl font-bold text-primary">{fmtMoney(totalGeneral)}</div>
+              <p className="text-xs text-muted-foreground">Suma de todas las pollas</p>
             </CardContent>
           </Card>
 
@@ -444,126 +582,281 @@ const Pollas = () => {
               <Trophy className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{pollasLeaderboards.length}</div>
-              <p className="text-xs text-muted-foreground">
-                Categorías con rankings
-              </p>
+              <div className="text-2xl font-bold">{pollasCount}</div>
+              <p className="text-xs text-muted-foreground">Categorías con rankings</p>
             </CardContent>
           </Card>
 
           <Card className="hover-scale">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Equipos Compitiendo</CardTitle>
+              <CardTitle className="text-sm font-medium">
+                {isSabalo ? "Pescadores Compitiendo" : "Equipos Compitiendo"}
+              </CardTitle>
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{totalEquiposUnicos}</div>
+              <div className="text-2xl font-bold">{participantesUnicos}</div>
               <p className="text-xs text-muted-foreground">
-                Equipos en pollas activas
+                {isSabalo ? "Con capturas publicadas" : "Equipos en pollas activas"}
               </p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Pollas Leaderboard Cards */}
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {pollasLeaderboards.map((polla, index) => (
-            <Card key={polla.id} className="flex flex-col animate-fade-in hover-scale" style={{ animationDelay: `${index * 100}ms` }}>
-              <CardHeader>
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-lg">{polla.nombre}</CardTitle>
-                  <Badge variant="outline">{fmtMoney(polla.monto)}</Badge>
-                </div>
-                {polla.descripcion && (
-                  <CardDescription>{polla.descripcion}</CardDescription>
-                )}
-              </CardHeader>
-              <CardContent className="flex-1 space-y-4">
-                {/* Stats */}
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="text-center p-3 bg-muted/50 rounded-lg">
-                    <div className="text-xl font-bold text-primary">
-                      {fmtMoney(polla.totalAcumulado)}
+        {/* SABALO */}
+        {isSabalo && (
+          <div className="grid gap-6 md:grid-cols-2">
+            {sabaloPollas.map((polla, index) => (
+              <Card key={polla.id} className="flex flex-col animate-fade-in hover-scale" style={{ animationDelay: `${index * 100}ms` }}>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-lg">{polla.nombre}</CardTitle>
+                    <Badge variant="outline">{fmtMoney(polla.monto)} / pescador</Badge>
+                  </div>
+                  {polla.descripcion && <CardDescription>{polla.descripcion}</CardDescription>}
+                </CardHeader>
+                <CardContent className="flex-1 space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="text-center p-3 bg-muted/50 rounded-lg">
+                      <div className="text-xl font-bold text-primary">{fmtMoney(polla.totalAcumulado)}</div>
+                      <div className="text-xs text-muted-foreground">Bolsa total</div>
                     </div>
-                    <div className="text-xs text-muted-foreground">Acumulado</div>
+                    <div className="text-center p-3 bg-muted/50 rounded-lg">
+                      <div className="text-xl font-bold">{polla.inscritosCount}</div>
+                      <div className="text-xs text-muted-foreground">Inscritos</div>
+                    </div>
                   </div>
-                  <div className="text-center p-3 bg-muted/50 rounded-lg">
-                    <div className="text-xl font-bold">{polla.equiposCount}</div>
-                    <div className="text-xs text-muted-foreground">Equipos</div>
-                  </div>
-                </div>
 
-                {/* Leaderboard Rankings - Mostrar TODOS los equipos inscritos */}
-                <div className="space-y-2">
-                  <h4 className="text-sm font-medium flex items-center gap-1">
-                    <Trophy className="h-4 w-4" />
-                    Ranking
-                  </h4>
-                  {polla.rankings.length > 0 ? (
-                    <div className="max-h-80 overflow-y-auto space-y-2">
-                      {polla.rankings.map((team, idx) => (
-                        <div 
-                          key={team.equipoId} 
-                          className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${
-                            idx < 3 
-                              ? "bg-gradient-to-r from-muted/80 to-muted/30 border border-muted-foreground/10" 
-                              : "bg-muted/30 hover:bg-muted/50"
-                          }`}
-                        >
-                          {/* Rank */}
-                          <div className="flex-shrink-0">
-                            {getRankBadge(idx + 1)}
-                          </div>
-                          
-                          {/* Avatar */}
-                          <TeamAvatar
-                            logoUrl={team.logo_url}
-                            teamName={team.nombre}
-                            size="sm"
-                            showBorder={idx < 3}
-                            rank={idx + 1}
-                          />
-                          
-                          {/* Team Info */}
-                          <div className="flex-1 min-w-0">
-                            <p className="font-medium text-sm truncate">{team.nombre}</p>
-                            <p className="text-xs text-muted-foreground truncate">{team.capitan}</p>
-                          </div>
-                          
-                          {/* Points & Catches */}
-                          <div className="text-right flex-shrink-0">
-                            <p className="font-bold text-primary">{team.puntos}</p>
-                            <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end">
-                              <Fish className="h-3 w-3" />
-                              {team.capturas}
-                            </p>
-                          </div>
-                        </div>
-                      ))}
+                  {polla.desierta ? (
+                    <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm space-y-1">
+                      <div className="flex items-center gap-2 font-medium text-destructive">
+                        <AlertTriangle className="h-4 w-4" />
+                        Polla declarada desierta
+                      </div>
+                      <p className="text-muted-foreground">
+                        Se reintegra el 90% a cada inscrito: <strong>{fmtMoney(polla.reintegroPorInscrito)}</strong>.
+                      </p>
                     </div>
                   ) : (
-                    <div className="text-center py-4 text-muted-foreground text-sm">
-                      Sin equipos inscritos
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                    <Tabs defaultValue="dia1">
+                      <TabsList className="grid w-full grid-cols-3">
+                        <TabsTrigger value="dia1">Día 1</TabsTrigger>
+                        <TabsTrigger value="dia2">Día 2</TabsTrigger>
+                        <TabsTrigger value="general">General</TabsTrigger>
+                      </TabsList>
 
-        {pollasLeaderboards.length === 0 && (
-          <Card className="py-12 text-center animate-fade-in">
-            <Trophy className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
-            <h3 className="text-lg font-medium">No hay pollas activas</h3>
-            <p className="text-muted-foreground">
-              Las pollas aparecerán aquí cuando estén disponibles.
-            </p>
-          </Card>
+                      <TabsContent value="dia1">
+                        <DayPanel day={polla.dia1} fmtMoney={fmtMoney} getRankBadge={getRankBadge} />
+                      </TabsContent>
+                      <TabsContent value="dia2">
+                        <DayPanel day={polla.dia2} fmtMoney={fmtMoney} getRankBadge={getRankBadge} />
+                      </TabsContent>
+                      <TabsContent value="general">
+                        <GeneralPanel rankings={polla.general} getRankBadge={getRankBadge} />
+                      </TabsContent>
+                    </Tabs>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+
+            {sabaloPollas.length === 0 && (
+              <Card className="py-12 text-center animate-fade-in md:col-span-2">
+                <Trophy className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                <h3 className="text-lg font-medium">No hay pollas activas</h3>
+                <p className="text-muted-foreground">
+                  Las pollas aparecerán aquí cuando estén disponibles.
+                </p>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* MARLIN / OTRAS (UI previa por equipos) */}
+        {!isSabalo && (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {pollasLeaderboards.map((polla, index) => (
+              <Card key={polla.id} className="flex flex-col animate-fade-in hover-scale" style={{ animationDelay: `${index * 100}ms` }}>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-lg">{polla.nombre}</CardTitle>
+                    <Badge variant="outline">{fmtMoney(polla.monto)}</Badge>
+                  </div>
+                  {polla.descripcion && <CardDescription>{polla.descripcion}</CardDescription>}
+                </CardHeader>
+                <CardContent className="flex-1 space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="text-center p-3 bg-muted/50 rounded-lg">
+                      <div className="text-xl font-bold text-primary">{fmtMoney(polla.totalAcumulado)}</div>
+                      <div className="text-xs text-muted-foreground">Acumulado</div>
+                    </div>
+                    <div className="text-center p-3 bg-muted/50 rounded-lg">
+                      <div className="text-xl font-bold">{polla.equiposCount}</div>
+                      <div className="text-xs text-muted-foreground">Equipos</div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <h4 className="text-sm font-medium flex items-center gap-1">
+                      <Trophy className="h-4 w-4" />
+                      Ranking
+                    </h4>
+                    {polla.rankings.length > 0 ? (
+                      <div className="max-h-80 overflow-y-auto space-y-2">
+                        {polla.rankings.map((team, idx) => (
+                          <div
+                            key={team.equipoId}
+                            className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${
+                              idx < 3
+                                ? "bg-gradient-to-r from-muted/80 to-muted/30 border border-muted-foreground/10"
+                                : "bg-muted/30 hover:bg-muted/50"
+                            }`}
+                          >
+                            <div className="flex-shrink-0">{getRankBadge(idx + 1)}</div>
+                            <TeamAvatar
+                              logoUrl={team.logo_url}
+                              teamName={team.nombre}
+                              size="sm"
+                              showBorder={idx < 3}
+                              rank={idx + 1}
+                            />
+                            <div className="flex-1 min-w-0">
+                              <p className="font-medium text-sm truncate">{team.nombre}</p>
+                              <p className="text-xs text-muted-foreground truncate">{team.capitan}</p>
+                            </div>
+                            <div className="text-right flex-shrink-0">
+                              <p className="font-bold text-primary">{team.puntos}</p>
+                              <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end">
+                                <Fish className="h-3 w-3" />
+                                {team.capturas}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-center py-4 text-muted-foreground text-sm">
+                        Sin equipos inscritos
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+
+            {pollasLeaderboards.length === 0 && (
+              <Card className="py-12 text-center animate-fade-in md:col-span-2 lg:col-span-3">
+                <Trophy className="h-12 w-12 mx-auto text-muted-foreground mb-4" />
+                <h3 className="text-lg font-medium">No hay pollas activas</h3>
+                <p className="text-muted-foreground">
+                  Las pollas aparecerán aquí cuando estén disponibles.
+                </p>
+              </Card>
+            )}
+          </div>
         )}
       </div>
     </Layout>
   );
 };
+
+// ===== Subcomponentes Sábalo =====
+
+function DayPanel({
+  day,
+  fmtMoney,
+  getRankBadge,
+}: {
+  day: SabaloDay;
+  fmtMoney: (c: number) => string;
+  getRankBadge: (r: number) => JSX.Element;
+}) {
+  return (
+    <div className="space-y-3 pt-2">
+      <div className="flex items-center justify-between">
+        <div className="text-xs text-muted-foreground">{day.label}</div>
+        <div className="text-right">
+          <div className="text-lg font-bold text-primary">{fmtMoney(day.bolsaCents)}</div>
+          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Bolsa</div>
+        </div>
+      </div>
+
+      {day.state === "DESIERTO_TRASLADADO" && (
+        <div className="rounded-md border border-warning/40 bg-warning/10 p-2 text-xs flex items-center gap-2">
+          <AlertTriangle className="h-3 w-3" />
+          Día desierto — bolsa trasladada al siguiente día.
+        </div>
+      )}
+      {day.state === "DESIERTO_FINAL" && (
+        <div className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs flex items-center gap-2">
+          <AlertTriangle className="h-3 w-3" />
+          Día sin ganador.
+        </div>
+      )}
+
+      <RankingList rankings={day.rankings} getRankBadge={getRankBadge} emptyText="Sin capturas en este día" />
+    </div>
+  );
+}
+
+function GeneralPanel({
+  rankings,
+  getRankBadge,
+}: {
+  rankings: PescadorRanking[];
+  getRankBadge: (r: number) => JSX.Element;
+}) {
+  return (
+    <div className="space-y-2 pt-2">
+      <p className="text-xs text-muted-foreground">
+        Acumulado de ambos días — referencia, no determina la premiación.
+      </p>
+      <RankingList rankings={rankings} getRankBadge={getRankBadge} emptyText="Sin capturas registradas" />
+    </div>
+  );
+}
+
+function RankingList({
+  rankings,
+  getRankBadge,
+  emptyText,
+}: {
+  rankings: PescadorRanking[];
+  getRankBadge: (r: number) => JSX.Element;
+  emptyText: string;
+}) {
+  if (rankings.length === 0) {
+    return <div className="text-center py-4 text-muted-foreground text-sm">{emptyText}</div>;
+  }
+  return (
+    <div className="max-h-72 overflow-y-auto space-y-2">
+      {rankings.map((p, idx) => (
+        <div
+          key={p.participanteId}
+          className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${
+            idx < 3
+              ? "bg-gradient-to-r from-muted/80 to-muted/30 border border-muted-foreground/10"
+              : "bg-muted/30 hover:bg-muted/50"
+          }`}
+        >
+          <div className="flex-shrink-0">{getRankBadge(idx + 1)}</div>
+          <div className="flex-1 min-w-0">
+            <p className="font-medium text-sm truncate">{p.nombre}</p>
+            {p.equipoNombre && (
+              <p className="text-xs text-muted-foreground truncate">{p.equipoNombre}</p>
+            )}
+          </div>
+          <div className="text-right flex-shrink-0">
+            <p className="font-bold text-primary">{p.puntos}</p>
+            <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end">
+              <Fish className="h-3 w-3" />
+              {p.capturas}
+            </p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export default Pollas;
