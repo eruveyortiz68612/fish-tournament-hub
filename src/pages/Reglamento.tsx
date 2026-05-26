@@ -276,7 +276,7 @@ const Reglamento = () => {
                     </div>
                     <div className="flex items-start gap-2">
                       <Badge variant="outline" className="shrink-0">Polla</Badge>
-                      <span>$4,000 — bolsa acumulada por día</span>
+                      <span>$4,000 — bolsa repartida 50% día 1 / 50% día 2. Si el día 1 queda desierto, su bolsa pasa al día 2. Si la polla queda desierta, se reintegra el 90% a los inscritos.</span>
                     </div>
                   </CardContent>
                 </Card>
