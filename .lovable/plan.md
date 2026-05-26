@@ -1,16 +1,20 @@
-## Quitar obligatoriedad del permiso de pesca en inscripción
+## Quitar terminología "Equipo" en modalidad Sábalo
 
-### Cambios en `src/components/inscripcion/EquipoForm.tsx`
+En Sábalo la pesca es individual. El formulario ya pide "Nombre del Pescador" (no "Nombre del Equipo"), pero la pantalla de **Resumen de Inscripción** todavía muestra "Datos del Equipo" y la etiqueta "Capitán". Hay que ajustar esa pantalla para usar la terminología de pescador cuando la modalidad es Sábalo.
 
-1. **Quitar validación de archivo en submit**: eliminar el bloque `if (!isJunior && !permisoFile)` que impide avanzar sin subir el permiso.
+### Cambios
 
-2. **Actualizar etiqueta visual del campo**: cambiar el label de `"Permiso de Pesca (PDF o imagen) *"` a `"Permiso de Pesca (PDF o imagen, opcional)"` para no-junior.
+**1. `src/components/inscripcion/ResumenInscripcion.tsx`**
+- Añadir prop opcional `modalidadTorneo?: 'MARLIN' | 'JUNIOR' | 'SABALO'`.
+- Cuando `modalidadTorneo === 'SABALO'`:
+  - Título de la sección: `"Datos del Pescador"` en lugar de `"Datos del Equipo"`.
+  - Ocultar la línea de "Capitán" (en Sábalo no aplica; el pescador es el mismo nombre).
+  - Mantener Nombre, Contacto, Permiso y Vigencia.
 
-### No requiere cambios en backend
-- La tabla `equipos` tiene `permiso_num` y `permiso_vigencia` como `NOT NULL`, pero el código en `Inscripcion.tsx` ya inserta valores por defecto (`'N/A'` y fecha actual) cuando no hay datos.
-- El campo `permiso_foto_url` ya es nullable.
+**2. `src/pages/Inscripcion.tsx`**
+- Pasar `modalidadTorneo={(torneoActivo as any)?.modalidad}` al `<ResumenInscripcion />` en la rama no-Junior.
 
-### Campos que se mantienen igual
-- `embarcacion`: sigue siendo requerido
-- `permisoVigencia`: sigue siendo requerido en el formulario
-- `permisoNum`: sigue siendo opcional (se precarga del PDF o el usuario lo captura manualmente)
+### Lo que NO cambia
+- El formulario `EquipoForm` ya muestra "Datos del Pescador" / "Nombre del Pescador" para Sábalo — no se toca.
+- El stepper ya muestra "Pescador" para Sábalo — no se toca.
+- La tabla `equipos` en backend se mantiene igual; internamente seguimos guardando el registro como un "equipo" de una sola persona (el nombre se prefija con `"Sábalo - "`). Esto es solo un cambio de UI/copy, no de modelo de datos.

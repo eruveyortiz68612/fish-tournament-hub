@@ -18,6 +18,7 @@ interface ResumenInscripcionProps {
   torneo: any;
   precioVigente?: PrecioEscalonado | null;
   metodoPago?: "stripe" | "transferencia" | null;
+  modalidadTorneo?: 'MARLIN' | 'JUNIOR' | 'SABALO';
   onBack: () => void;
   onSubmit: () => void;
   loading: boolean;
@@ -30,10 +31,12 @@ export function ResumenInscripcion({
   torneo,
   precioVigente,
   metodoPago,
+  modalidadTorneo,
   onBack,
   onSubmit,
   loading,
 }: ResumenInscripcionProps) {
+  const isSabalo = modalidadTorneo === 'SABALO';
   const totalPollas = pollas.reduce((sum, p) => sum + p.monto, 0);
   const costoInscripcion = precioVigente?.monto || torneo?.costo_inscripcion || 200000;
   const precioBase = torneo?.costo_inscripcion || 200000;
