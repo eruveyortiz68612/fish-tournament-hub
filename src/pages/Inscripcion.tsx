@@ -1168,6 +1168,7 @@ export default function Inscripcion() {
               pollas={pollasDisponibles.filter(p => pollasSeleccionadas.includes(p.id))}
               torneo={torneoActivo}
               precioVigente={precioVigente}
+              modalidadTorneo={(torneoActivo as any)?.modalidad}
               onBack={() => setCurrentStep("pollas")}
               onSubmit={handleResumenContinue}
               loading={loading}
