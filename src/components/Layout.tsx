@@ -100,7 +100,7 @@ const Layout = ({ children }: LayoutProps) => {
                 Inscripción
               </Link>
             )}
-            {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ") || hasRole("OPERACIONES")) && (
+            {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ") || hasRole("OPERACIONES") || hasRole("MARKETING")) && (
               <Link to="/equipos" className="text-sm font-medium hover:text-primary transition-colors">
                 <Users className="inline h-4 w-4 mr-1" />
                 Equipos
