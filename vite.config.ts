@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => ({
       injectRegister: false, // we handle registration in main.tsx
       workbox: {
         skipWaiting: false,
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         clientsClaim: false,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2}"],
         navigateFallback: "index.html",
