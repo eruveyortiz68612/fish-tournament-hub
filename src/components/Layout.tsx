@@ -178,7 +178,7 @@ const Layout = ({ children }: LayoutProps) => {
                       Inscripción
                     </MobileNavLink>
                   )}
-                  {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ") || hasRole("OPERACIONES")) && (
+                  {(hasRole("ADMIN") || hasRole("FINANZAS") || hasRole("JUEZ") || hasRole("OPERACIONES") || hasRole("MARKETING")) && (
                     <MobileNavLink to="/equipos" icon={Users}>
                       Equipos
                     </MobileNavLink>
