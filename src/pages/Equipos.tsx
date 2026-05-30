@@ -244,7 +244,7 @@ const Equipos = () => {
         .select("role")
         .eq("user_id", user.id);
 
-      const allowedRoles = ["ADMIN", "FINANZAS", "JUEZ"];
+      const allowedRoles = ["ADMIN", "FINANZAS", "JUEZ", "OPERACIONES", "MARKETING"];
       const userHasAccess = roles?.some(r => allowedRoles.includes(r.role));
 
       if (!userHasAccess) {
