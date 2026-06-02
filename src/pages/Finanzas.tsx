@@ -44,6 +44,8 @@ const Finanzas = () => {
   const [torneos, setTorneos] = useState<any[]>([]);
   const [torneosActivos, setTorneosActivos] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [ingresosPage, setIngresosPage] = useState(1);
+  const INGRESOS_PER_PAGE = 20;
   const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   
   // Dialog states
