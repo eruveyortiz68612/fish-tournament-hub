@@ -55,6 +55,15 @@ serve(async (req) => {
       });
     }
 
+    // Require FINANZAS or ADMIN role
+    const adminCheck = createClient(supabaseUrl, supabaseKey);
+    const { data: roles } = await adminCheck.from('user_roles').select('role').eq('user_id', claimsData.claims.sub as string);
+    if (!roles?.some((r: { role: string }) => r.role === 'ADMIN' || r.role === 'FINANZAS')) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), {
+        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { cuenta_bancaria_id } = await req.json();
 
     // Call STP SOAP API
