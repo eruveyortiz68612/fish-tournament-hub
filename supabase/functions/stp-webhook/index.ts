@@ -11,6 +11,21 @@ serve(async (req) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
+  // Authenticate webhook via shared secret. STP must be configured to send
+  // this header. Without it, any actor could inject fake bank notifications.
+  const expectedSecret = Deno.env.get("STP_WEBHOOK_SECRET");
+  const providedSecret =
+    req.headers.get("x-stp-webhook-secret") ??
+    req.headers.get("x-webhook-secret");
+  if (!expectedSecret || providedSecret !== expectedSecret) {
+    console.warn("STP webhook unauthorized: missing or invalid secret");
+    return new Response(
+      JSON.stringify({ error: "Unauthorized" }),
+      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+    );
+  }
+
+
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
