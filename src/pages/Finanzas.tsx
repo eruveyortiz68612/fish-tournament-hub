@@ -938,7 +938,7 @@ const Finanzas = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {ingresos.slice(0, 20).map((ingreso) => {
+                    {ingresos.slice((ingresosPage - 1) * INGRESOS_PER_PAGE, ingresosPage * INGRESOS_PER_PAGE).map((ingreso) => {
                       const refundInfo = ingreso.referencia ? reembolsosMap[ingreso.referencia] : undefined;
                       const isRefunded = !!ingreso.reembolsado_at;
                       const refundStatus = refundInfo?.status;
