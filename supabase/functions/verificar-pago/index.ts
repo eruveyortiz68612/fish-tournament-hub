@@ -32,6 +32,13 @@ serve(async (req) => {
     // Verificar el estado de la sesión de Stripe
     const session = await stripe.checkout.sessions.retrieve(sessionId);
 
+    // Bind the Stripe session to the inscripcion to prevent reuse of a paid
+    // session against a different team's inscription.
+    const sessionInscripcionId = session.metadata?.inscripcion_id;
+    if (!sessionInscripcionId || sessionInscripcionId !== inscripcionId) {
+      throw new Error("La sesión de pago no corresponde a esta inscripción");
+    }
+
     if (session.payment_status !== "paid") {
       throw new Error("El pago no ha sido completado");
     }
