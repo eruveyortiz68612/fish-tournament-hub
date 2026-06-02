@@ -1074,6 +1074,39 @@ const Finanzas = () => {
                     })}
                   </TableBody>
                 </Table>
+                {ingresos.length > INGRESOS_PER_PAGE && (() => {
+                  const totalPages = Math.ceil(ingresos.length / INGRESOS_PER_PAGE);
+                  const start = (ingresosPage - 1) * INGRESOS_PER_PAGE + 1;
+                  const end = Math.min(ingresosPage * INGRESOS_PER_PAGE, ingresos.length);
+                  return (
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4">
+                      <p className="text-sm text-muted-foreground">
+                        Mostrando {start}–{end} de {ingresos.length} ingresos
+                      </p>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setIngresosPage((p) => Math.max(1, p - 1))}
+                          disabled={ingresosPage === 1}
+                        >
+                          Anterior
+                        </Button>
+                        <span className="text-sm">
+                          Página {ingresosPage} de {totalPages}
+                        </span>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setIngresosPage((p) => Math.min(totalPages, p + 1))}
+                          disabled={ingresosPage === totalPages}
+                        >
+                          Siguiente
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </CardContent>
             </Card>
           </TabsContent>
