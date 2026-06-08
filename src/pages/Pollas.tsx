@@ -587,7 +587,8 @@ const Pollas = () => {
             {torneoActivo && (
               <p className="text-muted-foreground">
                 {torneoActivo.nombre}
-                {isSabalo && " · Bolsa repartida 50% día 1 / 50% día 2"}
+                {isSabalo && " · Bolsa a repartir = 90% del total (10% comisión de manejo) · 50% día 1 / 50% día 2"}
+                {!isSabalo && " · Bolsa a repartir = 90% del total (10% comisión de manejo)"}
               </p>
             )}
           </div>
