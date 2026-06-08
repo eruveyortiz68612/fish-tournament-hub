@@ -499,10 +499,11 @@ const Pollas = () => {
   const totalGeneral = isSabalo
     ? sabaloPollas.reduce((s, p) => s + p.totalAcumulado, 0)
     : pollasLeaderboards.reduce((s, p) => s + p.totalAcumulado, 0);
+  const totalRepartir = Math.floor(totalGeneral * 0.9);
   const pollasCount = isSabalo ? sabaloPollas.length : pollasLeaderboards.length;
   const participantesUnicos = isSabalo
-    ? new Set(sabaloPollas.flatMap(p => p.general.map(r => r.participanteId))).size
-    : new Set(pollasLeaderboards.flatMap(p => p.rankings.map(r => r.equipoId))).size;
+    ? sabaloPollas.reduce((s, p) => s + p.inscritos.length, 0)
+    : pollasLeaderboards.reduce((s, p) => s + p.inscritos.length, 0);
 
   const getMedalColor = (rank: number) => {
     switch (rank) {
