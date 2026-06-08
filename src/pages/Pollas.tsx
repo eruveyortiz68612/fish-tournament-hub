@@ -765,25 +765,32 @@ const Pollas = () => {
                   {polla.descripcion && <CardDescription>{polla.descripcion}</CardDescription>}
                 </CardHeader>
                 <CardContent className="flex-1 space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="text-center p-3 bg-muted/50 rounded-lg">
-                      <div className="text-xl font-bold text-primary">{fmtMoney(polla.totalAcumulado)}</div>
-                      <div className="text-xs text-muted-foreground">Acumulado</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="text-center p-2 bg-muted/50 rounded-lg">
+                      <div className="text-base font-bold">{fmtMoney(polla.totalAcumulado)}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Bolsa total</div>
                     </div>
-                    <div className="text-center p-3 bg-muted/50 rounded-lg">
-                      <div className="text-xl font-bold">{polla.equiposCount}</div>
-                      <div className="text-xs text-muted-foreground">Equipos</div>
+                    <div className="text-center p-2 bg-primary/10 rounded-lg border border-primary/30">
+                      <div className="text-base font-bold text-primary">{fmtMoney(polla.bolsaRepartir)}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">A repartir (90%)</div>
+                    </div>
+                    <div className="text-center p-2 bg-muted/50 rounded-lg">
+                      <div className="text-base font-bold">{polla.equiposCount}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Equipos</div>
                     </div>
                   </div>
+                  <p className="text-[10px] text-muted-foreground text-center -mt-2">
+                    Se descuenta el 10% por comisión de manejo (reglamento).
+                  </p>
 
                   <div className="space-y-2">
                     <h4 className="text-sm font-medium flex items-center gap-1">
                       <Trophy className="h-4 w-4" />
                       Ranking
                     </h4>
-                    {polla.rankings.length > 0 ? (
+                    {polla.rankings.length > 0 && polla.rankings.some(r => r.capturas > 0) ? (
                       <div className="max-h-80 overflow-y-auto space-y-2">
-                        {polla.rankings.map((team, idx) => (
+                        {polla.rankings.filter(r => r.capturas > 0).map((team, idx) => (
                           <div
                             key={team.equipoId}
                             className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${
@@ -816,10 +823,43 @@ const Pollas = () => {
                       </div>
                     ) : (
                       <div className="text-center py-4 text-muted-foreground text-sm">
-                        Sin equipos inscritos
+                        Sin capturas registradas aún
                       </div>
                     )}
                   </div>
+
+                  <details className="group rounded-lg border border-border/60 bg-muted/20">
+                    <summary className="cursor-pointer list-none p-3 flex items-center justify-between text-sm font-medium">
+                      <span className="flex items-center gap-2">
+                        <Users className="h-4 w-4" />
+                        Equipos inscritos ({polla.inscritos.length})
+                      </span>
+                      <span className="text-xs text-muted-foreground group-open:hidden">Mostrar</span>
+                      <span className="text-xs text-muted-foreground hidden group-open:inline">Ocultar</span>
+                    </summary>
+                    <div className="max-h-64 overflow-y-auto px-3 pb-3 space-y-1">
+                      {polla.inscritos.length === 0 ? (
+                        <div className="text-center py-2 text-xs text-muted-foreground">Sin inscritos</div>
+                      ) : (
+                        polla.inscritos.map(eq => {
+                          const rank = polla.rankings.find(r => r.equipoId === eq.equipoId);
+                          const sinCapturas = !rank || rank.capturas === 0;
+                          return (
+                            <div key={eq.equipoId} className="flex items-center gap-2 text-xs py-1 border-b border-border/30 last:border-0">
+                              <TeamAvatar logoUrl={eq.logo_url} teamName={eq.nombre} size="sm" />
+                              <div className="flex-1 min-w-0">
+                                <p className="font-medium truncate">{eq.nombre}</p>
+                                <p className="text-muted-foreground truncate">{eq.capitan}</p>
+                              </div>
+                              {sinCapturas && (
+                                <Badge variant="secondary" className="text-[10px]">Sin capturas</Badge>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </details>
                 </CardContent>
               </Card>
             ))}
