@@ -713,6 +713,29 @@ const Pollas = () => {
                       </TabsContent>
                     </Tabs>
                   )}
+
+                  <details className="group rounded-lg border border-border/60 bg-muted/20">
+                    <summary className="cursor-pointer list-none p-3 flex items-center justify-between text-sm font-medium">
+                      <span className="flex items-center gap-2">
+                        <Users className="h-4 w-4" />
+                        Pescadores inscritos ({polla.inscritos.length})
+                      </span>
+                      <span className="text-xs text-muted-foreground group-open:hidden">Mostrar</span>
+                      <span className="text-xs text-muted-foreground hidden group-open:inline">Ocultar</span>
+                    </summary>
+                    <div className="max-h-64 overflow-y-auto px-3 pb-3 space-y-1">
+                      {polla.inscritos.length === 0 ? (
+                        <div className="text-center py-2 text-xs text-muted-foreground">Sin inscritos</div>
+                      ) : (
+                        polla.inscritos.map(p => (
+                          <div key={p.participanteId} className="flex items-center justify-between text-xs py-1 border-b border-border/30 last:border-0">
+                            <span className="truncate font-medium">{p.nombre}</span>
+                            <span className="text-muted-foreground truncate ml-2">{p.equipoNombre}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </details>
                 </CardContent>
               </Card>
             ))}
