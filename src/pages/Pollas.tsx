@@ -443,6 +443,7 @@ const Pollas = () => {
         general: generalRankings,
         desierta,
         reintegroPorInscrito,
+        inscritos,
       };
     });
 
