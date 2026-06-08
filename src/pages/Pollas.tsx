@@ -666,16 +666,23 @@ const Pollas = () => {
                   {polla.descripcion && <CardDescription>{polla.descripcion}</CardDescription>}
                 </CardHeader>
                 <CardContent className="flex-1 space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="text-center p-3 bg-muted/50 rounded-lg">
-                      <div className="text-xl font-bold text-primary">{fmtMoney(polla.totalAcumulado)}</div>
-                      <div className="text-xs text-muted-foreground">Bolsa total</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="text-center p-2 bg-muted/50 rounded-lg">
+                      <div className="text-base font-bold">{fmtMoney(polla.totalAcumulado)}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Bolsa total</div>
                     </div>
-                    <div className="text-center p-3 bg-muted/50 rounded-lg">
-                      <div className="text-xl font-bold">{polla.inscritosCount}</div>
-                      <div className="text-xs text-muted-foreground">Inscritos</div>
+                    <div className="text-center p-2 bg-primary/10 rounded-lg border border-primary/30">
+                      <div className="text-base font-bold text-primary">{fmtMoney(polla.bolsaRepartir)}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">A repartir (90%)</div>
+                    </div>
+                    <div className="text-center p-2 bg-muted/50 rounded-lg">
+                      <div className="text-base font-bold">{polla.inscritosCount}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Inscritos</div>
                     </div>
                   </div>
+                  <p className="text-[10px] text-muted-foreground text-center -mt-2">
+                    Se descuenta el 10% por comisión de manejo (reglamento).
+                  </p>
 
                   {polla.desierta ? (
                     <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm space-y-1">
