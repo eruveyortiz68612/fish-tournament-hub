@@ -20,14 +20,23 @@ interface TeamRanking {
   capturas: number;
 }
 
+interface EquipoInscrito {
+  equipoId: string;
+  nombre: string;
+  capitan: string;
+  logo_url: string | null;
+}
+
 interface PollaLeaderboard {
   id: string;
   nombre: string;
   descripcion: string | null;
   monto: number;
   totalAcumulado: number;
+  bolsaRepartir: number;
   equiposCount: number;
   rankings: TeamRanking[];
+  inscritos: EquipoInscrito[];
 }
 
 interface PescadorRanking {
@@ -47,18 +56,26 @@ interface SabaloDay {
   label: string;
 }
 
+interface PescadorInscrito {
+  participanteId: string;
+  nombre: string;
+  equipoNombre: string;
+}
+
 interface SabaloPollaLeaderboard {
   id: string;
   nombre: string;
   descripcion: string | null;
   monto: number;
   totalAcumulado: number;
+  bolsaRepartir: number;
   inscritosCount: number;
   dia1: SabaloDay;
   dia2: SabaloDay;
   general: PescadorRanking[];
   desierta: boolean;
   reintegroPorInscrito: number;
+  inscritos: PescadorInscrito[];
 }
 
 // ===== Filtros de especies para Marlín =====
@@ -225,12 +242,22 @@ const Pollas = () => {
       );
 
       const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
+      const bolsaRepartir = Math.floor(totalAcumulado * 0.9);
       const speciesFilter = getSpeciesFilter(polla.nombre);
       const equiposMap = new Map<string, TeamRanking>();
+      const inscritosMap = new Map<string, EquipoInscrito>();
 
       inscripcionesPolla.forEach(ip => {
         const equipo = ip.inscripcion?.equipo;
         if (!equipo) return;
+        if (!inscritosMap.has(equipo.id)) {
+          inscritosMap.set(equipo.id, {
+            equipoId: equipo.id,
+            nombre: equipo.nombre || "Equipo",
+            capitan: equipo.capitan || "Sin capitán",
+            logo_url: equipo.logo_url || null,
+          });
+        }
         if (equiposMap.has(equipo.id)) return;
         const capturasEquipo = (capturas || []).filter(c =>
           c.equipo_id === equipo.id && speciesFilter(c.especie)
@@ -246,6 +273,7 @@ const Pollas = () => {
       });
 
       const rankings = Array.from(equiposMap.values()).sort((a, b) => b.puntos - a.puntos);
+      const inscritos = Array.from(inscritosMap.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
 
       return {
         id: polla.id,
@@ -253,8 +281,10 @@ const Pollas = () => {
         descripcion: polla.descripcion,
         monto: polla.monto,
         totalAcumulado,
-        equiposCount: rankings.length,
+        bolsaRepartir,
+        equiposCount: inscritos.length,
         rankings,
+        inscritos,
       };
     });
 
@@ -308,12 +338,25 @@ const Pollas = () => {
         ip.inscripcion?.estado_pago === "PAGADO"
       );
       const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
+      const bolsaRepartir = Math.floor(totalAcumulado * 0.9);
       const inscritosCount = inscripcionesPolla.length;
 
       // Set de equipos elegibles (los inscritos a esta polla)
       const equiposElegibles = new Set<string>(
         inscripcionesPolla.map(ip => ip.inscripcion?.equipo_id).filter(Boolean)
       );
+
+      // Lista de pescadores inscritos (todos los participantes de los equipos inscritos)
+      const inscritos: PescadorInscrito[] = (participantes || [])
+        .filter(p => equiposElegibles.has(p.equipo_id))
+        .map(p => ({
+          participanteId: p.id,
+          nombre: p.nombre,
+          equipoNombre: equipoNameById.get(p.equipo_id) || "",
+        }))
+        .sort((a, b) =>
+          a.equipoNombre.localeCompare(b.equipoNombre) || a.nombre.localeCompare(b.nombre)
+        );
 
       // Helper: arma ranking por participante a partir de capturas filtradas por fecha
       const buildRanking = (filterFn: (capDate: string | null) => boolean): PescadorRanking[] => {
@@ -351,15 +394,16 @@ const Pollas = () => {
       const dia1Tieneganador = dia1Rankings.some(r => r.puntos > 0);
       const dia2Tieneganador = dia2Rankings.some(r => r.puntos > 0);
 
-      let dia1Bolsa = Math.floor(totalAcumulado * 0.5);
-      let dia2Bolsa = totalAcumulado - dia1Bolsa;
+      // Bolsas calculadas sobre la bolsa a repartir (90%), no sobre el total
+      let dia1Bolsa = Math.floor(bolsaRepartir * 0.5);
+      let dia2Bolsa = bolsaRepartir - dia1Bolsa;
       let dia1State: SabaloDayState = "ACTIVO";
       let dia2State: SabaloDayState = "ACTIVO";
 
       // Si día 1 cerró sin ganador → su bolsa pasa al día 2
       if (dia1Closed && !dia1Tieneganador) {
         dia1State = "DESIERTO_TRASLADADO";
-        dia2Bolsa = totalAcumulado;
+        dia2Bolsa = bolsaRepartir;
         dia1Bolsa = 0;
       }
 
@@ -373,7 +417,7 @@ const Pollas = () => {
       }
 
       const reintegroPorInscrito = desierta && inscritosCount > 0
-        ? Math.floor((totalAcumulado * 0.9) / inscritosCount)
+        ? Math.floor(bolsaRepartir / inscritosCount)
         : 0;
 
       return {
@@ -382,6 +426,7 @@ const Pollas = () => {
         descripcion: polla.descripcion,
         monto: polla.monto,
         totalAcumulado,
+        bolsaRepartir,
         inscritosCount,
         dia1: {
           rankings: dia1Rankings,
@@ -398,6 +443,7 @@ const Pollas = () => {
         general: generalRankings,
         desierta,
         reintegroPorInscrito,
+        inscritos,
       };
     });
 
@@ -453,10 +499,11 @@ const Pollas = () => {
   const totalGeneral = isSabalo
     ? sabaloPollas.reduce((s, p) => s + p.totalAcumulado, 0)
     : pollasLeaderboards.reduce((s, p) => s + p.totalAcumulado, 0);
+  const totalRepartir = Math.floor(totalGeneral * 0.9);
   const pollasCount = isSabalo ? sabaloPollas.length : pollasLeaderboards.length;
   const participantesUnicos = isSabalo
-    ? new Set(sabaloPollas.flatMap(p => p.general.map(r => r.participanteId))).size
-    : new Set(pollasLeaderboards.flatMap(p => p.rankings.map(r => r.equipoId))).size;
+    ? sabaloPollas.reduce((s, p) => s + p.inscritos.length, 0)
+    : pollasLeaderboards.reduce((s, p) => s + p.inscritos.length, 0);
 
   const getMedalColor = (rank: number) => {
     switch (rank) {
@@ -540,7 +587,8 @@ const Pollas = () => {
             {torneoActivo && (
               <p className="text-muted-foreground">
                 {torneoActivo.nombre}
-                {isSabalo && " · Bolsa repartida 50% día 1 / 50% día 2"}
+                {isSabalo && " · Bolsa a repartir = 90% del total (10% comisión de manejo) · 50% día 1 / 50% día 2"}
+                {!isSabalo && " · Bolsa a repartir = 90% del total (10% comisión de manejo)"}
               </p>
             )}
           </div>
@@ -567,12 +615,14 @@ const Pollas = () => {
         <div className="grid gap-4 md:grid-cols-3 animate-fade-in">
           <Card className="hover-scale">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Acumulado</CardTitle>
+              <CardTitle className="text-sm font-medium">Bolsa total / a repartir</CardTitle>
               <DollarSign className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-primary">{fmtMoney(totalGeneral)}</div>
-              <p className="text-xs text-muted-foreground">Suma de todas las pollas</p>
+              <div className="text-2xl font-bold text-primary">{fmtMoney(totalRepartir)}</div>
+              <p className="text-xs text-muted-foreground">
+                Total {fmtMoney(totalGeneral)} · 10% comisión de manejo
+              </p>
             </CardContent>
           </Card>
 
@@ -590,14 +640,14 @@ const Pollas = () => {
           <Card className="hover-scale">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium">
-                {isSabalo ? "Pescadores Compitiendo" : "Equipos Compitiendo"}
+                {isSabalo ? "Pescadores Inscritos" : "Equipos Inscritos"}
               </CardTitle>
               <Users className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{participantesUnicos}</div>
               <p className="text-xs text-muted-foreground">
-                {isSabalo ? "Con capturas publicadas" : "Equipos en pollas activas"}
+                Pagaron polla (todos los inscritos)
               </p>
             </CardContent>
           </Card>
@@ -616,16 +666,23 @@ const Pollas = () => {
                   {polla.descripcion && <CardDescription>{polla.descripcion}</CardDescription>}
                 </CardHeader>
                 <CardContent className="flex-1 space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="text-center p-3 bg-muted/50 rounded-lg">
-                      <div className="text-xl font-bold text-primary">{fmtMoney(polla.totalAcumulado)}</div>
-                      <div className="text-xs text-muted-foreground">Bolsa total</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="text-center p-2 bg-muted/50 rounded-lg">
+                      <div className="text-base font-bold">{fmtMoney(polla.totalAcumulado)}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Bolsa total</div>
                     </div>
-                    <div className="text-center p-3 bg-muted/50 rounded-lg">
-                      <div className="text-xl font-bold">{polla.inscritosCount}</div>
-                      <div className="text-xs text-muted-foreground">Inscritos</div>
+                    <div className="text-center p-2 bg-primary/10 rounded-lg border border-primary/30">
+                      <div className="text-base font-bold text-primary">{fmtMoney(polla.bolsaRepartir)}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">A repartir (90%)</div>
+                    </div>
+                    <div className="text-center p-2 bg-muted/50 rounded-lg">
+                      <div className="text-base font-bold">{polla.inscritosCount}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Inscritos</div>
                     </div>
                   </div>
+                  <p className="text-[10px] text-muted-foreground text-center -mt-2">
+                    Se descuenta el 10% por comisión de manejo (reglamento).
+                  </p>
 
                   {polla.desierta ? (
                     <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm space-y-1">
@@ -656,6 +713,29 @@ const Pollas = () => {
                       </TabsContent>
                     </Tabs>
                   )}
+
+                  <details className="group rounded-lg border border-border/60 bg-muted/20">
+                    <summary className="cursor-pointer list-none p-3 flex items-center justify-between text-sm font-medium">
+                      <span className="flex items-center gap-2">
+                        <Users className="h-4 w-4" />
+                        Pescadores inscritos ({polla.inscritos.length})
+                      </span>
+                      <span className="text-xs text-muted-foreground group-open:hidden">Mostrar</span>
+                      <span className="text-xs text-muted-foreground hidden group-open:inline">Ocultar</span>
+                    </summary>
+                    <div className="max-h-64 overflow-y-auto px-3 pb-3 space-y-1">
+                      {polla.inscritos.length === 0 ? (
+                        <div className="text-center py-2 text-xs text-muted-foreground">Sin inscritos</div>
+                      ) : (
+                        polla.inscritos.map(p => (
+                          <div key={p.participanteId} className="flex items-center justify-between text-xs py-1 border-b border-border/30 last:border-0">
+                            <span className="truncate font-medium">{p.nombre}</span>
+                            <span className="text-muted-foreground truncate ml-2">{p.equipoNombre}</span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </details>
                 </CardContent>
               </Card>
             ))}
@@ -685,25 +765,32 @@ const Pollas = () => {
                   {polla.descripcion && <CardDescription>{polla.descripcion}</CardDescription>}
                 </CardHeader>
                 <CardContent className="flex-1 space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="text-center p-3 bg-muted/50 rounded-lg">
-                      <div className="text-xl font-bold text-primary">{fmtMoney(polla.totalAcumulado)}</div>
-                      <div className="text-xs text-muted-foreground">Acumulado</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="text-center p-2 bg-muted/50 rounded-lg">
+                      <div className="text-base font-bold">{fmtMoney(polla.totalAcumulado)}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Bolsa total</div>
                     </div>
-                    <div className="text-center p-3 bg-muted/50 rounded-lg">
-                      <div className="text-xl font-bold">{polla.equiposCount}</div>
-                      <div className="text-xs text-muted-foreground">Equipos</div>
+                    <div className="text-center p-2 bg-primary/10 rounded-lg border border-primary/30">
+                      <div className="text-base font-bold text-primary">{fmtMoney(polla.bolsaRepartir)}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">A repartir (90%)</div>
+                    </div>
+                    <div className="text-center p-2 bg-muted/50 rounded-lg">
+                      <div className="text-base font-bold">{polla.equiposCount}</div>
+                      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Equipos</div>
                     </div>
                   </div>
+                  <p className="text-[10px] text-muted-foreground text-center -mt-2">
+                    Se descuenta el 10% por comisión de manejo (reglamento).
+                  </p>
 
                   <div className="space-y-2">
                     <h4 className="text-sm font-medium flex items-center gap-1">
                       <Trophy className="h-4 w-4" />
                       Ranking
                     </h4>
-                    {polla.rankings.length > 0 ? (
+                    {polla.rankings.length > 0 && polla.rankings.some(r => r.capturas > 0) ? (
                       <div className="max-h-80 overflow-y-auto space-y-2">
-                        {polla.rankings.map((team, idx) => (
+                        {polla.rankings.filter(r => r.capturas > 0).map((team, idx) => (
                           <div
                             key={team.equipoId}
                             className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${
@@ -736,10 +823,43 @@ const Pollas = () => {
                       </div>
                     ) : (
                       <div className="text-center py-4 text-muted-foreground text-sm">
-                        Sin equipos inscritos
+                        Sin capturas registradas aún
                       </div>
                     )}
                   </div>
+
+                  <details className="group rounded-lg border border-border/60 bg-muted/20">
+                    <summary className="cursor-pointer list-none p-3 flex items-center justify-between text-sm font-medium">
+                      <span className="flex items-center gap-2">
+                        <Users className="h-4 w-4" />
+                        Equipos inscritos ({polla.inscritos.length})
+                      </span>
+                      <span className="text-xs text-muted-foreground group-open:hidden">Mostrar</span>
+                      <span className="text-xs text-muted-foreground hidden group-open:inline">Ocultar</span>
+                    </summary>
+                    <div className="max-h-64 overflow-y-auto px-3 pb-3 space-y-1">
+                      {polla.inscritos.length === 0 ? (
+                        <div className="text-center py-2 text-xs text-muted-foreground">Sin inscritos</div>
+                      ) : (
+                        polla.inscritos.map(eq => {
+                          const rank = polla.rankings.find(r => r.equipoId === eq.equipoId);
+                          const sinCapturas = !rank || rank.capturas === 0;
+                          return (
+                            <div key={eq.equipoId} className="flex items-center gap-2 text-xs py-1 border-b border-border/30 last:border-0">
+                              <TeamAvatar logoUrl={eq.logo_url} teamName={eq.nombre} size="sm" />
+                              <div className="flex-1 min-w-0">
+                                <p className="font-medium truncate">{eq.nombre}</p>
+                                <p className="text-muted-foreground truncate">{eq.capitan}</p>
+                              </div>
+                              {sinCapturas && (
+                                <Badge variant="secondary" className="text-[10px]">Sin capturas</Badge>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </details>
                 </CardContent>
               </Card>
             ))}
