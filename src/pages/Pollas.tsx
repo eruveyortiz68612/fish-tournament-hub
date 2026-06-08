@@ -615,12 +615,14 @@ const Pollas = () => {
         <div className="grid gap-4 md:grid-cols-3 animate-fade-in">
           <Card className="hover-scale">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Acumulado</CardTitle>
+              <CardTitle className="text-sm font-medium">Bolsa total / a repartir</CardTitle>
               <DollarSign className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-primary">{fmtMoney(totalGeneral)}</div>
-              <p className="text-xs text-muted-foreground">Suma de todas las pollas</p>
+              <div className="text-2xl font-bold text-primary">{fmtMoney(totalRepartir)}</div>
+              <p className="text-xs text-muted-foreground">
+                Total {fmtMoney(totalGeneral)} · 10% comisión de manejo
+              </p>
             </CardContent>
           </Card>
 
