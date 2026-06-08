@@ -338,12 +338,25 @@ const Pollas = () => {
         ip.inscripcion?.estado_pago === "PAGADO"
       );
       const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
+      const bolsaRepartir = Math.floor(totalAcumulado * 0.9);
       const inscritosCount = inscripcionesPolla.length;
 
       // Set de equipos elegibles (los inscritos a esta polla)
       const equiposElegibles = new Set<string>(
         inscripcionesPolla.map(ip => ip.inscripcion?.equipo_id).filter(Boolean)
       );
+
+      // Lista de pescadores inscritos (todos los participantes de los equipos inscritos)
+      const inscritos: PescadorInscrito[] = (participantes || [])
+        .filter(p => equiposElegibles.has(p.equipo_id))
+        .map(p => ({
+          participanteId: p.id,
+          nombre: p.nombre,
+          equipoNombre: equipoNameById.get(p.equipo_id) || "",
+        }))
+        .sort((a, b) =>
+          a.equipoNombre.localeCompare(b.equipoNombre) || a.nombre.localeCompare(b.nombre)
+        );
 
       // Helper: arma ranking por participante a partir de capturas filtradas por fecha
       const buildRanking = (filterFn: (capDate: string | null) => boolean): PescadorRanking[] => {
@@ -381,15 +394,16 @@ const Pollas = () => {
       const dia1Tieneganador = dia1Rankings.some(r => r.puntos > 0);
       const dia2Tieneganador = dia2Rankings.some(r => r.puntos > 0);
 
-      let dia1Bolsa = Math.floor(totalAcumulado * 0.5);
-      let dia2Bolsa = totalAcumulado - dia1Bolsa;
+      // Bolsas calculadas sobre la bolsa a repartir (90%), no sobre el total
+      let dia1Bolsa = Math.floor(bolsaRepartir * 0.5);
+      let dia2Bolsa = bolsaRepartir - dia1Bolsa;
       let dia1State: SabaloDayState = "ACTIVO";
       let dia2State: SabaloDayState = "ACTIVO";
 
       // Si día 1 cerró sin ganador → su bolsa pasa al día 2
       if (dia1Closed && !dia1Tieneganador) {
         dia1State = "DESIERTO_TRASLADADO";
-        dia2Bolsa = totalAcumulado;
+        dia2Bolsa = bolsaRepartir;
         dia1Bolsa = 0;
       }
 
@@ -403,7 +417,7 @@ const Pollas = () => {
       }
 
       const reintegroPorInscrito = desierta && inscritosCount > 0
-        ? Math.floor((totalAcumulado * 0.9) / inscritosCount)
+        ? Math.floor(bolsaRepartir / inscritosCount)
         : 0;
 
       return {
@@ -412,6 +426,7 @@ const Pollas = () => {
         descripcion: polla.descripcion,
         monto: polla.monto,
         totalAcumulado,
+        bolsaRepartir,
         inscritosCount,
         dia1: {
           rankings: dia1Rankings,
