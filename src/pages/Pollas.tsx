@@ -242,12 +242,22 @@ const Pollas = () => {
       );
 
       const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
+      const bolsaRepartir = Math.floor(totalAcumulado * 0.9);
       const speciesFilter = getSpeciesFilter(polla.nombre);
       const equiposMap = new Map<string, TeamRanking>();
+      const inscritosMap = new Map<string, EquipoInscrito>();
 
       inscripcionesPolla.forEach(ip => {
         const equipo = ip.inscripcion?.equipo;
         if (!equipo) return;
+        if (!inscritosMap.has(equipo.id)) {
+          inscritosMap.set(equipo.id, {
+            equipoId: equipo.id,
+            nombre: equipo.nombre || "Equipo",
+            capitan: equipo.capitan || "Sin capitán",
+            logo_url: equipo.logo_url || null,
+          });
+        }
         if (equiposMap.has(equipo.id)) return;
         const capturasEquipo = (capturas || []).filter(c =>
           c.equipo_id === equipo.id && speciesFilter(c.especie)
@@ -263,6 +273,7 @@ const Pollas = () => {
       });
 
       const rankings = Array.from(equiposMap.values()).sort((a, b) => b.puntos - a.puntos);
+      const inscritos = Array.from(inscritosMap.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
 
       return {
         id: polla.id,
@@ -270,8 +281,10 @@ const Pollas = () => {
         descripcion: polla.descripcion,
         monto: polla.monto,
         totalAcumulado,
-        equiposCount: rankings.length,
+        bolsaRepartir,
+        equiposCount: inscritos.length,
         rankings,
+        inscritos,
       };
     });
 
