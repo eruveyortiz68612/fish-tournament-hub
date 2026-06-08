@@ -56,18 +56,26 @@ interface SabaloDay {
   label: string;
 }
 
+interface PescadorInscrito {
+  participanteId: string;
+  nombre: string;
+  equipoNombre: string;
+}
+
 interface SabaloPollaLeaderboard {
   id: string;
   nombre: string;
   descripcion: string | null;
   monto: number;
   totalAcumulado: number;
+  bolsaRepartir: number;
   inscritosCount: number;
   dia1: SabaloDay;
   dia2: SabaloDay;
   general: PescadorRanking[];
   desierta: boolean;
   reintegroPorInscrito: number;
+  inscritos: PescadorInscrito[];
 }
 
 // ===== Filtros de especies para Marlín =====
