@@ -20,14 +20,23 @@ interface TeamRanking {
   capturas: number;
 }
 
+interface EquipoInscrito {
+  equipoId: string;
+  nombre: string;
+  capitan: string;
+  logo_url: string | null;
+}
+
 interface PollaLeaderboard {
   id: string;
   nombre: string;
   descripcion: string | null;
   monto: number;
   totalAcumulado: number;
+  bolsaRepartir: number;
   equiposCount: number;
   rankings: TeamRanking[];
+  inscritos: EquipoInscrito[];
 }
 
 interface PescadorRanking {
