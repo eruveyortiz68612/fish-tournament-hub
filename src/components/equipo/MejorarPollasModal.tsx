@@ -34,6 +34,7 @@ interface MejorarPollasModalProps {
   inscripcionId: string;
   pollasActuales: InscripcionPolla[];
   onSuccess: () => void;
+  pollaPreseleccionadaId?: string;
 }
 
 type PaymentMethod = "stripe" | "transferencia" | null;
