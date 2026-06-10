@@ -1,17 +1,15 @@
 ## Plan
 
-1. **Confirmar el origen del dato fantasma**
-   - La base ya no tiene una inscripción activa de Eruvey Ortiz en `inscripcion_pollas`.
-   - La función `get_pollas_inscritos` devuelve 5 inscritos, pero la vista muestra 6; eso apunta a caché offline/PWA sirviendo una respuesta vieja.
+Ocultar la opción **Registrar Captura** del menú de participantes cuando el torneo activo es de modalidad **SÁBALO**. No se modifica programación de capturas ni la ruta; solo se esconde el enlace en el menú (desktop y móvil).
 
-2. **Corregir el caché para datos de Pollas**
-   - Ajustar la configuración PWA para que las consultas dinámicas de pollas no se guarden ni se sirvan desde caché viejo.
-   - Mantener el soporte offline general de la app, pero evitar caché en endpoints críticos como inscritos, bolsas y rankings de pollas.
+### Cambio
+En `src/components/Layout.tsx`, en los dos lugares donde aparece el link `/registrar-captura` (nav desktop y mobile sheet):
 
-3. **Forzar refresco limpio en la pantalla `/pollas`**
-   - Añadir un refresco explícito de datos al entrar, volver a la pestaña o presionar “Refrescar”.
-   - Evitar que la UI conserve una lista anterior si la consulta actual devuelve menos inscritos.
+- Condición actual: `user && !isStaff`
+- Nueva condición: `user && !isStaff && torneoModalidad !== 'SABALO'`
 
-4. **Validar**
-   - Revisar que `get_pollas_inscritos` siga devolviendo 5 inscritos.
-   - Confirmar que Eruvey Ortiz ya no aparezca en “Pescadores inscritos” y que la bolsa baje a $20,000 total / $18,000 a repartir.
+Resultado:
+- Torneo SÁBALO: el participante no ve "Registrar Captura" (las capturas se hacen manuales por staff).
+- Otras modalidades (MARLIN, JUNIOR, etc.): se mantiene visible igual que hoy.
+- Staff sigue sin verlo (ya no lo veían).
+- La ruta y la página `RegistrarCaptura` quedan intactas por si se vuelve a habilitar.
