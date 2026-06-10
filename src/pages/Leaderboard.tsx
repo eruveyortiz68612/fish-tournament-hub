@@ -263,6 +263,32 @@ const Leaderboard = () => {
       } else {
         // Agrupar por equipo y sumar puntos
         const equiposMap = new Map();
+        const isSabalo = currentTorneo?.modalidad === 'SABALO';
+
+        // SABALO: pre-seed con TODOS los equipos inscritos (incluso sin capturas)
+        if (isSabalo) {
+          const { data: inscritos } = await supabase
+            .from("inscripciones")
+            .select(`
+              equipo:equipos!equipo_id ( id, nombre, capitan, logo_url )
+            `)
+            .eq("torneo_id", selectedTorneo)
+            .eq("estado_pago", "PAGADO");
+
+          (inscritos || []).forEach((row: any) => {
+            const eq = row.equipo;
+            if (!eq || equiposMap.has(eq.id)) return;
+            equiposMap.set(eq.id, {
+              id: eq.id,
+              nombre: eq.nombre,
+              capitan: eq.capitan,
+              logo_url: eq.logo_url,
+              puntos: 0,
+              capturas: 0,
+              primera_hora: null as string | null,
+            });
+          });
+        }
 
         data.forEach((captura: any) => {
           if (!captura.equipo) return;
@@ -292,6 +318,7 @@ const Leaderboard = () => {
         const equiposArray = Array.from(equiposMap.values())
           .sort((a, b) => {
             if (b.puntos !== a.puntos) return b.puntos - a.puntos;
+            if (!a.primera_hora && !b.primera_hora) return a.nombre.localeCompare(b.nombre);
             if (!a.primera_hora) return 1;
             if (!b.primera_hora) return -1;
             return a.primera_hora.localeCompare(b.primera_hora);
