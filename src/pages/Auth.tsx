@@ -169,7 +169,9 @@ const Auth = () => {
 
       const credHash = await hashCredentials(email, password);
       await offlineDB.saveCredentialHash(email, credHash);
+      try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
       toast.success("Sesión iniciada correctamente");
+
     } catch (error: any) {
       if (isMounted.current) {
         toast.error(error.message || "Error al iniciar sesión");
