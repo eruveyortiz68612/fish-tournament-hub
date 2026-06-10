@@ -65,13 +65,18 @@ function getCurrentBuildId(): string | null {
 }
 
 async function bootstrap() {
-  // 1) Recurso de emergencia: ?resetApp=1 o ?sw=off limpia TODO y recarga.
+  // 1) Recurso de emergencia: ?resetApp=1 / ?sw=off / ?unlinkUser=1.
   if (maybeHandleResetParam()) return;
 
   // 2) Auto-reset si el bundle cambió desde la última visita (preserva sesión).
   if (await autoResetOnVersionChange()) return;
 
-  // 3) Si hay SW, prepararlo. También dispara la validación contra servidor.
+  // 3) Validación temprana: si el HTML que sirve el servidor apunta a otro
+  //    build, recargar AHORA antes de montar la app con identidad cacheada.
+  if (await detectServerVersionMismatch(getCurrentBuildId())) return;
+
+  // 4) Si hay SW, prepararlo.
+
   if ("serviceWorker" in navigator) {
     const isInIframe = (() => {
       try {
