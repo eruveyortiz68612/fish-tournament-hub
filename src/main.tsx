@@ -4,6 +4,7 @@ import "./index.css";
 import { shouldAutoReload, startActivityTracking } from "./lib/safeAutoUpdate";
 import {
   autoResetOnVersionChange,
+  clearLocalIdentity,
   fullAppReset,
   maybeHandleResetParam,
 } from "./lib/appReset";
@@ -15,34 +16,39 @@ import {
  * un auto-reset completo (preservando sesión) y recargamos.
  *
  * Esto es lo que destraba los perfiles de browser que se quedaron pegados.
+ * Devuelve true si va a recargar (caller debe abortar).
  */
-async function detectServerVersionMismatch(currentBuildId: string | null) {
-  if (!currentBuildId) return;
+async function detectServerVersionMismatch(currentBuildId: string | null): Promise<boolean> {
+  if (!currentBuildId) return false;
   try {
     const res = await fetch(`/index.html?_v=${Date.now()}`, {
       cache: "no-store",
       credentials: "same-origin",
     });
-    if (!res.ok) return;
+    if (!res.ok) return false;
     const html = await res.text();
     const m = html.match(/\/assets\/index-([^./"']+)\.js/);
     const serverBuildId = m ? m[1] : null;
-    if (!serverBuildId) return;
-    if (serverBuildId === currentBuildId) return;
+    if (!serverBuildId) return false;
+    if (serverBuildId === currentBuildId) return false;
 
     const FLAG = "mdg-server-mismatch-fixed-" + serverBuildId;
-    if (sessionStorage.getItem(FLAG)) return;
+    if (sessionStorage.getItem(FLAG)) return false;
     sessionStorage.setItem(FLAG, "1");
 
     console.warn(
-      `[update] Server build ${serverBuildId} != current ${currentBuildId}. Auto-reset.`,
+      `[update] Server build ${serverBuildId} != current ${currentBuildId}. ` +
+      `Desligando identidad local y recargando.`,
     );
+    // Limpieza fuerte: SW + caches + IndexedDB pero preserva sesión Supabase.
     await fullAppReset({ preserveAuth: true });
     window.location.reload();
+    return true;
   } catch {
-    /* ignore — sin red no podemos validar */
+    return false;
   }
 }
+
 
 function getCurrentBuildId(): string | null {
   try {
