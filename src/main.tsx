@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
+import { shouldAutoReload, startActivityTracking } from "./lib/safeAutoUpdate";
+
 
 // In preview/dev: clear stale service workers so we always get fresh code
 // In production: register the PWA service worker for offline support
