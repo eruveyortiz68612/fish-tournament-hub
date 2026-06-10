@@ -1,41 +1,25 @@
-# Plan: mostrar todos los inscritos en /pollas
+# Plan: revertir la inscripción a polla de Eruvey Ortiz
 
-## Problema
+## Contexto encontrado en BD
 
-En `/pollas`, un pescador (rol no-staff) sólo ve "1 inscrito" — el suyo — aunque haya más equipos/pescadores inscritos a la misma polla. Staff sí ve a todos.
+- Equipo: **Sábalo - Eruvey Ortiz**
+- Inscripción al torneo: `b96d5e3d-...` — estado **PAGADO** (no se toca).
+- Inscripción a la polla "Polla del torneo Sábalo": `eead171b-f57c-43c7-871d-1bca04ef2c57`, aporte $4,000, estado `activa`.
+- Ingreso registrado por esa polla: `37dd979c-...`, $4,000, tipo `polla`, sin `stripe_payment_intent_id` (no vino de Stripe; parece registro manual/seed).
 
-**Causa raíz (confirmada en la BD):** las políticas RLS de `inscripcion_pollas` y `participantes` sólo permiten a un pescador leer filas de **su propio equipo**. La consulta del leaderboard en `src/pages/Pollas.tsx` (líneas 228-240 y 341-346) golpea esas tablas directamente, así que devuelve únicamente sus propios datos.
+## Acciones
 
-No es un bug de UI ni del fetch: es permisos.
+1. **Borrar** la fila `inscripcion_pollas` con id `eead171b-f57c-43c7-871d-1bca04ef2c57` → el equipo deja de estar inscrito a la polla.
+2. **Borrar** el ingreso `37dd979c-ca52-4959-b952-8190d7efdd6b` (tipo `polla`, $4,000, sin pago real en Stripe) para que finanzas quede consistente.
 
-## Solución
+## Lo que NO se cambia
 
-Exponer los datos mínimos necesarios para los leaderboards de pollas mediante dos funciones `SECURITY DEFINER` en Postgres. No tocamos las políticas RLS existentes (mantienen la privacidad de datos sensibles de participantes / inscripciones).
+- La inscripción al torneo (`b96d5e3d-...`) sigue **PAGADO**.
+- Participantes, equipo, pagos del torneo base e ingreso de la inscripción ($9,000) intactos.
+- Esquema, RLS y funciones intactos.
 
-### 1. Migración SQL
+Tras esto, Eruvey verá en `/pollas` el botón "Inscribirme a esta polla" y podrá repetir el flujo end-to-end.
 
-Crear dos funciones, ambas `STABLE SECURITY DEFINER` con `search_path = public`, y `GRANT EXECUTE ... TO authenticated`:
+## ¿Confirmas?
 
-- `public.get_pollas_inscritos(p_torneo_id uuid)` → devuelve, por cada `inscripcion_pollas` activa cuyo `inscripciones.estado_pago = 'PAGADO'` y `torneo_id = p_torneo_id`, los campos:
-  `polla_id, aporte, equipo_id, equipo_nombre, equipo_capitan, equipo_logo_url`.
-
-- `public.get_pollas_participantes(p_torneo_id uuid)` → devuelve sólo `id, nombre, equipo_id` de cada participante cuyo equipo tenga una inscripción `PAGADO` en `p_torneo_id`. (No expone email, teléfono ni demás PII.)
-
-Estas funciones son seguras: sólo entregan datos que ya son públicos en el contexto del torneo (nombre de equipo, nombre del pescador, monto aportado a polla) y requieren usuario autenticado.
-
-### 2. Cambios en `src/pages/Pollas.tsx`
-
-- Reemplazar la query directa a `inscripcion_pollas` (línea 228) por `supabase.rpc('get_pollas_inscritos', { p_torneo_id: torneo.id })` y mapear el resultado plano al shape actual (`{ polla_id, aporte, inscripcion: { equipo_id, equipo: { id, nombre, capitan, logo_url } } }`) para no tocar el resto de `buildMarlinLeaderboards` / `buildSabaloLeaderboards`.
-- Reemplazar la query a `participantes` (línea 341) por `supabase.rpc('get_pollas_participantes', { p_torneo_id: torneo.id })`.
-- Eliminar el filtro implícito por torneo en el código (ya lo hace la RPC).
-
-### 3. Lo que NO cambia
-
-- `checkAccess` (sigue usando `participantes` del propio usuario — ya funciona).
-- `MejorarPollasModal` y flujo de pago.
-- Políticas RLS actuales.
-- Tablas, columnas, otros endpoints.
-
-## Resultado esperado
-
-Un pescador en `/pollas` verá el conteo y la lista completa de equipos/pescadores inscritos a cada polla del torneo activo, igual que staff.
+Si prefieres conservar el ingreso de $4,000 (porque sí entró el dinero) en lugar de borrarlo, dímelo y lo dejo, sólo borro la inscripción a la polla.
