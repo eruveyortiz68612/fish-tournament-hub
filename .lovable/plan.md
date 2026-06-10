@@ -1,35 +1,41 @@
-## Plan — Contador regresivo al cierre de báscula en Leaderboard
+## Objetivo
 
-### Datos (del reglamento Rey de Plata 2026 / Sábalo)
+Cambiar el contador del leaderboard para que muestre **3 bloques adaptativos** y solo arranque hacia el cierre de báscula cuando empiecen las actividades de cada día. Antes de eso, hace cuenta regresiva al inicio del torneo / inicio del Día 2.
 
-Horario oficial en Veracruz (CST, UTC−6, sin horario de verano):
+## Horarios SÁBALO (hora Veracruz, UTC-6)
 
-- **Viernes 12 jun (Día 1):** cañas arriba 6:00 pm, **cierre de embarcación juez 7:00 pm**.
-- **Sábado 13 jun (Día 2):** cañas arriba 5:00 pm, **cierre de embarcación juez 6:00 pm**.
+| Evento | Día 1 (12 jun) | Día 2 (13 jun) |
+|---|---|---|
+| Inicio actividades | 6:00 am | 6:00 am |
+| Cierre báscula | 7:00 pm | 6:00 pm |
 
-El "cierre de báscula" se toma como el **cierre de la embarcación juez** (la última hora hasta la que se aceptan capturas oficiales).
+## Lógica del contador
 
-### Componente
-Nuevo `src/components/leaderboard/CierreBasculaCountdown.tsx`:
+Comparando la hora actual contra los 4 hitos (`inicioDia1`, `cierreDia1`, `inicioDia2`, `cierreDia2`):
 
-- Recibe el torneo seleccionado (con `modalidad`, `fecha_inicio`, `fecha_fin`).
-- Solo se muestra para torneos **SÁBALO** que no estén finalizados/cerrados.
-- Calcula las dos fechas/hora de cierre en zona horaria de Veracruz:
-  - Día 1: `fecha_inicio` 19:00 (UTC −6 → 01:00 UTC del día siguiente).
-  - Día 2: `fecha_fin` 18:00 (UTC −6 → 00:00 UTC del día siguiente).
-- Elige el próximo cierre futuro (Día 1 si todavía no pasa; si pasó, Día 2; si pasó Día 2, oculta el contador o muestra "Báscula cerrada").
-- Tick cada segundo y render grande con días / horas / minutos / segundos en estilo "stat hero" usando tokens del design system (sin colores ad-hoc).
-- Etiqueta dinámica: "Cierre de báscula — Día 1 (12 jun, 7:00 pm)" / "Día 2 (13 jun, 6:00 pm)".
-- Cuando faltan ≤30 min, resalta el contador con `text-destructive` y un pequeño "¡última hora!".
+1. `now < inicioDia1` → **"Inicio del torneo · Día 1"**, target = `inicioDia1`.
+2. `inicioDia1 ≤ now < cierreDia1` → **"Cierre de báscula · Día 1"**, target = `cierreDia1`.
+3. `cierreDia1 ≤ now < inicioDia2` → **"Báscula cerrada · Día 1"** (mensaje informativo) y debajo cuenta regresiva **"Inicio del torneo · Día 2"**, target = `inicioDia2`.
+4. `inicioDia2 ≤ now < cierreDia2` → **"Cierre de báscula · Día 2"**, target = `cierreDia2`.
+5. `now ≥ cierreDia2` → **"Báscula cerrada"** (sin contador).
 
-### Integración
-En `src/pages/Leaderboard.tsx`, justo arriba del podio (después del banner de pendientes), montar `<CierreBasculaCountdown torneo={currentTorneo} />`.
+El aviso "¡última hora!" (≤30 min, color destructivo) solo aplica cuando el target es un cierre de báscula, no un inicio.
 
-### Extensible (para futuros torneos)
-Una pequeña tabla local en el componente con horarios por modalidad:
-- `SABALO`: día 1 19:00, día 2 18:00.
-- Otros (MARLIN/JUNIOR): por ahora sin contador (no mostrar). Si más adelante se necesita, se agrega su entrada o se conecta a un campo de BD.
+## Formato 3 bloques adaptativo
 
-### Fuera de alcance
-- No se toca la BD.
-- No se cambia validación ni la lógica de capturas.
+Siempre exactamente 3 bloques, eligiendo según tiempo restante:
+
+- Si quedan ≥ 1 día → **DD : HH : MM**
+- Si queda < 1 día → **HH : MM : SS**
+
+## Cambios técnicos
+
+Solo se modifica `src/components/leaderboard/CierreBasculaCountdown.tsx`:
+
+- Añadir `inicioHour: 6` a `HORARIOS.SABALO` junto a las horas de cierre.
+- Calcular los 4 deadlines y elegir target + label con la tabla de arriba.
+- En el caso 3, mostrar badge/etiqueta superior "Báscula cerrada · Día 1" y el contador apuntando al inicio del Día 2.
+- Variable `isCierre` para saber si aplica estilo "última hora".
+- Render: 3 bloques según el formato adaptativo, mismos estilos/diseño actuales.
+
+No se toca `Leaderboard.tsx`, ni la base de datos, ni nada más.

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
-import { Clock, AlertTriangle } from "lucide-react";
+import { Clock, AlertTriangle, Flag } from "lucide-react";
 
 interface Torneo {
   id: string;
@@ -16,17 +16,19 @@ interface Props {
   torneo: Torneo | null | undefined;
 }
 
-// Horarios de cierre de báscula por modalidad (hora local Veracruz, UTC-6).
-// Para SÁBALO 2026: día 1 = 7:00pm, día 2 = 6:00pm (cierre embarcación juez).
-const HORARIOS: Record<string, { dia1Hour: number; dia2Hour: number }> = {
-  SABALO: { dia1Hour: 19, dia2Hour: 18 },
+// Horarios por modalidad (hora local Veracruz, UTC-6).
+// SÁBALO 2026: inicio actividades 6:00 am ambos días.
+// Cierre báscula: día 1 = 7:00pm, día 2 = 6:00pm.
+const HORARIOS: Record<
+  string,
+  { inicioHour: number; cierreDia1Hour: number; cierreDia2Hour: number }
+> = {
+  SABALO: { inicioHour: 6, cierreDia1Hour: 19, cierreDia2Hour: 18 },
 };
 
-const VERACRUZ_OFFSET_HOURS = -6; // CST sin horario de verano
+const VERACRUZ_OFFSET_HOURS = -6;
 
-// Construye un Date UTC equivalente a "YYYY-MM-DD HH:00" hora Veracruz.
 const buildLocalDeadline = (fechaStr: string, hourLocal: number): Date => {
-  // Hora UTC = hora local - offset (offset es negativo -6 → +6)
   const [y, m, d] = fechaStr.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d, hourLocal - VERACRUZ_OFFSET_HOURS, 0, 0));
 };
@@ -65,17 +67,31 @@ export const CierreBasculaCountdown = ({ torneo }: Props) => {
   if (!config) return null;
   if (!torneo.fecha_inicio || !torneo.fecha_fin) return null;
 
-  const cierreDia1 = buildLocalDeadline(torneo.fecha_inicio, config.dia1Hour);
-  const cierreDia2 = buildLocalDeadline(torneo.fecha_fin, config.dia2Hour);
+  const inicioDia1 = buildLocalDeadline(torneo.fecha_inicio, config.inicioHour);
+  const cierreDia1 = buildLocalDeadline(torneo.fecha_inicio, config.cierreDia1Hour);
+  const inicioDia2 = buildLocalDeadline(torneo.fecha_fin, config.inicioHour);
+  const cierreDia2 = buildLocalDeadline(torneo.fecha_fin, config.cierreDia2Hour);
 
   let target: Date | null = null;
-  let diaLabel = "";
-  if (now < cierreDia1) {
+  let title = "";
+  let isCierre = false;
+  let infoBadge: string | null = null;
+
+  if (now < inicioDia1) {
+    target = inicioDia1;
+    title = "Inicio del torneo · Día 1";
+  } else if (now < cierreDia1) {
     target = cierreDia1;
-    diaLabel = "Día 1";
+    title = "Cierre de báscula · Día 1";
+    isCierre = true;
+  } else if (now < inicioDia2) {
+    target = inicioDia2;
+    title = "Inicio del torneo · Día 2";
+    infoBadge = "Báscula cerrada · Día 1";
   } else if (now < cierreDia2) {
     target = cierreDia2;
-    diaLabel = "Día 2";
+    title = "Cierre de báscula · Día 2";
+    isCierre = true;
   }
 
   if (!target) {
@@ -96,34 +112,56 @@ export const CierreBasculaCountdown = ({ torneo }: Props) => {
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
 
-  const lastHour = diffMs <= 30 * 60 * 1000; // ≤ 30 min
-  const accent = lastHour ? "text-destructive" : "text-primary";
+  const lastHour = isCierre && diffMs <= 30 * 60 * 1000;
+  const accent = lastHour
+    ? "text-destructive"
+    : isCierre
+      ? "text-primary"
+      : "text-accent-foreground";
 
-  const units: Array<{ value: number; label: string; show: boolean }> = [
-    { value: days, label: days === 1 ? "día" : "días", show: days > 0 },
-    { value: hours, label: "hrs", show: true },
-    { value: minutes, label: "min", show: true },
-    { value: seconds, label: "seg", show: true },
-  ];
+  // Formato adaptativo: 3 bloques
+  const useDays = totalSeconds >= 86400;
+  const blocks = useDays
+    ? [
+        { value: days, label: days === 1 ? "día" : "días" },
+        { value: hours, label: "hrs" },
+        { value: minutes, label: "min" },
+      ]
+    : [
+        { value: hours, label: "hrs" },
+        { value: minutes, label: "min" },
+        { value: seconds, label: "seg" },
+      ];
 
   return (
     <Card
       className={`mb-6 p-5 md:p-6 border-2 ${
-        lastHour ? "border-destructive/50 bg-destructive/5" : "border-primary/30 bg-primary/5"
+        lastHour
+          ? "border-destructive/50 bg-destructive/5"
+          : isCierre
+            ? "border-primary/30 bg-primary/5"
+            : "border-accent/40 bg-accent/5"
       }`}
     >
       <div className="flex flex-col items-center text-center gap-3">
-        <div className="flex items-center gap-2 text-sm md:text-base font-semibold uppercase tracking-wider text-muted-foreground">
+        {infoBadge && (
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-muted text-muted-foreground text-xs font-medium uppercase tracking-wider">
+            <Flag className="h-3 w-3" />
+            {infoBadge}
+          </div>
+        )}
+
+        <div className={`flex items-center gap-2 text-sm md:text-base font-semibold uppercase tracking-wider ${isCierre ? "text-muted-foreground" : "text-muted-foreground"}`}>
           {lastHour ? (
             <AlertTriangle className={`h-4 w-4 ${accent}`} />
           ) : (
             <Clock className={`h-4 w-4 ${accent}`} />
           )}
-          <span>Cierre de báscula · {diaLabel}</span>
+          <span>{title}</span>
         </div>
 
         <div className="flex items-end justify-center gap-3 md:gap-6 font-mono">
-          {units.filter(u => u.show).map((u, idx, arr) => (
+          {blocks.map((u, idx, arr) => (
             <div key={u.label} className="flex items-end gap-3 md:gap-6">
               <div className="flex flex-col items-center">
                 <span className={`text-5xl md:text-7xl font-bold leading-none tabular-nums ${accent}`}>
