@@ -823,6 +823,19 @@ const Pollas = () => {
                     Se descuenta el 10% por comisión de manejo (reglamento).
                   </p>
 
+                  {userInscripcion && !userInscripcion.pollasIds.includes(polla.id) && !inscripcionesCerradas && (
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      onClick={() => setUpgradeModal({ open: true, pollaId: polla.id })}
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Inscribirme a esta polla
+                    </Button>
+                  )}
+
+
+
                   <div className="space-y-2">
                     <h4 className="text-sm font-medium flex items-center gap-1">
                       <Trophy className="h-4 w-4" />
