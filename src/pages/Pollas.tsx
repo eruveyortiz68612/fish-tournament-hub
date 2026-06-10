@@ -6,8 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw, Medal, Fish, AlertTriangle } from "lucide-react";
+import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw, Medal, Fish, AlertTriangle, Plus } from "lucide-react";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
+import { Button } from "@/components/ui/button";
+import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 
 // ===== Tipos =====
 
