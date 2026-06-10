@@ -400,8 +400,26 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await offline.clearCachedSession();
-    await supabase.auth.signOut();
+    // 1) Marca al usuario como "cerró sesión" para que el bootstrap NO restaure caché
+    try { localStorage.setItem(SIGNED_OUT_FLAG, "1"); } catch {}
+
+    // 2) Cierra sesión en backend (global) + limpia tokens locales
+    try { await supabase.auth.signOut({ scope: "global" } as any); } catch {}
+
+    // 3) Borra cualquier token Supabase residual en localStorage
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k.startsWith("sb-") && k.endsWith("-auth-token")) toRemove.push(k);
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {}
+
+    // 4) Borra la sesión offline en IndexedDB (lo que "revivía" al usuario)
+    try { await offline.clearCachedSession(); } catch {}
+
     setState((prev) => ({
       ...prev,
       user: null,
@@ -410,6 +428,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       hasInscription: false,
     }));
   }, []);
+
 
   // Run bootstrap once
   useEffect(() => {
