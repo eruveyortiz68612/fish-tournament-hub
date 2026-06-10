@@ -14,6 +14,50 @@
  * la sesión de Supabase desaparece de este navegador (los tokens viven en
  * localStorage).
  */
+
+import { supabase } from "@/integrations/supabase/client";
+import { offlineDB } from "@/lib/offlineDB";
+
+/**
+ * Desliga al usuario actual de este navegador SIN borrar datos del torneo
+ * (capturas offline, sync queue, torneos cacheados). Usar en logout y en
+ * recuperación cuando la app quedó "enganchada" a un usuario.
+ */
+export async function clearLocalIdentity(): Promise<void> {
+  // 1) Marca explícita para que el bootstrap NO restaure ningún cache de usuario
+  try { localStorage.setItem("mdg-user-signed-out", "1"); } catch {}
+
+  // 2) Cierra sesión en backend (best-effort)
+  try { await supabase.auth.signOut({ scope: "global" } as any); } catch {}
+
+  // 3) Borra tokens Supabase del localStorage
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (k.startsWith("sb-") && k.endsWith("-auth-token")) toRemove.push(k);
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {}
+
+  // 4) Borra sesión offline + caches de identidad (profile_*, roles_*, cred_*, has_inscription_*)
+  try { await offlineDB.clearSession(); } catch {}
+  try { await offlineDB.clearIdentityCache(); } catch {}
+
+  // 5) Limpia flags de sesión en sessionStorage
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k) keys.push(k);
+    }
+    keys
+      .filter((k) => k.startsWith("mdg-") || k.startsWith("sb-"))
+      .forEach((k) => sessionStorage.removeItem(k));
+  } catch {}
+}
+
 export interface FullAppResetOptions {
   /**
    * Si true, preserva los tokens de sesión de Supabase (`sb-*-auth-token`)
@@ -189,32 +233,35 @@ export async function autoResetOnVersionChange(): Promise<boolean> {
 
 
 /**
- * Si la URL incluye ?resetApp=1 o ?sw=off, ejecuta una limpieza completa y
- * recarga la página sin el parámetro. Devuelve true si va a recargar (en cuyo
- * caso el caller debe abortar el bootstrap de la app).
+ * Si la URL incluye ?resetApp=1 / ?sw=off (limpieza total) o ?unlinkUser=1
+ * (solo desliga identidad, preserva torneo/capturas), ejecuta la acción y
+ * recarga la página sin el parámetro. Devuelve true si va a recargar.
  */
 export function maybeHandleResetParam(): boolean {
   try {
     const url = new URL(window.location.href);
-    const hasReset =
+    const hasFullReset =
       url.searchParams.has("resetApp") || url.searchParams.get("sw") === "off";
-    if (!hasReset) return false;
+    const hasUnlink = url.searchParams.get("unlinkUser") === "1";
+    if (!hasFullReset && !hasUnlink) return false;
 
-    // Evita bucles: marca que ya estamos en proceso de reset.
     const FLAG = "mdg-reset-in-progress";
     if (sessionStorage.getItem(FLAG)) {
       sessionStorage.removeItem(FLAG);
       url.searchParams.delete("resetApp");
       url.searchParams.delete("sw");
+      url.searchParams.delete("unlinkUser");
       window.history.replaceState({}, "", url.toString());
       return false;
     }
 
     sessionStorage.setItem(FLAG, "1");
 
-    void fullAppReset().finally(() => {
+    const action = hasFullReset ? fullAppReset() : clearLocalIdentity();
+    void action.finally(() => {
       url.searchParams.delete("resetApp");
       url.searchParams.delete("sw");
+      url.searchParams.delete("unlinkUser");
       window.location.replace(url.toString());
     });
 
@@ -223,3 +270,4 @@ export function maybeHandleResetParam(): boolean {
     return false;
   }
 }
+
