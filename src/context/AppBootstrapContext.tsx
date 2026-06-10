@@ -443,9 +443,12 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       if (state.phase !== "ready") return; // Don't interfere with bootstrap
 
       if (session?.user && event === "SIGNED_IN") {
+        // Login real: quita la marca de "cerró sesión"
+        try { localStorage.removeItem(SIGNED_OUT_FLAG); } catch {}
         // Fire-and-forget: hydrate user data
         void (async () => {
           void offline.cacheSession(session);
+
           const [profile, roles, hasInsc] = await Promise.allSettled([
             withTimeout(fetchProfile(session.user.id), 4000, null),
             withTimeout(fetchRoles(session.user.id), 4000, []),
