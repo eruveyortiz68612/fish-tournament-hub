@@ -654,42 +654,56 @@ const Leaderboard = () => {
                 </div>
               ) : filteredEquipos.length > 0 ? (
                 <div className="space-y-3">
-                  {filteredEquipos.map((equipo: any, index: number) => (
-                    <div
-                      key={equipo.id}
-                      className={`flex items-center gap-4 p-4 rounded-lg transition-all ${
-                        index < 3 ? "bg-muted/50 border border-primary/20" : "bg-card border"
-                      }`}
-                    >
-                      {/* Rank */}
-                      <div className="flex items-center justify-center w-10 h-10 rounded-full bg-muted font-bold text-lg">
-                        {getRankIcon(index) || index + 1}
-                      </div>
-
-                      {/* Team Avatar */}
-                      <TeamAvatar
-                        logoUrl={equipo.logo_url}
-                        teamName={equipo.nombre}
-                        size="md"
-                        rank={index < 3 ? index + 1 : undefined}
-                      />
-
-                      {/* Team Info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="font-semibold truncate">{equipo.nombre}</p>
-                          {getRankBadge(index)}
+                  {filteredEquipos.map((equipo: any, index: number) => {
+                    const sinPuntos = (equipo.puntos || 0) === 0;
+                    const podio = !sinPuntos && index < 3;
+                    return (
+                      <div
+                        key={equipo.id}
+                        className={`flex items-center gap-4 p-4 rounded-lg transition-all ${
+                          podio ? "bg-muted/50 border border-primary/20" : "bg-card border"
+                        } ${sinPuntos ? "opacity-70" : ""}`}
+                      >
+                        {/* Rank */}
+                        <div className="flex items-center justify-center w-10 h-10 rounded-full bg-muted font-bold text-lg">
+                          {!sinPuntos && (getRankIcon(index) || index + 1)}
+                          {sinPuntos && <span className="text-muted-foreground">{index + 1}</span>}
                         </div>
-                        <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
-                      </div>
 
-                      {/* Stats - solo puntos */}
-                      <div className="text-right">
-                        <p className="text-2xl font-bold text-primary">{equipo.puntos}</p>
-                        <p className="text-xs text-muted-foreground">puntos</p>
+                        {/* Team Avatar */}
+                        <TeamAvatar
+                          logoUrl={equipo.logo_url}
+                          teamName={equipo.nombre}
+                          size="md"
+                          rank={podio ? index + 1 : undefined}
+                        />
+
+                        {/* Team Info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className={`font-semibold truncate ${sinPuntos ? "text-muted-foreground" : ""}`}>
+                              {equipo.nombre}
+                            </p>
+                            {!sinPuntos && getRankBadge(index)}
+                            {sinPuntos && (
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                Sin capturas aún
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
+                        </div>
+
+                        {/* Stats - solo puntos */}
+                        <div className="text-right">
+                          <p className={`text-2xl font-bold ${sinPuntos ? "text-muted-foreground" : "text-primary"}`}>
+                            {equipo.puntos}
+                          </p>
+                          <p className="text-xs text-muted-foreground">puntos</p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="text-center py-12">
