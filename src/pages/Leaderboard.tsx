@@ -11,6 +11,7 @@ import { OfflineIndicator } from "@/components/OfflineIndicator";
 import { Button } from "@/components/ui/button";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 import { LeaderboardBanner } from "@/components/anuncios/LeaderboardBanner";
+import { CierreBasculaCountdown } from "@/components/leaderboard/CierreBasculaCountdown";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 const Leaderboard = () => {
@@ -466,6 +467,10 @@ const Leaderboard = () => {
               </AlertDescription>
             </Alert>
           )}
+
+          {/* Cuenta regresiva al cierre de báscula */}
+          <CierreBasculaCountdown torneo={torneos.find(t => t.id === selectedTorneo)} />
+
 
 
           {/* Podium for Top 3 */}
