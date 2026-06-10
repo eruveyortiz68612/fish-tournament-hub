@@ -46,6 +46,7 @@ export function MejorarPollasModal({
   inscripcionId,
   pollasActuales,
   onSuccess,
+  pollaPreseleccionadaId,
 }: MejorarPollasModalProps) {
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
@@ -56,7 +57,7 @@ export function MejorarPollasModal({
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [inscripcionesCerradas, setInscripcionesCerradas] = useState(false);
-  const [torneoActivo, setTorneoActivo] = useState<{ nombre: string; cierre_inscripciones: string | null } | null>(null);
+  const [torneoActivo, setTorneoActivo] = useState<{ id: string; nombre: string; modalidad: string; cierre_inscripciones: string | null } | null>(null);
 
   // IDs de pollas que el usuario ya tiene (puede cambiar si el estado local está desactualizado)
   const [pollasYaPagadasIds, setPollasYaPagadasIds] = useState<string[]>([]);
@@ -64,34 +65,46 @@ export function MejorarPollasModal({
   useEffect(() => {
     if (open) {
       setPollasYaPagadasIds(pollasActuales.map(p => p.polla_id));
-      fetchPollas();
+      (async () => {
+        const torneo = await checkTorneoStatus();
+        await fetchPollas(torneo?.modalidad);
+      })();
       refreshPollasActualesIds();
-      checkTorneoStatus();
-      setSelectedPollas([]);
       setStep("selection");
       setPaymentMethod(null);
       setComprobanteFile(null);
     }
   }, [open]);
 
+  // Pre-seleccionar polla cuando se carguen las disponibles
+  useEffect(() => {
+    if (open && pollaPreseleccionadaId && pollasDisponibles.some(p => p.id === pollaPreseleccionadaId)) {
+      setSelectedPollas(prev => prev.includes(pollaPreseleccionadaId) ? prev : [pollaPreseleccionadaId]);
+    } else if (open && !pollaPreseleccionadaId) {
+      setSelectedPollas([]);
+    }
+  }, [open, pollaPreseleccionadaId, pollasDisponibles]);
+
   const checkTorneoStatus = async () => {
     try {
       const { data: torneo } = await supabase
         .from("torneos")
-        .select("nombre, cierre_inscripciones")
+        .select("id, nombre, modalidad, cierre_inscripciones")
         .eq("activo", true)
         .eq("finalizado", false)
         .maybeSingle();
 
       if (torneo) {
-        setTorneoActivo(torneo);
-        const cerrado = torneo.cierre_inscripciones && 
+        setTorneoActivo(torneo as any);
+        const cerrado = torneo.cierre_inscripciones &&
           new Date(torneo.cierre_inscripciones) <= new Date();
         setInscripcionesCerradas(!!cerrado);
+        return torneo as any;
       }
     } catch (error) {
       console.error("Error checking torneo status:", error);
     }
+    return null;
   };
 
   useEffect(() => {
@@ -99,14 +112,20 @@ export function MejorarPollasModal({
     setPollasYaPagadasIds(pollasActuales.map(p => p.polla_id));
   }, [pollasActuales]);
 
-  const fetchPollas = async () => {
+  const fetchPollas = async (modalidad?: string) => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from("pollas")
         .select("*")
         .eq("activa", true)
         .order("monto", { ascending: true });
+
+      if (modalidad) {
+        query = query.eq("modalidad", modalidad);
+      }
+
+      const { data, error } = await query;
 
       if (error) throw error;
       setPollasDisponibles(data || []);
@@ -117,6 +136,7 @@ export function MejorarPollasModal({
       setLoading(false);
     }
   };
+
 
   const refreshPollasActualesIds = async () => {
     try {
