@@ -1794,6 +1794,15 @@ export type Database = {
           nombre: string
         }[]
       }
+      get_torneo_equipos_inscritos: {
+        Args: { p_torneo_id: string }
+        Returns: {
+          capitan: string
+          id: string
+          logo_url: string
+          nombre: string
+        }[]
+      }
       get_torneo_stats: {
         Args: { _torneo_id: string }
         Returns: {
