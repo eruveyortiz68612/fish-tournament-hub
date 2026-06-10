@@ -366,6 +366,36 @@ class OfflineDBService {
     });
   }
 
+  /**
+   * Borra del `user_cache` todo lo que ata este navegador a un usuario:
+   * profile_*, roles_*, has_inscription_* y cred_*. No toca capturas
+   * offline ni sync_queue ni torneos cacheados.
+   */
+  async clearIdentityCache(): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('user_cache', 'readwrite');
+      const store = tx.objectStore('user_cache');
+      const req = store.getAllKeys();
+      req.onsuccess = () => {
+        const keys = (req.result || []) as IDBValidKey[];
+        for (const k of keys) {
+          const sk = String(k);
+          if (
+            sk.startsWith('profile_') ||
+            sk.startsWith('roles_') ||
+            sk.startsWith('has_inscription_') ||
+            sk.startsWith('cred_')
+          ) {
+            store.delete(k);
+          }
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
   // ============ Credential Hash Cache ============
   async saveCredentialHash(email: string, hash: string): Promise<void> {
     const db = await this.getDB();
