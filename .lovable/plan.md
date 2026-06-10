@@ -1,53 +1,38 @@
-## Problema
+Lo que se ve en la captura confirma dos cosas distintas:
 
-- En la **PWA instalada** (celular) la actualización funciona al 100%.
-- En **Chrome/Edge web** la página se queda con una versión vieja: a veces ni aparece el banner "Nueva versión disponible", y cuando aparece y se da click, no cambia nada.
+- Que Chrome te abra “ya logeado” al escribir solo la dirección es normal si tu sesión sigue guardada en ese perfil.
+- Lo que sí está trabado es que ese perfil puede estar usando datos locales/offline viejos y no está entrando al flujo nuevo de actualización.
 
-## Causa
+Plan de corrección:
 
-El service worker actual usa `registerType: "prompt"` con un banner manual. En navegadores web pasa esto:
+1. Crear una limpieza completa de emergencia para ese Chrome
+   - Agregar soporte para abrir:
+     `https://torneosmastersdelgolfo.lovable.app/?resetApp=1`
+   - Esa URL limpiará service workers, Cache Storage, IndexedDB offline de la app, localStorage/sessionStorage de la app y sesión local del navegador.
+   - Después recargará limpio para que Chrome baje la versión nueva.
 
-1. El navegador guarda en su **caché HTTP propia** el `index.html` y el `sw.js` (independiente del service worker). Cuando reabres la pestaña, sirve copias viejas antes de que el SW alcance a chequear si hay versión nueva.
-2. El service worker viejo además cachea HTML con `NetworkFirst`, pero ese HTML viejo puede apuntar a archivos JS con hash que ya no existen, dejándote en una versión congelada.
-3. El banner depende de que `reg.update()` detecte un SW nuevo *después* del `load`. Si el navegador sirvió todo desde caché, ni siquiera llega a ese punto.
-4. Edge es más agresivo con su caché que Chrome, por eso ahí ni aparece el botón.
+2. Centralizar la limpieza en una sola función segura
+   - Reutilizar esa misma limpieza desde el banner de “Actualizar ahora”.
+   - Evitar tener varias limpiezas parciales donde unas borran caches pero no IndexedDB ni sesión local.
 
-La PWA instalada no sufre esto porque iOS/Android no tienen esa capa de caché HTTP del navegador encima.
+3. Corregir el auto-update para perfiles viejos de Chrome
+   - Al iniciar, si detecta `?resetApp=1` o `?sw=off`, limpiar antes de montar React.
+   - Mantener el PWA/offline para usuarios normales, pero dar salida a perfiles que quedaron atorados.
 
-## Plan
+4. Ajustar el fallback offline para no “revivir” una sesión vieja cuando sí hay internet
+   - Revisar el bootstrap: si hay internet, la app debe validar la sesión real primero.
+   - Solo usar usuario cacheado cuando de verdad está offline o el backend no responde.
 
-1. **Cambiar a auto-actualización del service worker**
-   - Pasar de `registerType: "prompt"` a `registerType: "autoUpdate"`.
-   - Activar `skipWaiting: true` y `clientsClaim: true` para que el SW nuevo tome control sin pedir permiso.
-   - Quitar la lógica del banner manual y la espera de click — ya no es necesaria y es lo que está fallando.
+5. Validación final
+   - Confirmar que la URL normal sigue funcionando.
+   - Confirmar que la URL con `?resetApp=1` limpia el perfil y fuerza descarga nueva.
+   - Confirmar que offline/PWA no queda deshabilitado para usuarios normales.
 
-2. **Asegurar que el HTML siempre se revalide**
-   - Mantener `NetworkFirst` para navegaciones con `networkTimeoutSeconds: 3`.
-   - Bajar el `maxAgeSeconds` del cache `html-navigations` a algo muy corto (5 minutos) para que ni siquiera el SW guarde HTML viejo mucho tiempo.
-   - Mantener `cleanupOutdatedCaches: true`.
+Resultado esperado:
+- Tu Chrome actual deja de estar atorado.
+- Si vuelve a pasar, tendrás una URL de recuperación rápida.
+- La app instalada/PWA conserva su modo offline.
 
-3. **Forzar chequeo de versión más temprano**
-   - En `main.tsx`, llamar a `reg.update()` inmediatamente al registrar el SW (no esperar al primer intervalo de 60s).
-   - Bajar el poll de updates de 60s a 30s.
-   - Cuando llegue un SW nuevo, recargar automáticamente la pestaña (silencioso si está oculta o inactiva, igual que hoy con `safeAutoUpdate`).
-
-4. **Banner queda como respaldo informativo**
-   - Mantener el banner solo para el caso raro en que el usuario esté en una ruta crítica (inscripción, jueceo, captura) y no se pueda recargar solo. En ese caso sí pide click.
-   - Si el usuario da click, recarga directo sin depender de mensajes `SKIP_WAITING`.
-
-5. **Comportamiento por navegador**
-   - No hace falta código distinto por navegador. La misma estrategia (`autoUpdate` + `NetworkFirst` corto + `update()` temprano) funciona igual en Chrome y Edge. La diferencia que viste fue por timing de caché HTTP, no por API distinta.
-
-## Resultado esperado
-
-- Al abrir `torneosmastersdelgolfo.lovable.app` en Chrome o Edge, en menos de unos segundos el SW detecta la versión nueva y la página se recarga sola con el contenido actualizado.
-- Solo si estás en medio de un flujo crítico (inscripción, registrar captura, jueceo) verás el banner pidiendo click manual, para no perder lo que estás llenando.
-- La PWA instalada en celular sigue funcionando igual de bien que ahora.
-
-## Detalle técnico (referencia)
-
-Archivos a tocar:
-- `vite.config.ts` → `registerType`, `skipWaiting`, `clientsClaim`, `maxAgeSeconds` del cache `html-navigations`.
-- `src/main.tsx` → `reg.update()` inmediato, poll a 30s, recarga automática en `controllerchange` (ya existe, validar).
-- `src/components/UpdateAvailableBanner.tsx` → simplificar: solo mostrarse en rutas críticas, click = `window.location.reload()` directo + limpieza de caches como fallback.
-- `src/lib/safeAutoUpdate.ts` → sin cambios.
+<presentation-actions>
+<presentation-link url="https://docs.lovable.dev/tips-tricks/troubleshooting">Troubleshooting docs</presentation-link>
+</presentation-actions>

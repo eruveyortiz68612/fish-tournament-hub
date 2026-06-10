@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { fullAppReset } from "@/lib/appReset";
+
 
 /**
  * Banner que aparece cuando el service worker detecta una versión nueva
@@ -36,16 +38,7 @@ export default function UpdateAvailableBanner() {
     if (updating) return;
     setUpdating(true);
     try {
-      if ("serviceWorker" in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
-      }
-      if ("caches" in window) {
-        const names = await caches.keys();
-        await Promise.all(names.map((n) => caches.delete(n).catch(() => false)));
-      }
-    } catch {
-      /* ignore */
+      await fullAppReset();
     } finally {
       window.location.reload();
     }
