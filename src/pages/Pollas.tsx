@@ -121,6 +121,9 @@ const Pollas = () => {
     finalizado: boolean;
   } | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [userInscripcion, setUserInscripcion] = useState<{ inscripcionId: string; equipoId: string; pollasIds: string[] } | null>(null);
+  const [upgradeModal, setUpgradeModal] = useState<{ open: boolean; pollaId?: string }>({ open: false });
+  const [inscripcionesCerradas, setInscripcionesCerradas] = useState(false);
 
   const fmtMoney = (cents: number) =>
     `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
