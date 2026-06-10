@@ -43,7 +43,7 @@ export default defineConfig(({ mode }) => ({
             options: {
               cacheName: "html-navigations",
               networkTimeoutSeconds: 3,
-              expiration: { maxEntries: 20, maxAgeSeconds: 24 * 60 * 60 },
+              expiration: { maxEntries: 20, maxAgeSeconds: 5 * 60 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
