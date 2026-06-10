@@ -1,38 +1,34 @@
-## Cambio de icono de la app a logo MDG (alta calidad)
+# Plan: arreglar selector de pollas y agregar inscripción desde /pollas
 
-Usaré la imagen original en alta resolución que ya está en el proyecto: `public/masters-logo.png` (1920×1080). De ahí **recorto el emblema circular del lado izquierdo** (globo con peces, tortuga, plantas) y lo coloco centrado sobre fondo Midnight Blue (#183250).
+## Problemas detectados
 
-El emblema solo se ve mucho mejor que el logo completo en tamaños pequeños (favicon 32px, icono iOS/Android). El logo horizontal con texto "MASTERS DEL GOLFO" se vuelve ilegible.
+1. **El selector del modal "Mejorar o Agregar Pollas" muestra pollas de otra modalidad (Billfish Mini/Media/Mamastrosa, Atún, Especies Varias) y los radios no responden.**
+   - En `MejorarPollasModal.tsx` (línea 104-108) la consulta a `pollas` sólo filtra por `activa = true`, sin filtrar por `modalidad`. Por eso aparecen las 6 pollas de Marlín en un torneo Sábalo.
+   - Las pollas Marlín tienen `requiere_id` encadenado (Mamastrosa → Media → Mini). El `togglePolla` bloquea la selección cuando no se cumplen prerrequisitos, lo que el usuario percibe como "el selector no funciona".
 
-### Lo que voy a generar
+2. **En `/pollas` no existe acción para que un equipo pagado, pero no inscrito a la polla, se inscriba.** Hoy sólo se ven los leaderboards.
 
-A partir del recorte del emblema:
+## Cambios
 
-1. **Iconos PWA / Web** (reemplazo los archivos en `public/`):
-   - `favicon.ico` (multi-size)
-   - `pwa-192x192.png` (192×192)
-   - `pwa-512x512.png` (512×512) — versión normal y otra **maskable** con safe area del 80% para Android
-   - `apple-touch-icon.png` (180×180, sin transparencia)
+### 1. Filtrar pollas por modalidad del torneo activo
+Archivo: `src/components/equipo/MejorarPollasModal.tsx`
 
-2. **Iconos nativos (Capacitor)**:
-   - **Android**: regenerar `android/app/src/main/res/mipmap-*/ic_launcher*.png` en todas las densidades (mdpi → xxxhdpi) y reemplazar `ic_launcher_foreground.xml` por un PNG foreground del emblema. Fondo adaptive icon = Midnight Blue (`ic_launcher_background.xml`).
-   - **iOS**: reemplazar `ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png` (1024×1024, sin transparencia).
+- En `fetchPollas()` obtener primero la `modalidad` del torneo activo (ya se consulta el torneo en `checkTorneoStatus`; ampliar ese select para incluir `modalidad` y `id`, y reusarlo).
+- Agregar `.eq("modalidad", torneo.modalidad)` a la consulta de `pollas`.
+- Resultado: en torneo Sábalo sólo aparecerá la polla "Polla del torneo Sábalo" ($4,000) y el radio funcionará sin la cadena de prerrequisitos.
 
-3. **Referencias en código**:
-   - `index.html`: `<link rel="icon">` y `<link rel="apple-touch-icon">` ya apuntan a los archivos correctos.
-   - `vite.config.ts`: el manifest PWA ya apunta a `/pwa-192x192.png` y `/pwa-512x512.png`.
+### 2. Botón "Inscribirme a esta polla" en `/pollas`
+Archivo: `src/pages/Pollas.tsx`
 
-### Cómo se genera (sin perder calidad)
+- Determinar, para el usuario actual, su `equipo_id` y su `inscripcion_id` PAGADA del torneo activo (reusar la consulta de `checkAccess`, ampliándola para guardar también `inscripcion.id`).
+- Para cada polla mostrada (Sábalo y Marlín), si el equipo del usuario **no** está en `inscritos`, renderizar un botón "Inscribirme a esta polla" en la card del leaderboard.
+- Al hacer click, abrir el `MejorarPollasModal` existente con `inscripcionId` y `pollasActuales` del usuario, pre-seleccionando esa polla (pasar un prop opcional `pollaPreseleccionada` y usarlo en el `useEffect` de apertura para setear `selectedPollas`).
+- Staff sin equipo no ve el botón.
+- Si las inscripciones están cerradas (`torneo.cierre_inscripciones`), el botón se oculta (el modal ya valida y muestra mensaje).
 
-Uso ImageMagick directamente sobre `public/masters-logo.png` (que ya es alta resolución):
-- Recorto la región del emblema (zona izquierda con la marca circular).
-- Compongo sobre cuadrado azul Midnight con padding ~10%.
-- Resampleo con filtro Lanczos a cada tamaño objetivo.
+## Detalles técnicos
 
-No uso `imagegen` para evitar reinterpretar la marca — uso píxeles reales del logo original.
-
-### Lo que NO cambia
-
-- Colores de marca, fuentes, tema (`theme-color` sigue `#0a1628`).
-- `public/masters-logo.png` y `public/masters-logo-color.png` se quedan intactos (los usa el header, splash, emails).
-- Tras aplicar, para iOS/Android nativo necesitarás `git pull` + `npx cap sync` para que el icono entre al bundle.
+- `MejorarPollasModal`: añadir prop `pollaPreseleccionadaId?: string`. En el `useEffect([open])` (línea 63), si viene el id, hacer `setSelectedPollas([pollaPreseleccionadaId])` después de cargar `pollasDisponibles`.
+- `Pollas.tsx`: nuevo estado `{ inscripcionId, equipoId } | null` cargado tras `checkAccess`. Nuevo estado `upgradeModal: { open, pollaId } | null`. Tras éxito (`onSuccess`), llamar a `fetchPollasLeaderboards(torneoActivo)`.
+- No tocar lógica de pagos, comisiones ni edge functions.
+- No cambios de schema ni RLS (las consultas ya están permitidas por las políticas existentes).
