@@ -62,9 +62,11 @@ const Auth = () => {
     }
 
     toast.success("Entrando en modo offline con credenciales verificadas.");
+    try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
     navigate("/");
     return true;
   };
+
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
