@@ -1,41 +1,21 @@
-## Objetivo
+## Limpieza de capturas de prueba — solo SABALO
 
-Cambiar el contador del leaderboard para que muestre **3 bloques adaptativos** y solo arranque hacia el cierre de báscula cuando empiecen las actividades de cada día. Antes de eso, hace cuenta regresiva al inicio del torneo / inicio del Día 2.
+Borrar únicamente los registros del torneo **MDG Rey de Plata 2026 (SABALO)**. El torneo JUNIOR queda intacto.
 
-## Horarios SÁBALO (hora Veracruz, UTC-6)
+### Alcance
+Torneo: `Torneo MDG Rey de Plata 2026` (`3300e901-effc-4b1c-bb47-102e63469a84`)
+- `capturas` del torneo: **4**
+- `captura_media` asociadas a esas capturas
+- `leaderboard_publicado` ligado a esas capturas
 
-| Evento | Día 1 (12 jun) | Día 2 (13 jun) |
-|---|---|---|
-| Inicio actividades | 6:00 am | 6:00 am |
-| Cierre báscula | 7:00 pm | 6:00 pm |
+NO se tocan: capturas del torneo JUNIOR (171), equipos, inscripciones, pagos, participantes, pollas.
 
-## Lógica del contador
+### Orden de borrado (FK)
+1. `DELETE FROM leaderboard_publicado WHERE captura_id IN (SELECT id FROM capturas WHERE torneo_id = '3300e901-…')`
+2. `DELETE FROM captura_media WHERE captura_id IN (SELECT id FROM capturas WHERE torneo_id = '3300e901-…')`
+3. `DELETE FROM capturas WHERE torneo_id = '3300e901-…'`
 
-Comparando la hora actual contra los 4 hitos (`inicioDia1`, `cierreDia1`, `inicioDia2`, `cierreDia2`):
-
-1. `now < inicioDia1` → **"Inicio del torneo · Día 1"**, target = `inicioDia1`.
-2. `inicioDia1 ≤ now < cierreDia1` → **"Cierre de báscula · Día 1"**, target = `cierreDia1`.
-3. `cierreDia1 ≤ now < inicioDia2` → **"Báscula cerrada · Día 1"** (mensaje informativo) y debajo cuenta regresiva **"Inicio del torneo · Día 2"**, target = `inicioDia2`.
-4. `inicioDia2 ≤ now < cierreDia2` → **"Cierre de báscula · Día 2"**, target = `cierreDia2`.
-5. `now ≥ cierreDia2` → **"Báscula cerrada"** (sin contador).
-
-El aviso "¡última hora!" (≤30 min, color destructivo) solo aplica cuando el target es un cierre de báscula, no un inicio.
-
-## Formato 3 bloques adaptativo
-
-Siempre exactamente 3 bloques, eligiendo según tiempo restante:
-
-- Si quedan ≥ 1 día → **DD : HH : MM**
-- Si queda < 1 día → **HH : MM : SS**
-
-## Cambios técnicos
-
-Solo se modifica `src/components/leaderboard/CierreBasculaCountdown.tsx`:
-
-- Añadir `inicioHour: 6` a `HORARIOS.SABALO` junto a las horas de cierre.
-- Calcular los 4 deadlines y elegir target + label con la tabla de arriba.
-- En el caso 3, mostrar badge/etiqueta superior "Báscula cerrada · Día 1" y el contador apuntando al inicio del Día 2.
-- Variable `isCierre` para saber si aplica estilo "última hora".
-- Render: 3 bloques según el formato adaptativo, mismos estilos/diseño actuales.
-
-No se toca `Leaderboard.tsx`, ni la base de datos, ni nada más.
+### Notas
+- Operación irreversible.
+- Archivos físicos en el bucket `capturas` (storage) quedan huérfanos. Si quieres también limpiarlos, dilo.
+- No se modifica código ni esquema.
