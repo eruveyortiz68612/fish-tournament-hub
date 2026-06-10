@@ -346,11 +346,9 @@ const Pollas = () => {
     ));
 
     const { data: participantes } = equipoIds.length
-      ? await supabase
-          .from("participantes")
-          .select("id, nombre, equipo_id")
-          .in("equipo_id", equipoIds)
+      ? await supabase.rpc("get_pollas_participantes", { p_torneo_id: torneo.id })
       : { data: [] as any[] };
+
 
     const participantesById = new Map<string, { nombre: string; equipo_id: string }>();
     (participantes || []).forEach(p => participantesById.set(p.id, { nombre: p.nombre, equipo_id: p.equipo_id }));
