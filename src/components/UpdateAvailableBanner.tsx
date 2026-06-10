@@ -42,12 +42,37 @@ export default function UpdateAvailableBanner() {
     return () => clearTimeout(t);
   }, [dismissed, registration]);
 
-  const triggerUpdate = (reg: ServiceWorkerRegistration) => {
-    const waiting = reg.waiting;
-    if (waiting) {
-      waiting.postMessage({ type: "SKIP_WAITING" });
-    } else {
-      window.location.reload();
+  const triggerUpdate = async (reg: ServiceWorkerRegistration) => {
+    // Fallback: si el controllerchange no dispara recarga en 2s,
+    // forzamos la actualización limpiando SW y caches.
+    const hardReloadTimer = window.setTimeout(async () => {
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+        const names = await caches.keys();
+        await Promise.all(names.map((n) => caches.delete(n)));
+      } catch {
+        /* ignore */
+      } finally {
+        window.location.reload();
+      }
+    }, 2000);
+
+    // Limpiar el timer si la recarga normal ocurre
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      () => window.clearTimeout(hardReloadTimer),
+      { once: true },
+    );
+
+    try {
+      await reg.update().catch(() => {});
+      const waiting = reg.waiting;
+      if (waiting) {
+        waiting.postMessage({ type: "SKIP_WAITING" });
+      }
+    } catch {
+      /* el fallback se encarga */
     }
   };
 
