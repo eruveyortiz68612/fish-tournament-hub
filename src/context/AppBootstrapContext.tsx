@@ -169,9 +169,15 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
 
   // ----------- Cache loaders -----------
 
+  const SIGNED_OUT_FLAG = "mdg-user-signed-out";
+
   const loadCachedUser = async (): Promise<Partial<BootstrapState>> => {
     const result: Partial<BootstrapState> = { usedCache: true };
     try {
+      // Si el usuario cerró sesión explícitamente, NO restaurar usuario desde caché.
+      if (localStorage.getItem(SIGNED_OUT_FLAG) === "1") {
+        return result;
+      }
       const cachedSession = await offline.getCachedSession();
       if (cachedSession) {
         result.user = { id: cachedSession.userId, email: cachedSession.email };
@@ -198,6 +204,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       return null;
     }
   };
+
 
   // ----------- Main bootstrap -----------
 
@@ -235,7 +242,9 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       // Even if Supabase ping failed, if we have any internet at all, try getSession
       const shouldTryServer = online || conn.internet || (typeof navigator !== "undefined" && navigator.onLine);
 
-      if (shouldTryServer) {
+      const userSignedOut = localStorage.getItem(SIGNED_OUT_FLAG) === "1";
+
+      if (shouldTryServer && !userSignedOut) {
         const sessionResult = await withTimeout(
           supabase.auth.getSession(),
           5000,
@@ -244,6 +253,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
         const session = sessionResult?.data?.session;
 
         if (session?.user) {
+
           sessionUser = session.user;
           // If we got a session, server actually IS reachable
           if (!online) {
@@ -390,8 +400,26 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
-    await offline.clearCachedSession();
-    await supabase.auth.signOut();
+    // 1) Marca al usuario como "cerró sesión" para que el bootstrap NO restaure caché
+    try { localStorage.setItem(SIGNED_OUT_FLAG, "1"); } catch {}
+
+    // 2) Cierra sesión en backend (global) + limpia tokens locales
+    try { await supabase.auth.signOut({ scope: "global" } as any); } catch {}
+
+    // 3) Borra cualquier token Supabase residual en localStorage
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k.startsWith("sb-") && k.endsWith("-auth-token")) toRemove.push(k);
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+    } catch {}
+
+    // 4) Borra la sesión offline en IndexedDB (lo que "revivía" al usuario)
+    try { await offline.clearCachedSession(); } catch {}
+
     setState((prev) => ({
       ...prev,
       user: null,
@@ -400,6 +428,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       hasInscription: false,
     }));
   }, []);
+
 
   // Run bootstrap once
   useEffect(() => {
@@ -414,9 +443,12 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       if (state.phase !== "ready") return; // Don't interfere with bootstrap
 
       if (session?.user && event === "SIGNED_IN") {
+        // Login real: quita la marca de "cerró sesión"
+        try { localStorage.removeItem(SIGNED_OUT_FLAG); } catch {}
         // Fire-and-forget: hydrate user data
         void (async () => {
           void offline.cacheSession(session);
+
           const [profile, roles, hasInsc] = await Promise.allSettled([
             withTimeout(fetchProfile(session.user.id), 4000, null),
             withTimeout(fetchRoles(session.user.id), 4000, []),

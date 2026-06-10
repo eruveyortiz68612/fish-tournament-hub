@@ -62,9 +62,11 @@ const Auth = () => {
     }
 
     toast.success("Entrando en modo offline con credenciales verificadas.");
+    try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
     navigate("/");
     return true;
   };
+
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -108,7 +110,9 @@ const Auth = () => {
       if (data.session) {
         const credHash = await hashCredentials(email, password);
         await offlineDB.saveCredentialHash(email, credHash);
+        try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
         toast.success("¡Bienvenido! Cuenta creada e iniciada sesión.");
+
         navigate("/");
         return;
       }
@@ -165,7 +169,9 @@ const Auth = () => {
 
       const credHash = await hashCredentials(email, password);
       await offlineDB.saveCredentialHash(email, credHash);
+      try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
       toast.success("Sesión iniciada correctamente");
+
     } catch (error: any) {
       if (isMounted.current) {
         toast.error(error.message || "Error al iniciar sesión");
