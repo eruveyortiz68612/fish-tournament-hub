@@ -268,15 +268,9 @@ const Leaderboard = () => {
         // SABALO: pre-seed con TODOS los equipos inscritos (incluso sin capturas)
         if (isSabalo) {
           const { data: inscritos } = await supabase
-            .from("inscripciones")
-            .select(`
-              equipo:equipos!equipo_id ( id, nombre, capitan, logo_url )
-            `)
-            .eq("torneo_id", selectedTorneo)
-            .eq("estado_pago", "PAGADO");
+            .rpc("get_torneo_equipos_inscritos", { p_torneo_id: selectedTorneo });
 
-          (inscritos || []).forEach((row: any) => {
-            const eq = row.equipo;
+          (inscritos || []).forEach((eq: any) => {
             if (!eq || equiposMap.has(eq.id)) return;
             equiposMap.set(eq.id, {
               id: eq.id,
