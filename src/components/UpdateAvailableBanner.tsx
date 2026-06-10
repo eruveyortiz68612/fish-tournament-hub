@@ -20,6 +20,7 @@ import {
 export default function UpdateAvailableBanner() {
   const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [updating, setUpdating] = useState(false);
   const autoTriggeredRef = useRef(false);
 
   useEffect(() => {
