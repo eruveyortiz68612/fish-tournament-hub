@@ -169,9 +169,15 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
 
   // ----------- Cache loaders -----------
 
+  const SIGNED_OUT_FLAG = "mdg-user-signed-out";
+
   const loadCachedUser = async (): Promise<Partial<BootstrapState>> => {
     const result: Partial<BootstrapState> = { usedCache: true };
     try {
+      // Si el usuario cerró sesión explícitamente, NO restaurar usuario desde caché.
+      if (localStorage.getItem(SIGNED_OUT_FLAG) === "1") {
+        return result;
+      }
       const cachedSession = await offline.getCachedSession();
       if (cachedSession) {
         result.user = { id: cachedSession.userId, email: cachedSession.email };
@@ -198,6 +204,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       return null;
     }
   };
+
 
   // ----------- Main bootstrap -----------
 
