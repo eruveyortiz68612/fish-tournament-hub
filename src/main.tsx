@@ -4,10 +4,10 @@ import "./index.css";
 import { shouldAutoReload, startActivityTracking } from "./lib/safeAutoUpdate";
 import {
   autoResetOnVersionChange,
-  clearLocalIdentity,
   fullAppReset,
   maybeHandleResetParam,
 } from "./lib/appReset";
+
 
 /**
  * Compara el build id que está corriendo en esta pestaña contra el build id
