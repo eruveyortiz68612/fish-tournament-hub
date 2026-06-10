@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 import { LeaderboardBanner } from "@/components/anuncios/LeaderboardBanner";
 import { CierreBasculaCountdown } from "@/components/leaderboard/CierreBasculaCountdown";
+import { PrimerSabaloPanel } from "@/components/leaderboard/PrimerSabaloPanel";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 const Leaderboard = () => {
@@ -262,6 +263,32 @@ const Leaderboard = () => {
       } else {
         // Agrupar por equipo y sumar puntos
         const equiposMap = new Map();
+        const isSabalo = currentTorneo?.modalidad === 'SABALO';
+
+        // SABALO: pre-seed con TODOS los equipos inscritos (incluso sin capturas)
+        if (isSabalo) {
+          const { data: inscritos } = await supabase
+            .from("inscripciones")
+            .select(`
+              equipo:equipos!equipo_id ( id, nombre, capitan, logo_url )
+            `)
+            .eq("torneo_id", selectedTorneo)
+            .eq("estado_pago", "PAGADO");
+
+          (inscritos || []).forEach((row: any) => {
+            const eq = row.equipo;
+            if (!eq || equiposMap.has(eq.id)) return;
+            equiposMap.set(eq.id, {
+              id: eq.id,
+              nombre: eq.nombre,
+              capitan: eq.capitan,
+              logo_url: eq.logo_url,
+              puntos: 0,
+              capturas: 0,
+              primera_hora: null as string | null,
+            });
+          });
+        }
 
         data.forEach((captura: any) => {
           if (!captura.equipo) return;
@@ -291,6 +318,7 @@ const Leaderboard = () => {
         const equiposArray = Array.from(equiposMap.values())
           .sort((a, b) => {
             if (b.puntos !== a.puntos) return b.puntos - a.puntos;
+            if (!a.primera_hora && !b.primera_hora) return a.nombre.localeCompare(b.nombre);
             if (!a.primera_hora) return 1;
             if (!b.primera_hora) return -1;
             return a.primera_hora.localeCompare(b.primera_hora);
@@ -471,10 +499,65 @@ const Leaderboard = () => {
           {/* Cuenta regresiva al cierre de báscula */}
           <CierreBasculaCountdown torneo={torneos.find(t => t.id === selectedTorneo)} />
 
+          {/* Ganadores Primer Sábalo (solo SABALO) */}
+          {currentTorneoObj?.modalidad === 'SABALO' && currentTorneoObj?.fecha_inicio && currentTorneoObj?.fecha_fin && (
+            <PrimerSabaloPanel
+              torneoId={selectedTorneo}
+              fechaInicio={currentTorneoObj.fecha_inicio}
+              fechaFin={currentTorneoObj.fecha_fin}
+            />
+          )}
 
+          {/* Podium dinámico: aparece desde 1 equipo con puntos > 0 */}
+          {(() => {
+            if (loading) return null;
+            const conPuntos = filteredEquipos.filter((e: any) => (e.puntos || 0) > 0);
+            if (conPuntos.length === 0) return null;
+            const top = conPuntos.slice(0, 3);
+            // Orden visual: 2º, 1º, 3º (cuando hay 3); si hay menos, centrado
+            const layout = top.length === 3 ? [top[1], top[0], top[2]] : top.length === 2 ? [top[0], top[1]] : [top[0]];
+            const cols = layout.length === 3 ? 'grid-cols-3' : layout.length === 2 ? 'grid-cols-2' : 'grid-cols-1';
+            return (
+              <div className={`grid ${cols} gap-4 mb-8 max-w-3xl mx-auto`}>
+                {layout.map((eq: any) => {
+                  const rank = top.indexOf(eq) + 1;
+                  const isFirst = rank === 1;
+                  const Icon = rank === 1 ? Trophy : rank === 2 ? Medal : Award;
+                  const iconBg = rank === 1 ? 'bg-amber-400 animate-pulse' : rank === 2 ? 'bg-slate-400' : 'bg-amber-600';
+                  return (
+                    <div key={eq.id} className={`flex flex-col items-center group ${isFirst && layout.length === 3 ? '-mt-6' : ''}`}>
+                      <div className="relative">
+                        <TeamAvatar
+                          logoUrl={eq.logo_url}
+                          teamName={eq.nombre}
+                          size={isFirst ? 'xl' : 'lg'}
+                          showBorder
+                          rank={rank}
+                          className="group-hover:scale-110 transition-transform"
+                        />
+                        <div className={`absolute -bottom-2 -right-2 ${iconBg} rounded-full p-2 shadow-lg`}>
+                          <Icon className={`${isFirst ? 'h-5 w-5' : 'h-4 w-4'} text-white`} />
+                        </div>
+                      </div>
+                      <div className="mt-4 text-center">
+                        <p className={`${isFirst ? 'font-bold text-base' : 'font-semibold text-sm'} truncate max-w-[140px]`}>
+                          {eq.nombre}
+                        </p>
+                        <p className={`${isFirst ? 'text-sm' : 'text-xs'} text-muted-foreground`}>{eq.capitan}</p>
+                        <p className={`${isFirst ? 'text-3xl' : 'text-2xl'} font-bold text-primary mt-1`}>{eq.puntos}</p>
+                        {rank === 1 && <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>}
+                        {rank === 2 && <Badge variant="secondary" className="mt-1">2º Lugar</Badge>}
+                        {rank === 3 && <Badge variant="outline" className="mt-1">3º Lugar</Badge>}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
 
-          {/* Podium for Top 3 */}
-          {!loading && filteredEquipos.length >= 3 && (
+          {/* Bloque legacy del podio (oculto, reemplazado por el dinámico) */}
+          {false && filteredEquipos.length >= 3 && (
             <div className="grid grid-cols-3 gap-4 mb-8">
               {/* 2nd Place */}
               <div 
@@ -571,42 +654,56 @@ const Leaderboard = () => {
                 </div>
               ) : filteredEquipos.length > 0 ? (
                 <div className="space-y-3">
-                  {filteredEquipos.map((equipo: any, index: number) => (
-                    <div
-                      key={equipo.id}
-                      className={`flex items-center gap-4 p-4 rounded-lg transition-all ${
-                        index < 3 ? "bg-muted/50 border border-primary/20" : "bg-card border"
-                      }`}
-                    >
-                      {/* Rank */}
-                      <div className="flex items-center justify-center w-10 h-10 rounded-full bg-muted font-bold text-lg">
-                        {getRankIcon(index) || index + 1}
-                      </div>
-
-                      {/* Team Avatar */}
-                      <TeamAvatar
-                        logoUrl={equipo.logo_url}
-                        teamName={equipo.nombre}
-                        size="md"
-                        rank={index < 3 ? index + 1 : undefined}
-                      />
-
-                      {/* Team Info */}
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="font-semibold truncate">{equipo.nombre}</p>
-                          {getRankBadge(index)}
+                  {filteredEquipos.map((equipo: any, index: number) => {
+                    const sinPuntos = (equipo.puntos || 0) === 0;
+                    const podio = !sinPuntos && index < 3;
+                    return (
+                      <div
+                        key={equipo.id}
+                        className={`flex items-center gap-4 p-4 rounded-lg transition-all ${
+                          podio ? "bg-muted/50 border border-primary/20" : "bg-card border"
+                        } ${sinPuntos ? "opacity-70" : ""}`}
+                      >
+                        {/* Rank */}
+                        <div className="flex items-center justify-center w-10 h-10 rounded-full bg-muted font-bold text-lg">
+                          {!sinPuntos && (getRankIcon(index) || index + 1)}
+                          {sinPuntos && <span className="text-muted-foreground">{index + 1}</span>}
                         </div>
-                        <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
-                      </div>
 
-                      {/* Stats - solo puntos */}
-                      <div className="text-right">
-                        <p className="text-2xl font-bold text-primary">{equipo.puntos}</p>
-                        <p className="text-xs text-muted-foreground">puntos</p>
+                        {/* Team Avatar */}
+                        <TeamAvatar
+                          logoUrl={equipo.logo_url}
+                          teamName={equipo.nombre}
+                          size="md"
+                          rank={podio ? index + 1 : undefined}
+                        />
+
+                        {/* Team Info */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className={`font-semibold truncate ${sinPuntos ? "text-muted-foreground" : ""}`}>
+                              {equipo.nombre}
+                            </p>
+                            {!sinPuntos && getRankBadge(index)}
+                            {sinPuntos && (
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                Sin capturas aún
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
+                        </div>
+
+                        {/* Stats - solo puntos */}
+                        <div className="text-right">
+                          <p className={`text-2xl font-bold ${sinPuntos ? "text-muted-foreground" : "text-primary"}`}>
+                            {equipo.puntos}
+                          </p>
+                          <p className="text-xs text-muted-foreground">puntos</p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="text-center py-12">
