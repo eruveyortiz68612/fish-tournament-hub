@@ -233,32 +233,35 @@ export async function autoResetOnVersionChange(): Promise<boolean> {
 
 
 /**
- * Si la URL incluye ?resetApp=1 o ?sw=off, ejecuta una limpieza completa y
- * recarga la página sin el parámetro. Devuelve true si va a recargar (en cuyo
- * caso el caller debe abortar el bootstrap de la app).
+ * Si la URL incluye ?resetApp=1 / ?sw=off (limpieza total) o ?unlinkUser=1
+ * (solo desliga identidad, preserva torneo/capturas), ejecuta la acción y
+ * recarga la página sin el parámetro. Devuelve true si va a recargar.
  */
 export function maybeHandleResetParam(): boolean {
   try {
     const url = new URL(window.location.href);
-    const hasReset =
+    const hasFullReset =
       url.searchParams.has("resetApp") || url.searchParams.get("sw") === "off";
-    if (!hasReset) return false;
+    const hasUnlink = url.searchParams.get("unlinkUser") === "1";
+    if (!hasFullReset && !hasUnlink) return false;
 
-    // Evita bucles: marca que ya estamos en proceso de reset.
     const FLAG = "mdg-reset-in-progress";
     if (sessionStorage.getItem(FLAG)) {
       sessionStorage.removeItem(FLAG);
       url.searchParams.delete("resetApp");
       url.searchParams.delete("sw");
+      url.searchParams.delete("unlinkUser");
       window.history.replaceState({}, "", url.toString());
       return false;
     }
 
     sessionStorage.setItem(FLAG, "1");
 
-    void fullAppReset().finally(() => {
+    const action = hasFullReset ? fullAppReset() : clearLocalIdentity();
+    void action.finally(() => {
       url.searchParams.delete("resetApp");
       url.searchParams.delete("sw");
+      url.searchParams.delete("unlinkUser");
       window.location.replace(url.toString());
     });
 
@@ -267,3 +270,4 @@ export function maybeHandleResetParam(): boolean {
     return false;
   }
 }
+
