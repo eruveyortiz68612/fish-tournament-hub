@@ -216,6 +216,21 @@ const Pollas = () => {
 
 
   const fetchPollasLeaderboards = async (torneo: NonNullable<typeof torneoActivo>) => {
+    // Purgar caché viejo del service worker para datos de pollas (one-time, seguro de ejecutar siempre)
+    if (typeof caches !== "undefined") {
+      try {
+        const cache = await caches.open("supabase-api");
+        const keys = await cache.keys();
+        await Promise.all(
+          keys
+            .filter((req) => req.url.includes("/rest/v1/rpc/get_pollas_"))
+            .map((req) => cache.delete(req))
+        );
+      } catch {
+        // ignore
+      }
+    }
+
     const { data: pollas } = await supabase
       .from("pollas")
       .select("id, nombre, descripcion, monto")
@@ -247,11 +262,11 @@ const Pollas = () => {
 
 
     if (torneo.modalidad === "SABALO") {
-      await buildSabaloLeaderboards(torneo, pollas, inscripcionPollas || []);
       setPollasLeaderboards([]);
+      await buildSabaloLeaderboards(torneo, pollas, inscripcionPollas || []);
     } else {
-      buildMarlinLeaderboards(torneo, pollas, inscripcionPollas || []);
       setSabaloPollas([]);
+      buildMarlinLeaderboards(torneo, pollas, inscripcionPollas || []);
     }
     setLastUpdated(new Date());
   };
