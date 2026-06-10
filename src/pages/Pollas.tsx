@@ -157,7 +157,7 @@ const Pollas = () => {
     const [inscriptionsResult, rolesResult] = await Promise.all([
       supabase
         .from("participantes")
-        .select("equipo_id, equipos(inscripciones(estado_pago))")
+        .select("equipo_id, equipos(inscripciones(id, estado_pago, torneo_id, inscripcion_pollas(polla_id)))")
         .eq("user_id", userId),
       supabase.from("user_roles").select("role").eq("user_id", userId),
     ]);
@@ -175,23 +175,44 @@ const Pollas = () => {
     setLoading(false);
 
     if (hasPaidInscription || isStaff) {
-      fetchTorneoActivo();
+      await fetchTorneoActivo(inscriptionsResult.data || []);
     }
   };
 
-  const fetchTorneoActivo = async () => {
+  const fetchTorneoActivo = async (participantesData: any[] = []) => {
     const { data: torneo } = await supabase
       .from("torneos")
-      .select("id, nombre, modalidad, fecha_inicio, fecha_fin, finalizado")
+      .select("id, nombre, modalidad, fecha_inicio, fecha_fin, finalizado, cierre_inscripciones")
       .eq("activo", true)
       .eq("finalizado", false)
       .maybeSingle();
 
     if (torneo) {
-      setTorneoActivo(torneo as any);
-      fetchPollasLeaderboards(torneo as any);
+      const t = torneo as any;
+      setTorneoActivo(t);
+      const cerrado = t.cierre_inscripciones && new Date(t.cierre_inscripciones) <= new Date();
+      setInscripcionesCerradas(!!cerrado);
+
+      // Resolver inscripción pagada del usuario para este torneo
+      for (const p of participantesData) {
+        const equipos = p.equipos as any;
+        const insc = equipos?.inscripciones?.find(
+          (i: any) => i.estado_pago === "PAGADO" && i.torneo_id === t.id
+        );
+        if (insc) {
+          setUserInscripcion({
+            inscripcionId: insc.id,
+            equipoId: p.equipo_id,
+            pollasIds: (insc.inscripcion_pollas || []).map((ip: any) => ip.polla_id),
+          });
+          break;
+        }
+      }
+
+      fetchPollasLeaderboards(t);
     }
   };
+
 
   const fetchPollasLeaderboards = async (torneo: NonNullable<typeof torneoActivo>) => {
     const { data: pollas } = await supabase
