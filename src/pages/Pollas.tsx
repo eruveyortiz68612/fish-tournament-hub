@@ -119,6 +119,7 @@ const Pollas = () => {
     fecha_inicio: string | null;
     fecha_fin: string | null;
     finalizado: boolean;
+    cierre_inscripciones: string | null;
   } | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [userInscripcion, setUserInscripcion] = useState<{ inscripcionId: string; equipoId: string; pollasIds: string[] } | null>(null);
