@@ -1,41 +1,64 @@
-Diagnóstico corto:
+## Objetivo
 
-Lo que cambió fue que la app dejó de ser solo una página web “normal” y ahora tiene dos capas persistentes del navegador:
+Quitar la pantalla en blanco causada por `useAppBootstrap must be used within AppBootstrapProvider`, sin tocar nada de la PWA / service worker (que ya está funcionando bien).
 
-1. Un service worker/PWA que puede seguir sirviendo una versión anterior.
-2. IndexedDB/localStorage con sesión offline, perfil, roles y tokens.
+## Diagnóstico
 
-Antes, al hacer push el navegador pedía el bundle nuevo y el cambio aparecía casi inmediato. Con PWA/offline, Chrome puede abrir primero lo que tiene guardado. Además, como hay una sesión cacheada por usuario, parece que la versión vieja queda “enganchada” a tu usuario: la app arranca con tu identidad local antes de obligarse a validar la versión nueva.
+El error viene del hook `useAppBootstrap` lanzando `throw` cuando el contexto es `null`. Esto pasa en dos escenarios reales en este proyecto:
 
-Plan de corrección:
+1. **HMR durante desarrollo / preview**: cada edición de `AppBootstrapContext.tsx` recrea el objeto `Context`. Componentes hijos en el árbol pueden mantener por un tick una referencia al Context viejo → `useContext` devuelve `null` → el `throw` rompe todo el árbol y React muestra pantalla en blanco.
+2. **Recuperación de error concurrente** (el `recoverFromConcurrentError` que aparece en el stack): React reintenta el render del árbol; si en ese reintento un hijo se evalúa antes que el provider monte su valor, vuelve a tirar y queda en blanco.
 
-1. Separar versión de app de identidad de usuario
-- El chequeo de versión debe correr antes de restaurar sesión, perfil, roles o datos offline.
-- Si el build local no coincide con el build publicado, la app no debe entrar con ningún usuario cacheado.
-- La actualización debe preservar sesión solo si el build ya es válido; si detecta perfil atorado, debe limpiar identidad local.
+La estructura ya es correcta (`AppBootstrapProvider` envuelve `<Routes>` en `App.tsx`), no hay dependencia circular y no se usa `useAppBootstrap` fuera del provider. El problema es la **fragilidad del `throw`**, no el árbol.
 
-2. Agregar una reparación fuerte de “identidad local”
-- Crear una función reutilizable para borrar todo lo que ata este navegador a un usuario: tokens `sb-*-auth-token`, sesión offline, perfil/roles cacheados, credenciales offline y flags de usuario.
-- No borrar necesariamente capturas pendientes o datos críticos del torneo salvo en `?resetApp=1`.
-- Usar esta limpieza en logout y en recuperación de versión atorada.
+La PWA, el SW, `main.tsx`, `appReset.ts` y la lógica de desligar identidad (`?unlinkUser=1`, `clearLocalIdentity`, mismatch de build) **no se tocan**.
 
-3. Corregir IndexedDB para que sí pueda borrar identidad
-- Hoy solo existe `clearSession()`, pero no hay limpieza completa de `user_cache`/credenciales por usuario desde logout.
-- Agregar métodos específicos: limpiar sesión, limpiar credenciales offline y limpiar cache de usuario sin tocar capturas pendientes.
+## Cambios propuestos
 
-4. Cambiar el bootstrap
-- Si existe `mdg-user-signed-out=1`, no debe llamar `getSession()`, no debe restaurar cache y debe permanecer anónimo.
-- Si hay mismatch de versión o reparación pendiente, debe limpiar identidad local antes de montar la app.
-- Evitar que el listener `SIGNED_IN` vuelva a cachear sesión durante una limpieza.
+### 1. `src/context/AppBootstrapContext.tsx` — hook tolerante
 
-5. Endurecer actualización PWA
-- Reemplazar el flujo manual actual por un wrapper más seguro: no registrar service worker en preview/dev, y en producción usar actualización automática sin dejar HTML viejo.
-- Mantener `/sw.js` como ruta, pero reducir la posibilidad de que sirva una app vieja antes del chequeo de versión.
-- `?resetApp=1` seguirá siendo borrado total; además agregaremos `?unlinkUser=1` como herramienta quirúrgica para desligar navegador/usuario sin borrar todo.
+Reemplazar el `throw` por un valor por defecto seguro que mantiene la app renderizando mientras el provider termina de montar (mismo "shape" que `BootstrapState` en fase `initializing`). Los componentes que ya manejan `phase !== "ready"` o `user === null` siguen funcionando igual.
 
-Resultado esperado:
+```ts
+const FALLBACK: AppBootstrapContextValue = {
+  phase: "initializing",
+  user: null, profile: null, roles: [],
+  hasInscription: false,
+  torneoActivo: null, torneoModalidad: null,
+  isOnline: true, connectivityChecked: false, usedCache: false,
+  hasInternet: true, serverReachable: true,
+  refreshUser: async () => {},
+  signOut: async () => {},
+  isStaff: false,
+  hasRole: () => false,
+  offline: { /* no-op shims que ya existen como tipo */ } as any,
+};
 
-- Al publicar una nueva versión, Chrome debe tomar el build nuevo aunque haya usuario logueado.
-- Si tu navegador quedó enganchado a tu usuario, se podrá romper esa relación sin depender de limpiar Chrome manualmente.
-- Cerrar sesión será definitivo: no se revivirá desde IndexedDB.
-- El modo offline seguirá funcionando, pero ya no podrá secuestrar el arranque cuando hay una versión nueva.
+export function useAppBootstrap() {
+  const ctx = useContext(AppBootstrapContext);
+  if (!ctx) {
+    if (import.meta.env.DEV) console.warn("[useAppBootstrap] ctx null — fallback");
+    return FALLBACK;
+  }
+  return ctx;
+}
+```
+
+Además, agregar `// @refresh reset` al top del archivo para que HMR reinicie el módulo limpio en lugar de mantener Context viejos.
+
+### 2. Verificación
+
+- Reload duro del preview (`Cmd+Shift+R`) y confirmar que `Index` ya no se queda en blanco aún si HMR vuelve a recargar el contexto.
+- Probar `?unlinkUser=1` para confirmar que el flujo de desligar identidad sigue intacto.
+- Confirmar que `signOut` real (botón) sigue limpiando como antes (no cambia su implementación).
+
+## Qué NO se cambia
+
+- `src/main.tsx` (registro de SW, detección de mismatch de build, auto-reset).
+- `src/lib/appReset.ts` y `src/lib/offlineDB.ts`.
+- `index.html`, `vite.config.ts`, `sw.js`, manifest, ni cualquier flujo PWA.
+- Estructura de `App.tsx` (sigue con `AppBootstrapProvider` envolviendo `Routes`).
+
+## Resultado esperado
+
+La pantalla en blanco desaparece de inmediato y deja de aparecer al hacer push de cambios, sin tocar la PWA. Si el provider tarda un tick, los componentes muestran su UI normal de "cargando / sin usuario" en vez de romper todo el árbol.
