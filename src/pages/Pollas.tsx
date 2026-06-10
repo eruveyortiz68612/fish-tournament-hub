@@ -929,6 +929,19 @@ const Pollas = () => {
           </div>
         )}
       </div>
+
+      {userInscripcion && (
+        <MejorarPollasModal
+          open={upgradeModal.open}
+          onOpenChange={(o) => setUpgradeModal({ open: o, pollaId: o ? upgradeModal.pollaId : undefined })}
+          inscripcionId={userInscripcion.inscripcionId}
+          pollasActuales={userInscripcion.pollasIds.map(id => ({ id, polla_id: id, aporte: 0, estado: "activa" }))}
+          pollaPreseleccionadaId={upgradeModal.pollaId}
+          onSuccess={() => {
+            if (user) checkAccess(user.id);
+          }}
+        />
+      )}
     </Layout>
   );
 };
