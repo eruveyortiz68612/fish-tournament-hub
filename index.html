@@ -33,11 +33,121 @@
     <meta name="twitter:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
 
     <!--
-      La auto-actualización ahora vive en el bundle (src/main.tsx →
-      autoResetOnVersionChange + detectServerVersionMismatch). Ese código
-      preserva la sesión de Supabase, borra SW + caches + IndexedDB y recarga
-      una sola vez cuando detecta un build nuevo. No hace falta script inline.
+      Cortacircuito temprano: si la URL incluye ?resetApp=1 / ?sw=off
+      (limpieza total) o ?unlinkUser=1 (solo desliga identidad), lo ejecutamos
+      ANTES de cargar el bundle React, para no depender de que un JS viejo
+      haya enganchado al browser. La PWA / SW / offline normal sigue
+      manejada por src/main.tsx — esto solo es la red de seguridad.
     -->
+    <script>
+      (function () {
+        try {
+          var url = new URL(window.location.href);
+          var resetTotal = url.searchParams.has("resetApp") || url.searchParams.get("sw") === "off";
+          var unlink = url.searchParams.get("unlinkUser") === "1";
+          if (!resetTotal && !unlink) return;
+
+          var FLAG = "mdg-early-reset-done";
+          if (sessionStorage.getItem(FLAG)) {
+            sessionStorage.removeItem(FLAG);
+            url.searchParams.delete("resetApp");
+            url.searchParams.delete("sw");
+            url.searchParams.delete("unlinkUser");
+            window.history.replaceState({}, "", url.toString());
+            return;
+          }
+          sessionStorage.setItem(FLAG, "1");
+
+          // Bloquea carga del bundle hasta terminar el reset.
+          document.write('<!--early-reset-in-progress-->');
+          document.addEventListener("DOMContentLoaded", function () {});
+
+          var jobs = [];
+
+          // SW: desregistrar
+          if ("serviceWorker" in navigator) {
+            jobs.push(
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.unregister().catch(function(){}); }));
+              }).catch(function(){})
+            );
+          }
+
+          // Caches
+          if (typeof caches !== "undefined" && caches.keys) {
+            jobs.push(
+              caches.keys().then(function (names) {
+                return Promise.all(names.map(function (n) { return caches.delete(n).catch(function(){}); }));
+              }).catch(function(){})
+            );
+          }
+
+          if (resetTotal) {
+            // IndexedDB
+            try {
+              if (indexedDB.databases) {
+                jobs.push(
+                  indexedDB.databases().then(function (dbs) {
+                    return Promise.all((dbs || []).map(function (d) {
+                      return new Promise(function (resolve) {
+                        if (!d || !d.name) return resolve();
+                        try {
+                          var req = indexedDB.deleteDatabase(d.name);
+                          req.onsuccess = req.onerror = req.onblocked = function(){ resolve(); };
+                        } catch (e) { resolve(); }
+                      });
+                    }));
+                  }).catch(function(){})
+                );
+              } else {
+                ["fish-tournament-offline","masters-offline-db","masters-del-golfo","localforage"].forEach(function(name){
+                  try {
+                    var req = indexedDB.deleteDatabase(name);
+                    req.onsuccess = req.onerror = req.onblocked = function(){};
+                  } catch(e){}
+                });
+              }
+            } catch(e){}
+
+            try { localStorage.clear(); } catch(e){}
+            try {
+              // Preserva flag de reset hecho, borra todo lo demás
+              var done = sessionStorage.getItem(FLAG);
+              sessionStorage.clear();
+              if (done) sessionStorage.setItem(FLAG, done);
+            } catch(e){}
+          } else {
+            // unlinkUser: solo identidad
+            try {
+              var toRemove = [];
+              for (var i = 0; i < localStorage.length; i++) {
+                var k = localStorage.key(i);
+                if (!k) continue;
+                if ((k.indexOf("sb-") === 0 && k.indexOf("-auth-token") !== -1) ||
+                    k.indexOf("mdg-") === 0) {
+                  toRemove.push(k);
+                }
+              }
+              toRemove.forEach(function (k) { localStorage.removeItem(k); });
+              localStorage.setItem("mdg-user-signed-out", "1");
+            } catch(e){}
+          }
+
+          // Espera todas las limpiezas y recarga sin el parámetro
+          Promise.all(jobs).then(function () {
+            url.searchParams.delete("resetApp");
+            url.searchParams.delete("sw");
+            url.searchParams.delete("unlinkUser");
+            window.location.replace(url.toString());
+          });
+
+          // Detiene la ejecución actual del HTML para no montar la app vieja
+          if (window.stop) { try { window.stop(); } catch(e){} }
+        } catch (e) {
+          // si algo falla, deja que la app cargue normal
+        }
+      })();
+    </script>
   </head>
 
   <body>
