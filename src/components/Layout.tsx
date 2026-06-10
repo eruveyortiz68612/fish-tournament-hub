@@ -106,7 +106,7 @@ const Layout = ({ children }: LayoutProps) => {
                 Equipos
               </Link>
             )}
-            {user && !isStaff && (
+            {user && !isStaff && torneoModalidad !== 'SABALO' && (
               <Link to="/registrar-captura" className="text-sm font-medium hover:text-primary transition-colors">
                 <Trophy className="inline h-4 w-4 mr-1" />
                 Registrar Captura
@@ -183,7 +183,7 @@ const Layout = ({ children }: LayoutProps) => {
                       Equipos
                     </MobileNavLink>
                   )}
-                  {user && !isStaff && (
+                  {user && !isStaff && torneoModalidad !== 'SABALO' && (
                     <MobileNavLink to="/registrar-captura" icon={Trophy}>
                       Registrar Captura
                     </MobileNavLink>
