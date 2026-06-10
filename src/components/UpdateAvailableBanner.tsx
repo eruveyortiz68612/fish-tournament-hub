@@ -92,7 +92,11 @@ export default function UpdateAvailableBanner() {
 
   if (!registration || dismissed) return null;
 
-  const handleUpdate = () => triggerUpdate(registration);
+  const handleUpdate = () => {
+    if (updating) return;
+    setUpdating(true);
+    triggerUpdate(registration);
+  };
 
   return (
     <div
@@ -100,17 +104,18 @@ export default function UpdateAvailableBanner() {
       className="fixed top-0 inset-x-0 z-[100] bg-primary text-primary-foreground shadow-md"
     >
       <div className="container flex items-center gap-3 py-2 text-sm">
-        <RefreshCw className="h-4 w-4 shrink-0 animate-spin-slow" />
+        <RefreshCw className={`h-4 w-4 shrink-0 ${updating ? "animate-spin" : "animate-spin-slow"}`} />
         <span className="flex-1 truncate">
-          Nueva versión disponible. Actualiza para evitar errores.
+          {updating ? "Actualizando…" : "Nueva versión disponible. Actualiza para evitar errores."}
         </span>
         <Button
           size="sm"
           variant="secondary"
           onClick={handleUpdate}
+          disabled={updating}
           className="h-7"
         >
-          Actualizar ahora
+          {updating ? "Actualizando…" : "Actualizar ahora"}
         </Button>
         <button
           type="button"
