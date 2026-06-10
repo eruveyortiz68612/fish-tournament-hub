@@ -110,7 +110,9 @@ const Auth = () => {
       if (data.session) {
         const credHash = await hashCredentials(email, password);
         await offlineDB.saveCredentialHash(email, credHash);
+        try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
         toast.success("¡Bienvenido! Cuenta creada e iniciada sesión.");
+
         navigate("/");
         return;
       }
