@@ -14,7 +14,36 @@
  * la sesión de Supabase desaparece de este navegador (los tokens viven en
  * localStorage).
  */
-export async function fullAppReset(): Promise<void> {
+export interface FullAppResetOptions {
+  /**
+   * Si true, preserva los tokens de sesión de Supabase (`sb-*-auth-token`)
+   * para que el usuario no tenga que volver a loguearse después del reset.
+   * Útil cuando el reset se hace por una actualización de versión, no por
+   * un problema de credenciales.
+   */
+  preserveAuth?: boolean;
+}
+
+export async function fullAppReset(opts: FullAppResetOptions = {}): Promise<void> {
+  const { preserveAuth = false } = opts;
+
+  // Guarda los tokens de Supabase antes de limpiar localStorage
+  const preserved: Record<string, string> = {};
+  if (preserveAuth) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k.startsWith("sb-") && k.endsWith("-auth-token")) {
+          const v = localStorage.getItem(k);
+          if (v !== null) preserved[k] = v;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   // 1) Service workers
   try {
     if ("serviceWorker" in navigator) {
@@ -94,7 +123,70 @@ export async function fullAppReset(): Promise<void> {
   } catch {
     /* ignore */
   }
+
+  // 5) Restaura tokens de auth si se pidió preservar sesión
+  if (preserveAuth) {
+    try {
+      for (const [k, v] of Object.entries(preserved)) {
+        localStorage.setItem(k, v);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
 }
+
+/**
+ * Compara el build actual (hash del bundle principal) con el último visto
+ * y, si cambió, ejecuta `fullAppReset({ preserveAuth: true })` y recarga
+ * UNA sola vez. Devuelve true si va a recargar.
+ *
+ * - Primera visita (sin build previo): solo guarda el build, no recarga.
+ * - Cambios de versión: limpia SW + caches + IndexedDB + storage, preserva
+ *   sesión, recarga.
+ * - Idempotente: el flag `mdg-autoreset-<build>` evita bucles.
+ */
+export async function autoResetOnVersionChange(): Promise<boolean> {
+  try {
+    // Detecta el build id desde el <script src="/assets/index-XXX.js">
+    const scripts = document.getElementsByTagName("script");
+    let buildId: string | null = null;
+    for (let i = 0; i < scripts.length; i++) {
+      const src = scripts[i].getAttribute("src") || "";
+      const m = src.match(/\/assets\/index-([^./]+)\.js/);
+      if (m) {
+        buildId = m[1];
+        break;
+      }
+    }
+    if (!buildId) return false; // dev mode
+
+    const KEY = "mdg-app-build";
+    const NUKED = "mdg-autoreset-" + buildId;
+    const prev = localStorage.getItem(KEY);
+
+    if (prev === buildId) return false;
+    if (sessionStorage.getItem(NUKED)) {
+      localStorage.setItem(KEY, buildId);
+      return false;
+    }
+
+    // Primera visita: solo registra el build, no limpia ni recarga
+    if (prev === null) {
+      localStorage.setItem(KEY, buildId);
+      return false;
+    }
+
+    sessionStorage.setItem(NUKED, "1");
+    await fullAppReset({ preserveAuth: true });
+    localStorage.setItem(KEY, buildId);
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 
 /**
  * Si la URL incluye ?resetApp=1 o ?sw=off, ejecuta una limpieza completa y
