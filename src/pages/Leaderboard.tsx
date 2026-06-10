@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 import { LeaderboardBanner } from "@/components/anuncios/LeaderboardBanner";
 import { CierreBasculaCountdown } from "@/components/leaderboard/CierreBasculaCountdown";
+import { PrimerSabaloPanel } from "@/components/leaderboard/PrimerSabaloPanel";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 const Leaderboard = () => {
