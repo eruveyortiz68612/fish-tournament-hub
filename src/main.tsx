@@ -2,11 +2,14 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import { shouldAutoReload, startActivityTracking } from "./lib/safeAutoUpdate";
+import { maybeHandleResetParam } from "./lib/appReset";
 
+// Recurso de emergencia: ?resetApp=1 o ?sw=off limpia TODO y recarga.
+const willReset = maybeHandleResetParam();
 
 // In preview/dev: clear stale service workers so we always get fresh code
 // In production: register the PWA service worker for offline support
-if ("serviceWorker" in navigator) {
+if (!willReset && "serviceWorker" in navigator) {
   const isInIframe = (() => {
     try {
       return window.self !== window.top;
