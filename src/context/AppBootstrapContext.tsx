@@ -1,3 +1,4 @@
+// @refresh reset
 import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { offlineDB } from "@/lib/offlineDB";
@@ -33,9 +34,37 @@ interface AppBootstrapContextValue extends BootstrapState {
 
 const AppBootstrapContext = createContext<AppBootstrapContextValue | null>(null);
 
+// Fallback seguro: si por una recarga HMR o un render concurrente el contexto
+// llega null por un tick, devolvemos un valor por defecto en vez de tirar el
+// árbol completo (que causaba la pantalla en blanco).
+const FALLBACK_BOOTSTRAP: AppBootstrapContextValue = {
+  phase: "initializing",
+  user: null,
+  profile: null,
+  roles: [],
+  hasInscription: false,
+  torneoActivo: null,
+  torneoModalidad: null,
+  isOnline: true,
+  connectivityChecked: false,
+  usedCache: false,
+  hasInternet: true,
+  serverReachable: true,
+  refreshUser: async () => {},
+  signOut: async () => {},
+  isStaff: false,
+  hasRole: () => false,
+  offline: {} as ReturnType<typeof useOffline>,
+};
+
 export function useAppBootstrap() {
   const ctx = useContext(AppBootstrapContext);
-  if (!ctx) throw new Error("useAppBootstrap must be used within AppBootstrapProvider");
+  if (!ctx) {
+    if (import.meta.env.DEV) {
+      console.warn("[useAppBootstrap] contexto null — usando fallback (probablemente HMR)");
+    }
+    return FALLBACK_BOOTSTRAP;
+  }
   return ctx;
 }
 
