@@ -6,8 +6,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw, Medal, Fish, AlertTriangle } from "lucide-react";
+import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw, Medal, Fish, AlertTriangle, Plus } from "lucide-react";
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
+import { Button } from "@/components/ui/button";
+import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 
 // ===== Tipos =====
 
@@ -117,8 +119,12 @@ const Pollas = () => {
     fecha_inicio: string | null;
     fecha_fin: string | null;
     finalizado: boolean;
+    cierre_inscripciones: string | null;
   } | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [userInscripcion, setUserInscripcion] = useState<{ inscripcionId: string; equipoId: string; pollasIds: string[] } | null>(null);
+  const [upgradeModal, setUpgradeModal] = useState<{ open: boolean; pollaId?: string }>({ open: false });
+  const [inscripcionesCerradas, setInscripcionesCerradas] = useState(false);
 
   const fmtMoney = (cents: number) =>
     `$${(cents / 100).toLocaleString("es-MX", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
@@ -152,7 +158,7 @@ const Pollas = () => {
     const [inscriptionsResult, rolesResult] = await Promise.all([
       supabase
         .from("participantes")
-        .select("equipo_id, equipos(inscripciones(estado_pago))")
+        .select("equipo_id, equipos(inscripciones(id, estado_pago, torneo_id, inscripcion_pollas(polla_id)))")
         .eq("user_id", userId),
       supabase.from("user_roles").select("role").eq("user_id", userId),
     ]);
@@ -170,23 +176,44 @@ const Pollas = () => {
     setLoading(false);
 
     if (hasPaidInscription || isStaff) {
-      fetchTorneoActivo();
+      await fetchTorneoActivo(inscriptionsResult.data || []);
     }
   };
 
-  const fetchTorneoActivo = async () => {
+  const fetchTorneoActivo = async (participantesData: any[] = []) => {
     const { data: torneo } = await supabase
       .from("torneos")
-      .select("id, nombre, modalidad, fecha_inicio, fecha_fin, finalizado")
+      .select("id, nombre, modalidad, fecha_inicio, fecha_fin, finalizado, cierre_inscripciones")
       .eq("activo", true)
       .eq("finalizado", false)
       .maybeSingle();
 
     if (torneo) {
-      setTorneoActivo(torneo as any);
-      fetchPollasLeaderboards(torneo as any);
+      const t = torneo as any;
+      setTorneoActivo(t);
+      const cerrado = t.cierre_inscripciones && new Date(t.cierre_inscripciones) <= new Date();
+      setInscripcionesCerradas(!!cerrado);
+
+      // Resolver inscripción pagada del usuario para este torneo
+      for (const p of participantesData) {
+        const equipos = p.equipos as any;
+        const insc = equipos?.inscripciones?.find(
+          (i: any) => i.estado_pago === "PAGADO" && i.torneo_id === t.id
+        );
+        if (insc) {
+          setUserInscripcion({
+            inscripcionId: insc.id,
+            equipoId: p.equipo_id,
+            pollasIds: (insc.inscripcion_pollas || []).map((ip: any) => ip.polla_id),
+          });
+          break;
+        }
+      }
+
+      fetchPollasLeaderboards(t);
     }
   };
+
 
   const fetchPollasLeaderboards = async (torneo: NonNullable<typeof torneoActivo>) => {
     const { data: pollas } = await supabase
@@ -684,6 +711,19 @@ const Pollas = () => {
                     Se descuenta el 10% por comisión de manejo (reglamento).
                   </p>
 
+                  {userInscripcion && !userInscripcion.pollasIds.includes(polla.id) && !inscripcionesCerradas && !polla.desierta && (
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      onClick={() => setUpgradeModal({ open: true, pollaId: polla.id })}
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Inscribirme a esta polla
+                    </Button>
+                  )}
+
+
+
                   {polla.desierta ? (
                     <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm space-y-1">
                       <div className="flex items-center gap-2 font-medium text-destructive">
@@ -783,6 +823,19 @@ const Pollas = () => {
                     Se descuenta el 10% por comisión de manejo (reglamento).
                   </p>
 
+                  {userInscripcion && !userInscripcion.pollasIds.includes(polla.id) && !inscripcionesCerradas && (
+                    <Button
+                      size="sm"
+                      className="w-full"
+                      onClick={() => setUpgradeModal({ open: true, pollaId: polla.id })}
+                    >
+                      <Plus className="h-4 w-4 mr-1" />
+                      Inscribirme a esta polla
+                    </Button>
+                  )}
+
+
+
                   <div className="space-y-2">
                     <h4 className="text-sm font-medium flex items-center gap-1">
                       <Trophy className="h-4 w-4" />
@@ -876,6 +929,19 @@ const Pollas = () => {
           </div>
         )}
       </div>
+
+      {userInscripcion && (
+        <MejorarPollasModal
+          open={upgradeModal.open}
+          onOpenChange={(o) => setUpgradeModal({ open: o, pollaId: o ? upgradeModal.pollaId : undefined })}
+          inscripcionId={userInscripcion.inscripcionId}
+          pollasActuales={userInscripcion.pollasIds.map(id => ({ id, polla_id: id, aporte: 0, estado: "activa" }))}
+          pollaPreseleccionadaId={upgradeModal.pollaId}
+          onSuccess={() => {
+            if (user) checkAccess(user.id);
+          }}
+        />
+      )}
     </Layout>
   );
 };
