@@ -1,0 +1,133 @@
+/**
+ * Limpieza completa del estado local de la app en este navegador.
+ *
+ * Borra:
+ *  - Service workers registrados
+ *  - Cache Storage (todos los caches del origin de la app)
+ *  - IndexedDB (offline DB de la app)
+ *  - localStorage y sessionStorage del origin
+ *
+ * Pensado para destrabar perfiles de browser que quedaron con bundle/SW viejo,
+ * o como recurso de emergencia vía `?resetApp=1` / `?sw=off` en la URL.
+ *
+ * NOTA: cerrar sesión del backend NO es necesario; al borrar el storage local
+ * la sesión de Supabase desaparece de este navegador (los tokens viven en
+ * localStorage).
+ */
+export async function fullAppReset(): Promise<void> {
+  // 1) Service workers
+  try {
+    if ("serviceWorker" in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+    }
+  } catch {
+    /* ignore */
+  }
+
+  // 2) Cache Storage
+  try {
+    if ("caches" in window) {
+      const names = await caches.keys();
+      await Promise.all(names.map((n) => caches.delete(n).catch(() => false)));
+    }
+  } catch {
+    /* ignore */
+  }
+
+  // 3) IndexedDB
+  try {
+    const anyIndexed = indexedDB as IDBFactory & {
+      databases?: () => Promise<{ name?: string }[]>;
+    };
+    if (anyIndexed && typeof anyIndexed.databases === "function") {
+      const dbs = await anyIndexed.databases();
+      await Promise.all(
+        (dbs || [])
+          .map((d) => d.name)
+          .filter((n): n is string => !!n)
+          .map(
+            (name) =>
+              new Promise<void>((resolve) => {
+                try {
+                  const req = indexedDB.deleteDatabase(name);
+                  req.onsuccess = () => resolve();
+                  req.onerror = () => resolve();
+                  req.onblocked = () => resolve();
+                } catch {
+                  resolve();
+                }
+              }),
+          ),
+      );
+    } else {
+      // Fallback: borra nombres conocidos de la app
+      const knownDbs = ["masters-offline-db", "masters-del-golfo", "localforage"];
+      await Promise.all(
+        knownDbs.map(
+          (name) =>
+            new Promise<void>((resolve) => {
+              try {
+                const req = indexedDB.deleteDatabase(name);
+                req.onsuccess = () => resolve();
+                req.onerror = () => resolve();
+                req.onblocked = () => resolve();
+              } catch {
+                resolve();
+              }
+            }),
+        ),
+      );
+    }
+  } catch {
+    /* ignore */
+  }
+
+  // 4) Storage del origin (incluye tokens de Supabase y flags de versión)
+  try {
+    localStorage.clear();
+  } catch {
+    /* ignore */
+  }
+  try {
+    sessionStorage.clear();
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Si la URL incluye ?resetApp=1 o ?sw=off, ejecuta una limpieza completa y
+ * recarga la página sin el parámetro. Devuelve true si va a recargar (en cuyo
+ * caso el caller debe abortar el bootstrap de la app).
+ */
+export function maybeHandleResetParam(): boolean {
+  try {
+    const url = new URL(window.location.href);
+    const hasReset =
+      url.searchParams.has("resetApp") || url.searchParams.get("sw") === "off";
+    if (!hasReset) return false;
+
+    // Evita bucles: marca que ya estamos en proceso de reset.
+    const FLAG = "mdg-reset-in-progress";
+    if (sessionStorage.getItem(FLAG)) {
+      sessionStorage.removeItem(FLAG);
+      url.searchParams.delete("resetApp");
+      url.searchParams.delete("sw");
+      window.history.replaceState({}, "", url.toString());
+      return false;
+    }
+
+    sessionStorage.setItem(FLAG, "1");
+
+    void fullAppReset().finally(() => {
+      url.searchParams.delete("resetApp");
+      url.searchParams.delete("sw");
+      window.location.replace(url.toString());
+    });
+
+    return true;
+  } catch {
+    return false;
+  }
+}
