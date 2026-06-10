@@ -242,7 +242,9 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       // Even if Supabase ping failed, if we have any internet at all, try getSession
       const shouldTryServer = online || conn.internet || (typeof navigator !== "undefined" && navigator.onLine);
 
-      if (shouldTryServer) {
+      const userSignedOut = localStorage.getItem(SIGNED_OUT_FLAG) === "1";
+
+      if (shouldTryServer && !userSignedOut) {
         const sessionResult = await withTimeout(
           supabase.auth.getSession(),
           5000,
@@ -251,6 +253,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
         const session = sessionResult?.data?.session;
 
         if (session?.user) {
+
           sessionUser = session.user;
           // If we got a session, server actually IS reachable
           if (!online) {
