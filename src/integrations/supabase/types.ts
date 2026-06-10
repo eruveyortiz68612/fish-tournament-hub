@@ -1742,6 +1742,25 @@ export type Database = {
         Args: { _id: string }
         Returns: Database["public"]["Enums"]["estado_pago"]
       }
+      get_pollas_inscritos: {
+        Args: { p_torneo_id: string }
+        Returns: {
+          aporte: number
+          equipo_capitan: string
+          equipo_id: string
+          equipo_logo_url: string
+          equipo_nombre: string
+          polla_id: string
+        }[]
+      }
+      get_pollas_participantes: {
+        Args: { p_torneo_id: string }
+        Returns: {
+          equipo_id: string
+          id: string
+          nombre: string
+        }[]
+      }
       get_torneo_stats: {
         Args: { _torneo_id: string }
         Returns: {

@@ -225,19 +225,26 @@ const Pollas = () => {
 
     if (!pollas) return;
 
-    const { data: inscripcionPollas } = await supabase
-      .from("inscripcion_pollas")
-      .select(`
-        polla_id,
-        aporte,
-        inscripcion:inscripciones!inner(
-          torneo_id,
-          estado_pago,
-          equipo_id,
-          equipo:equipos(id, nombre, capitan, logo_url)
-        )
-      `)
-      .eq("estado", "activa");
+    const { data: inscritosFlat } = await supabase.rpc("get_pollas_inscritos", {
+      p_torneo_id: torneo.id,
+    });
+
+    const inscripcionPollas = (inscritosFlat || []).map((row: any) => ({
+      polla_id: row.polla_id,
+      aporte: row.aporte,
+      inscripcion: {
+        torneo_id: torneo.id,
+        estado_pago: "PAGADO",
+        equipo_id: row.equipo_id,
+        equipo: {
+          id: row.equipo_id,
+          nombre: row.equipo_nombre,
+          capitan: row.equipo_capitan,
+          logo_url: row.equipo_logo_url,
+        },
+      },
+    }));
+
 
     if (torneo.modalidad === "SABALO") {
       await buildSabaloLeaderboards(torneo, pollas, inscripcionPollas || []);
@@ -339,11 +346,9 @@ const Pollas = () => {
     ));
 
     const { data: participantes } = equipoIds.length
-      ? await supabase
-          .from("participantes")
-          .select("id, nombre, equipo_id")
-          .in("equipo_id", equipoIds)
+      ? await supabase.rpc("get_pollas_participantes", { p_torneo_id: torneo.id })
       : { data: [] as any[] };
+
 
     const participantesById = new Map<string, { nombre: string; equipo_id: string }>();
     (participantes || []).forEach(p => participantesById.set(p.id, { nombre: p.nombre, equipo_id: p.equipo_id }));
