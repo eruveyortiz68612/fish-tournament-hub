@@ -14,6 +14,50 @@
  * la sesión de Supabase desaparece de este navegador (los tokens viven en
  * localStorage).
  */
+
+import { supabase } from "@/integrations/supabase/client";
+import { offlineDB } from "@/lib/offlineDB";
+
+/**
+ * Desliga al usuario actual de este navegador SIN borrar datos del torneo
+ * (capturas offline, sync queue, torneos cacheados). Usar en logout y en
+ * recuperación cuando la app quedó "enganchada" a un usuario.
+ */
+export async function clearLocalIdentity(): Promise<void> {
+  // 1) Marca explícita para que el bootstrap NO restaure ningún cache de usuario
+  try { localStorage.setItem("mdg-user-signed-out", "1"); } catch {}
+
+  // 2) Cierra sesión en backend (best-effort)
+  try { await supabase.auth.signOut({ scope: "global" } as any); } catch {}
+
+  // 3) Borra tokens Supabase del localStorage
+  try {
+    const toRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (k.startsWith("sb-") && k.endsWith("-auth-token")) toRemove.push(k);
+    }
+    toRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {}
+
+  // 4) Borra sesión offline + caches de identidad (profile_*, roles_*, cred_*, has_inscription_*)
+  try { await offlineDB.clearSession(); } catch {}
+  try { await offlineDB.clearIdentityCache(); } catch {}
+
+  // 5) Limpia flags de sesión en sessionStorage
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k) keys.push(k);
+    }
+    keys
+      .filter((k) => k.startsWith("mdg-") || k.startsWith("sb-"))
+      .forEach((k) => sessionStorage.removeItem(k));
+  } catch {}
+}
+
 export interface FullAppResetOptions {
   /**
    * Si true, preserva los tokens de sesión de Supabase (`sb-*-auth-token`)
