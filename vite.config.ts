@@ -26,11 +26,27 @@ export default defineConfig(({ mode }) => ({
         skipWaiting: false,
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         clientsClaim: false,
+        cleanupOutdatedCaches: true,
         globPatterns: ["**/*.{js,css,html,ico,png,svg,jpg,jpeg,webp,woff,woff2}"],
-        navigateFallback: "index.html",
-        navigateFallbackAllowlist: [/^(?!\/__).*/],
-        navigateFallbackDenylist: [/^\/~oauth/, /^\/docs\//, /\.pdf$/i],
         runtimeCaching: [
+          {
+            // HTML navegaciones SIEMPRE desde la red primero, así el browser
+            // de escritorio nunca se queda con index.html viejo del cache.
+            urlPattern: ({ request, url }) => {
+              if (request.mode !== "navigate") return false;
+              if (url.pathname.startsWith("/~oauth")) return false;
+              if (url.pathname.startsWith("/docs/")) return false;
+              if (url.pathname.toLowerCase().endsWith(".pdf")) return false;
+              return true;
+            },
+            handler: "NetworkFirst",
+            options: {
+              cacheName: "html-navigations",
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 20, maxAgeSeconds: 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
             handler: "CacheFirst",
