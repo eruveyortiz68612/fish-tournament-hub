@@ -139,13 +139,14 @@ async function bootstrap() {
       };
 
       window.addEventListener("load", () => {
-        // Detecta HTML viejo servido por SW atorado y se auto-repara.
+        // Revalidación periódica: detecta versiones nuevas durante la sesión.
         const buildId = getCurrentBuildId();
-        void detectServerVersionMismatch(buildId);
         setInterval(
           () => void detectServerVersionMismatch(buildId),
           5 * 60 * 1000,
         );
+
+
 
         navigator.serviceWorker
           .register("/sw.js", { scope: "/" })
