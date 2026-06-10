@@ -405,7 +405,6 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     // Desliga identidad de este navegador (tokens, sesión offline, profile/roles/cred cache)
     // pero preserva capturas offline y datos del torneo.
     try {
-      const { clearLocalIdentity } = await import("@/lib/appReset");
       await clearLocalIdentity();
     } catch (e) {
       console.error("[Bootstrap] clearLocalIdentity error:", e);
@@ -419,6 +418,7 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
       hasInscription: false,
     }));
   }, []);
+
 
 
 
