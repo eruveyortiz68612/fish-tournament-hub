@@ -33,74 +33,11 @@
     <meta name="twitter:image" content="https://lovable.dev/opengraph-image-p98pqg.png" />
 
     <!--
-      Auto-nuke de caché/SW viejo cuando cambia el build.
-      Usa el hash del bundle principal (que Vite re-genera en cada build) como
-      build id. Si no coincide con el último visto en este browser, desregistra
-      todos los SW y borra todos los caches UNA sola vez, luego recarga.
-      Idempotente: el flag "mdg-nuked-<build>" evita loops.
+      La auto-actualización ahora vive en el bundle (src/main.tsx →
+      autoResetOnVersionChange + detectServerVersionMismatch). Ese código
+      preserva la sesión de Supabase, borra SW + caches + IndexedDB y recarga
+      una sola vez cuando detecta un build nuevo. No hace falta script inline.
     -->
-    <script>
-      (function () {
-        try {
-          var scripts = document.getElementsByTagName("script");
-          var buildId = null;
-          for (var i = 0; i < scripts.length; i++) {
-            var src = scripts[i].getAttribute("src") || "";
-            var m = src.match(/\/assets\/index-([^./]+)\.js/);
-            if (m) { buildId = m[1]; break; }
-          }
-          if (!buildId) return; // dev mode, no hashed bundle
-
-          var KEY = "mdg-app-build";
-          var NUKED = "mdg-nuked-" + buildId;
-          var prev = localStorage.getItem(KEY);
-
-          if (prev === buildId) return;
-          if (sessionStorage.getItem(NUKED)) {
-            localStorage.setItem(KEY, buildId);
-            return;
-          }
-
-          sessionStorage.setItem(NUKED, "1");
-          localStorage.setItem(KEY, buildId);
-
-          var tasks = [];
-          if ("serviceWorker" in navigator) {
-            tasks.push(
-              navigator.serviceWorker.getRegistrations()
-                .then(function (regs) {
-                  return Promise.all(regs.map(function (r) {
-                    return r.unregister().catch(function () { return false; });
-                  }));
-                })
-                .catch(function () {})
-            );
-          }
-          if ("caches" in window) {
-            tasks.push(
-              caches.keys()
-                .then(function (names) {
-                  return Promise.all(names.map(function (n) {
-                    return caches.delete(n).catch(function () { return false; });
-                  }));
-                })
-                .catch(function () {})
-            );
-          }
-
-          if (tasks.length === 0) return;
-
-          // Solo recargar si ya había un build anterior conocido (no en primera visita)
-          Promise.all(tasks).then(function () {
-            if (prev !== null) {
-              try { window.location.reload(); } catch (e) {}
-            }
-          });
-        } catch (e) {
-          // never break the page
-        }
-      })();
-    </script>
   </head>
 
   <body>
