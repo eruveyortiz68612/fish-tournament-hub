@@ -40,11 +40,15 @@ export default defineConfig(({ mode }) => ({
             },
           },
           {
-            urlPattern: /^https:\/\/.*\.supabase\.co\/rest\/v1\/.+/i,
+            // Cache REST GETs only, and NEVER cache RPC calls (dynamic data like pollas/inscritos).
+            urlPattern: ({ url, request }) =>
+              /^https:\/\/.*\.supabase\.co\/rest\/v1\/.+/i.test(url.href) &&
+              !url.pathname.includes("/rest/v1/rpc/") &&
+              request.method === "GET",
             handler: "NetworkFirst",
             options: {
               cacheName: "supabase-api",
-              expiration: { maxEntries: 50, maxAgeSeconds: 24 * 60 * 60 },
+              expiration: { maxEntries: 50, maxAgeSeconds: 60 * 60 },
               networkTimeoutSeconds: 5,
             },
           },
