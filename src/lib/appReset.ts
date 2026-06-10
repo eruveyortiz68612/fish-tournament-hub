@@ -14,7 +14,36 @@
  * la sesión de Supabase desaparece de este navegador (los tokens viven en
  * localStorage).
  */
-export async function fullAppReset(): Promise<void> {
+export interface FullAppResetOptions {
+  /**
+   * Si true, preserva los tokens de sesión de Supabase (`sb-*-auth-token`)
+   * para que el usuario no tenga que volver a loguearse después del reset.
+   * Útil cuando el reset se hace por una actualización de versión, no por
+   * un problema de credenciales.
+   */
+  preserveAuth?: boolean;
+}
+
+export async function fullAppReset(opts: FullAppResetOptions = {}): Promise<void> {
+  const { preserveAuth = false } = opts;
+
+  // Guarda los tokens de Supabase antes de limpiar localStorage
+  const preserved: Record<string, string> = {};
+  if (preserveAuth) {
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k.startsWith("sb-") && k.endsWith("-auth-token")) {
+          const v = localStorage.getItem(k);
+          if (v !== null) preserved[k] = v;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
   // 1) Service workers
   try {
     if ("serviceWorker" in navigator) {
