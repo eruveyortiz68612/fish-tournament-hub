@@ -16,7 +16,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, PiggyBank, Handshake } from "lucide-react";
+import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, PiggyBank, Handshake, Award } from "lucide-react";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
@@ -89,6 +89,10 @@ const Layout = ({ children }: LayoutProps) => {
             <Link to="/ayuda" className="text-sm font-medium hover:text-primary transition-colors">
               <HelpCircle className="inline h-4 w-4 mr-1" />
               Ayuda
+            </Link>
+            <Link to="/premios" className="text-sm font-medium hover:text-primary transition-colors">
+              <Award className="inline h-4 w-4 mr-1" />
+              Premios
             </Link>
             <Link to="/patrocinadores" className="text-sm font-medium hover:text-primary transition-colors">
               <Handshake className="inline h-4 w-4 mr-1" />
@@ -169,6 +173,9 @@ const Layout = ({ children }: LayoutProps) => {
                   )}
                   <MobileNavLink to="/ayuda" icon={HelpCircle}>
                     Ayuda
+                  </MobileNavLink>
+                  <MobileNavLink to="/premios" icon={Award}>
+                    Premios
                   </MobileNavLink>
                   <MobileNavLink to="/patrocinadores" icon={Handshake}>
                     Patrocinadores
