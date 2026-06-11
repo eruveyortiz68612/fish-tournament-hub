@@ -856,6 +856,14 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <AgregarPollaManualDialog
+        open={agregarPollaOpen}
+        onOpenChange={setAgregarPollaOpen}
+        torneoId={torneoId}
+        onSuccess={() => {
+          fetchPollasPendientes();
+        }}
+      />
     </>
   );
 }
