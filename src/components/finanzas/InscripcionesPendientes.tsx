@@ -99,6 +99,7 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
   });
   const [motivoRechazo, setMotivoRechazo] = useState("");
   const [motivoRechazoPollas, setMotivoRechazoPollas] = useState("");
+  const [agregarPollaOpen, setAgregarPollaOpen] = useState(false);
 
   useEffect(() => {
     fetchInscripciones();
