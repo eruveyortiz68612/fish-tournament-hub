@@ -986,7 +986,53 @@ const Equipos = () => {
                           <TableBody>
                             {visibles.map((participante: any) => (
                               <TableRow key={participante.id}>
-                                <TableCell className="font-medium">{participante.nombre}</TableCell>
+                                <TableCell className="font-medium">
+                                  {isAdmin && editingParticipanteId === participante.id ? (
+                                    <div className="flex items-center gap-1">
+                                      <Input
+                                        value={participanteNombreDraft}
+                                        onChange={(e) => setParticipanteNombreDraft(e.target.value)}
+                                        className="h-8"
+                                        autoFocus
+                                      />
+                                      <Button
+                                        size="icon"
+                                        variant="default"
+                                        className="h-8 w-8 shrink-0"
+                                        onClick={() => handleSaveParticipanteNombre(participante.id, participante.nombre)}
+                                        disabled={savingParticipante}
+                                      >
+                                        {savingParticipante ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                                      </Button>
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-8 w-8 shrink-0"
+                                        onClick={() => setEditingParticipanteId(null)}
+                                        disabled={savingParticipante}
+                                      >
+                                        <X className="h-3 w-3" />
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-2">
+                                      <span>{participante.nombre}</span>
+                                      {isAdmin && (
+                                        <Button
+                                          size="icon"
+                                          variant="ghost"
+                                          className="h-7 w-7"
+                                          onClick={() => {
+                                            setParticipanteNombreDraft(participante.nombre || "");
+                                            setEditingParticipanteId(participante.id);
+                                          }}
+                                        >
+                                          <Pencil className="h-3 w-3" />
+                                        </Button>
+                                      )}
+                                    </div>
+                                  )}
+                                </TableCell>
                                 <TableCell>{participante.rol_en_equipo}</TableCell>
                                 <TableCell>
                                   {participante.acepta_reglamento ? (
