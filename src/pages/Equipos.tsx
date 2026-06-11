@@ -33,7 +33,88 @@ const Equipos = () => {
   const [editingModalidad, setEditingModalidad] = useState(false);
   const [newModalidad, setNewModalidad] = useState<string>("");
   const [savingModalidad, setSavingModalidad] = useState(false);
+  const [editingEquipoNombre, setEditingEquipoNombre] = useState(false);
+  const [equipoNombreDraft, setEquipoNombreDraft] = useState("");
+  const [savingEquipoNombre, setSavingEquipoNombre] = useState(false);
+  const [editingParticipanteId, setEditingParticipanteId] = useState<string | null>(null);
+  const [participanteNombreDraft, setParticipanteNombreDraft] = useState("");
+  const [savingParticipante, setSavingParticipante] = useState(false);
   const navigate = useNavigate();
+
+  const handleSaveEquipoNombre = async (equipoId: string, prevValue: string) => {
+    const nuevo = equipoNombreDraft.trim();
+    if (!nuevo || nuevo === prevValue) {
+      setEditingEquipoNombre(false);
+      return;
+    }
+    setSavingEquipoNombre(true);
+    try {
+      const { error } = await supabase
+        .from("equipos")
+        .update({ nombre: nuevo })
+        .eq("id", equipoId);
+      if (error) throw error;
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        await supabase.from("audit_log").insert({
+          accion: "CAMBIO_NOMBRE_EQUIPO",
+          entidad: "equipos",
+          entidad_id: equipoId,
+          actor_id: user?.id,
+          detalles_json: { anterior: prevValue, nuevo },
+        });
+      } catch {}
+      toast.success("Nombre del equipo actualizado");
+      setEditingEquipoNombre(false);
+      setSelectedEquipo((prev: any) => prev ? { ...prev, nombre: nuevo } : prev);
+      await fetchEquipos(selectedTorneoId);
+    } catch (e: any) {
+      console.error("Error actualizando nombre del equipo:", e);
+      toast.error(e.message || "No se pudo actualizar el nombre");
+    } finally {
+      setSavingEquipoNombre(false);
+    }
+  };
+
+  const handleSaveParticipanteNombre = async (participanteId: string, prevValue: string) => {
+    const nuevo = participanteNombreDraft.trim();
+    if (!nuevo || nuevo === prevValue) {
+      setEditingParticipanteId(null);
+      return;
+    }
+    setSavingParticipante(true);
+    try {
+      const { error } = await supabase
+        .from("participantes")
+        .update({ nombre: nuevo })
+        .eq("id", participanteId);
+      if (error) throw error;
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        await supabase.from("audit_log").insert({
+          accion: "CAMBIO_NOMBRE_PARTICIPANTE",
+          entidad: "participantes",
+          entidad_id: participanteId,
+          actor_id: user?.id,
+          detalles_json: { anterior: prevValue, nuevo },
+        });
+      } catch {}
+      toast.success("Nombre del participante actualizado");
+      setEditingParticipanteId(null);
+      setSelectedEquipo((prev: any) => prev ? {
+        ...prev,
+        participantes: (prev.participantes || []).map((p: any) =>
+          p.id === participanteId ? { ...p, nombre: nuevo } : p
+        ),
+      } : prev);
+      await fetchEquipos(selectedTorneoId);
+    } catch (e: any) {
+      console.error("Error actualizando participante:", e);
+      toast.error(e.message || "No se pudo actualizar el nombre");
+    } finally {
+      setSavingParticipante(false);
+    }
+  };
 
   const handleSaveModalidad = async (inscripcionId: string, prevValue: string | null) => {
     if (!newModalidad || newModalidad === prevValue) {
