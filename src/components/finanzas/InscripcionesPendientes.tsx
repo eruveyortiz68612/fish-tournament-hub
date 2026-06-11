@@ -680,6 +680,12 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
 
             {/* Tab: Pollas Pendientes */}
             <TabsContent value="pollas">
+              <div className="flex justify-end mb-3">
+                <Button size="sm" onClick={() => setAgregarPollaOpen(true)}>
+                  <Plus className="h-4 w-4 mr-1" />
+                  Agregar Polla Manual
+                </Button>
+              </div>
               {loadingPollas ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
