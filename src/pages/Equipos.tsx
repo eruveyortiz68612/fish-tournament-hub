@@ -9,7 +9,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight, RotateCcw, Send, Copy, Loader2, Download } from "lucide-react";
+import { Users, Calendar, Phone, FileCheck, Image, CreditCard, Receipt, DollarSign, Trophy, ChevronDown, ChevronRight, RotateCcw, Send, Copy, Loader2, Download, Pencil, Check, X } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
 import { SignedImage } from "@/components/SignedImage";
@@ -32,7 +33,88 @@ const Equipos = () => {
   const [editingModalidad, setEditingModalidad] = useState(false);
   const [newModalidad, setNewModalidad] = useState<string>("");
   const [savingModalidad, setSavingModalidad] = useState(false);
+  const [editingEquipoNombre, setEditingEquipoNombre] = useState(false);
+  const [equipoNombreDraft, setEquipoNombreDraft] = useState("");
+  const [savingEquipoNombre, setSavingEquipoNombre] = useState(false);
+  const [editingParticipanteId, setEditingParticipanteId] = useState<string | null>(null);
+  const [participanteNombreDraft, setParticipanteNombreDraft] = useState("");
+  const [savingParticipante, setSavingParticipante] = useState(false);
   const navigate = useNavigate();
+
+  const handleSaveEquipoNombre = async (equipoId: string, prevValue: string) => {
+    const nuevo = equipoNombreDraft.trim();
+    if (!nuevo || nuevo === prevValue) {
+      setEditingEquipoNombre(false);
+      return;
+    }
+    setSavingEquipoNombre(true);
+    try {
+      const { error } = await supabase
+        .from("equipos")
+        .update({ nombre: nuevo })
+        .eq("id", equipoId);
+      if (error) throw error;
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        await supabase.from("audit_log").insert({
+          accion: "CAMBIO_NOMBRE_EQUIPO",
+          entidad: "equipos",
+          entidad_id: equipoId,
+          actor_id: user?.id,
+          detalles_json: { anterior: prevValue, nuevo },
+        });
+      } catch {}
+      toast.success("Nombre del equipo actualizado");
+      setEditingEquipoNombre(false);
+      setSelectedEquipo((prev: any) => prev ? { ...prev, nombre: nuevo } : prev);
+      await fetchEquipos(selectedTorneoId);
+    } catch (e: any) {
+      console.error("Error actualizando nombre del equipo:", e);
+      toast.error(e.message || "No se pudo actualizar el nombre");
+    } finally {
+      setSavingEquipoNombre(false);
+    }
+  };
+
+  const handleSaveParticipanteNombre = async (participanteId: string, prevValue: string) => {
+    const nuevo = participanteNombreDraft.trim();
+    if (!nuevo || nuevo === prevValue) {
+      setEditingParticipanteId(null);
+      return;
+    }
+    setSavingParticipante(true);
+    try {
+      const { error } = await supabase
+        .from("participantes")
+        .update({ nombre: nuevo })
+        .eq("id", participanteId);
+      if (error) throw error;
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        await supabase.from("audit_log").insert({
+          accion: "CAMBIO_NOMBRE_PARTICIPANTE",
+          entidad: "participantes",
+          entidad_id: participanteId,
+          actor_id: user?.id,
+          detalles_json: { anterior: prevValue, nuevo },
+        });
+      } catch {}
+      toast.success("Nombre del participante actualizado");
+      setEditingParticipanteId(null);
+      setSelectedEquipo((prev: any) => prev ? {
+        ...prev,
+        participantes: (prev.participantes || []).map((p: any) =>
+          p.id === participanteId ? { ...p, nombre: nuevo } : p
+        ),
+      } : prev);
+      await fetchEquipos(selectedTorneoId);
+    } catch (e: any) {
+      console.error("Error actualizando participante:", e);
+      toast.error(e.message || "No se pudo actualizar el nombre");
+    } finally {
+      setSavingParticipante(false);
+    }
+  };
 
   const handleSaveModalidad = async (inscripcionId: string, prevValue: string | null) => {
     if (!newModalidad || newModalidad === prevValue) {
@@ -549,7 +631,50 @@ const Equipos = () => {
         <Dialog open={!!selectedEquipo} onOpenChange={(open) => { if (!open) setSelectedEquipo(null); }}>
           <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle className="text-2xl">{selectedEquipo?.nombre}</DialogTitle>
+              <DialogTitle className="text-2xl">
+                {isAdmin && editingEquipoNombre ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={equipoNombreDraft}
+                      onChange={(e) => setEquipoNombreDraft(e.target.value)}
+                      className="text-2xl h-10"
+                      autoFocus
+                    />
+                    <Button
+                      size="icon"
+                      variant="default"
+                      onClick={() => handleSaveEquipoNombre(selectedEquipo.id, selectedEquipo.nombre)}
+                      disabled={savingEquipoNombre}
+                    >
+                      {savingEquipoNombre ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setEditingEquipoNombre(false)}
+                      disabled={savingEquipoNombre}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span>{selectedEquipo?.nombre}</span>
+                    {isAdmin && selectedEquipo && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => {
+                          setEquipoNombreDraft(selectedEquipo.nombre || "");
+                          setEditingEquipoNombre(true);
+                        }}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </DialogTitle>
               <DialogDescription className="flex gap-2 items-center pt-1">
                 <Badge variant={selectedEquipo?.estado === "activo" ? "default" : "secondary"}>
                   {selectedEquipo?.estado}
@@ -861,7 +986,53 @@ const Equipos = () => {
                           <TableBody>
                             {visibles.map((participante: any) => (
                               <TableRow key={participante.id}>
-                                <TableCell className="font-medium">{participante.nombre}</TableCell>
+                                <TableCell className="font-medium">
+                                  {isAdmin && editingParticipanteId === participante.id ? (
+                                    <div className="flex items-center gap-1">
+                                      <Input
+                                        value={participanteNombreDraft}
+                                        onChange={(e) => setParticipanteNombreDraft(e.target.value)}
+                                        className="h-8"
+                                        autoFocus
+                                      />
+                                      <Button
+                                        size="icon"
+                                        variant="default"
+                                        className="h-8 w-8 shrink-0"
+                                        onClick={() => handleSaveParticipanteNombre(participante.id, participante.nombre)}
+                                        disabled={savingParticipante}
+                                      >
+                                        {savingParticipante ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                                      </Button>
+                                      <Button
+                                        size="icon"
+                                        variant="ghost"
+                                        className="h-8 w-8 shrink-0"
+                                        onClick={() => setEditingParticipanteId(null)}
+                                        disabled={savingParticipante}
+                                      >
+                                        <X className="h-3 w-3" />
+                                      </Button>
+                                    </div>
+                                  ) : (
+                                    <div className="flex items-center gap-2">
+                                      <span>{participante.nombre}</span>
+                                      {isAdmin && (
+                                        <Button
+                                          size="icon"
+                                          variant="ghost"
+                                          className="h-7 w-7"
+                                          onClick={() => {
+                                            setParticipanteNombreDraft(participante.nombre || "");
+                                            setEditingParticipanteId(participante.id);
+                                          }}
+                                        >
+                                          <Pencil className="h-3 w-3" />
+                                        </Button>
+                                      )}
+                                    </div>
+                                  )}
+                                </TableCell>
                                 <TableCell>{participante.rol_en_equipo}</TableCell>
                                 <TableCell>
                                   {participante.acepta_reglamento ? (
