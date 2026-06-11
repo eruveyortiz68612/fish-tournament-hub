@@ -631,7 +631,50 @@ const Equipos = () => {
         <Dialog open={!!selectedEquipo} onOpenChange={(open) => { if (!open) setSelectedEquipo(null); }}>
           <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle className="text-2xl">{selectedEquipo?.nombre}</DialogTitle>
+              <DialogTitle className="text-2xl">
+                {isAdmin && editingEquipoNombre ? (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={equipoNombreDraft}
+                      onChange={(e) => setEquipoNombreDraft(e.target.value)}
+                      className="text-2xl h-10"
+                      autoFocus
+                    />
+                    <Button
+                      size="icon"
+                      variant="default"
+                      onClick={() => handleSaveEquipoNombre(selectedEquipo.id, selectedEquipo.nombre)}
+                      disabled={savingEquipoNombre}
+                    >
+                      {savingEquipoNombre ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setEditingEquipoNombre(false)}
+                      disabled={savingEquipoNombre}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span>{selectedEquipo?.nombre}</span>
+                    {isAdmin && selectedEquipo && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => {
+                          setEquipoNombreDraft(selectedEquipo.nombre || "");
+                          setEditingEquipoNombre(true);
+                        }}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </DialogTitle>
               <DialogDescription className="flex gap-2 items-center pt-1">
                 <Badge variant={selectedEquipo?.estado === "activo" ? "default" : "secondary"}>
                   {selectedEquipo?.estado}
