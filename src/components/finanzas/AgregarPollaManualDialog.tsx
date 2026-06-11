@@ -77,44 +77,51 @@ export function AgregarPollaManualDialog({ open, onOpenChange, torneoId, onSucce
     setLoading(true);
     (async () => {
       try {
-        const { data: inscripciones, error } = await supabase
+        // 1) Fetch paid inscripciones for this torneo
+        const { data: inscripciones, error: insErr } = await supabase
           .from("inscripciones")
-          .select(`
-            id,
-            equipo:equipos (
-              id,
-              nombre,
-              participantes (
-                id,
-                nombre,
-                es_responsable
-              )
-            )
-          `)
+          .select("id, equipo_id")
           .eq("torneo_id", effectiveTorneoId)
           .eq("estado_pago", "PAGADO");
+        if (insErr) throw insErr;
 
-        if (error) throw error;
+        const equipoIds = (inscripciones || []).map((i) => i.equipo_id).filter(Boolean);
+        if (equipoIds.length === 0) {
+          setParticipantes([]);
+          return;
+        }
 
-        const list: ParticipanteItem[] = [];
-        (inscripciones || []).forEach((ins: any) => {
-          const eq = ins.equipo;
-          if (!eq) return;
-          (eq.participantes || []).forEach((p: any) => {
-            list.push({
-              id: p.id,
-              nombre: p.nombre,
-              equipo_id: eq.id,
-              equipo_nombre: eq.nombre,
-              inscripcion_id: ins.id,
-            });
-          });
-        });
+        // 2) Fetch equipos
+        const { data: equipos, error: eqErr } = await supabase
+          .from("equipos")
+          .select("id, nombre")
+          .in("id", equipoIds);
+        if (eqErr) throw eqErr;
+
+        const equipoMap = new Map((equipos || []).map((e: any) => [e.id, e.nombre]));
+        const inscripcionByEquipo = new Map(
+          (inscripciones || []).map((i: any) => [i.equipo_id, i.id])
+        );
+
+        // 3) Fetch participantes for all equipos
+        const { data: parts, error: pErr } = await supabase
+          .from("participantes")
+          .select("id, nombre, equipo_id")
+          .in("equipo_id", equipoIds);
+        if (pErr) throw pErr;
+
+        const list: ParticipanteItem[] = (parts || []).map((p: any) => ({
+          id: p.id,
+          nombre: p.nombre,
+          equipo_id: p.equipo_id,
+          equipo_nombre: equipoMap.get(p.equipo_id) || "",
+          inscripcion_id: inscripcionByEquipo.get(p.equipo_id) || "",
+        }));
         list.sort((a, b) => a.nombre.localeCompare(b.nombre));
         setParticipantes(list);
       } catch (e: any) {
-        console.error(e);
-        toast.error("Error al cargar participantes");
+        console.error("[AgregarPollaManual] load error", e);
+        toast.error("Error al cargar participantes: " + (e.message || ""));
       } finally {
         setLoading(false);
       }
