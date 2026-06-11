@@ -8,9 +8,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Check, X, Eye, Loader2, RefreshCw, ChevronDown, ChevronUp, Users, Trophy, TrendingUp } from "lucide-react";
+import { Check, X, Eye, Loader2, RefreshCw, ChevronDown, ChevronUp, Users, Trophy, TrendingUp, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { SignedImage } from "@/components/SignedImage";
+import { AgregarPollaManualDialog } from "@/components/finanzas/AgregarPollaManualDialog";
 
 interface Participante {
   id: string;
