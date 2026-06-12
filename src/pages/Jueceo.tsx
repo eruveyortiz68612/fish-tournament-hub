@@ -535,8 +535,43 @@ const Jueceo = () => {
                 </div>
               </div>
 
+              {(() => {
+                const torneoSel = getTorneo(selectedCaptura.torneo_id);
+                const isSabaloSel = torneoSel?.modalidad === 'SABALO';
+                return (
               <div className="grid grid-cols-2 gap-4">
-                {selectedCaptura.tipo === "PESAJE" && (
+                {selectedCaptura.tipo === "PESAJE" && isSabaloSel && (
+                  <>
+                    <div className="flex items-center gap-2">
+                      <Weight className="h-4 w-4 text-muted-foreground" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Peso</p>
+                        <p className="font-semibold">
+                          {selectedCaptura.peso_kg != null
+                            ? `${Math.floor(Number(selectedCaptura.peso_kg))} kg`
+                            : "-"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Ruler className="h-4 w-4 text-muted-foreground" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Largo / Contorno</p>
+                        <p className="font-semibold">
+                          {selectedCaptura.largo_cm ?? "-"} cm / {selectedCaptura.contorno_cm ?? "-"} cm
+                        </p>
+                      </div>
+                    </div>
+                    {selectedCaptura.liberado && (
+                      <div className="col-span-2 text-sm">
+                        <span className="inline-flex items-center rounded-md bg-success/15 text-success px-2 py-1 font-medium">
+                          Liberado con éxito (+100 pts)
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+                {selectedCaptura.tipo === "PESAJE" && !isSabaloSel && (
                   <>
                     <div className="flex items-center gap-2">
                       <Weight className="h-4 w-4 text-muted-foreground" />
@@ -558,7 +593,7 @@ const Jueceo = () => {
                   <Award className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-xs text-muted-foreground">Puntos</p>
-                    <p className="font-semibold text-primary">{formatPuntos(selectedCaptura.puntos, getTorneo(selectedCaptura.torneo_id)?.modalidad)} pts</p>
+                    <p className="font-semibold text-primary">{formatPuntos(selectedCaptura.puntos, torneoSel?.modalidad)} pts</p>
                   </div>
                 </div>
                 {selectedCaptura.tag && (
@@ -567,6 +602,8 @@ const Jueceo = () => {
                   </div>
                 )}
               </div>
+                );
+              })()}
 
               {selectedCaptura.comentario_juez && (
                 <div className="p-3 bg-primary/10 rounded-lg border border-primary/20">

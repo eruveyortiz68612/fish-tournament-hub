@@ -1,44 +1,21 @@
-## Objetivo
+## Problema
 
-Cuando la modalidad del torneo es **Sábalo**, los puntos deben mostrarse con **1 decimal** (ej. `185.3 pts`) en todas las vistas donde aparecen totales o puntos por captura. En Marlín/Junior se siguen mostrando como enteros.
+En el diálogo de "Captura aprobada" (Jueceo, `src/pages/Jueceo.tsx` ~líneas 538-556), cuando la modalidad es **Sábalo** se muestra `Peso: 144 lb` y `Longitud: "` (vacíos/incorrectos) porque siempre se renderiza `peso_lb` / `longitud_in`, pero las capturas de sábalo guardan `peso_kg`, `largo_cm` y `contorno_cm`.
 
-## Cambios
+## Cambio
 
-### 1. Helper de formato — `src/lib/sabaloWeight.ts`
+En `src/pages/Jueceo.tsx`, dentro del diálogo de capturas aprobadas (líneas ~539-556):
 
-Agregar utilitario reutilizable:
+1. Detectar modalidad sábalo del torneo: `const isSabalo = getTorneo(selectedCaptura.torneo_id)?.modalidad === 'SABALO';`
+2. Si **es sábalo**, mostrar:
+   - **Peso**: `${Math.floor(Number(selectedCaptura.peso_kg))} kg` (o `-` si null)
+   - **Largo / Contorno**: `L ${largo_cm} cm / C ${contorno_cm} cm`
+   - Si `selectedCaptura.liberado`: badge "Liberado con éxito (+100 pts)"
+3. Si **no es sábalo**, mantener el render actual (`peso_lb` lb, `longitud_in`").
 
-```ts
-export function formatPuntos(valor: number | null | undefined, modalidad?: string | null): string {
-  const n = Number(valor) || 0;
-  return modalidad === 'SABALO' ? n.toFixed(1) : String(Math.round(n));
-}
-```
-
-### 2. `src/pages/Jueceo.tsx` (vista de la captura del screenshot)
-
-Obtener la modalidad del torneo seleccionado y reemplazar las 4 ocurrencias de `{... pts}`:
-- Línea 218: badge "185 PTS" del acordeón → `formatPuntos(g.totalPuntos, modalidad)`
-- Línea 250: puntos por captura en la tabla → `formatPuntos(captura.puntos, modalidad)`
-- Línea 323: puntos en otra vista → idem
-- Línea 560: detalle de captura seleccionada → idem
-
-### 3. `src/pages/Leaderboard.tsx`
-
-Ya tiene `currentTorneoObj?.modalidad`. Aplicar `formatPuntos(..., currentTorneoObj?.modalidad)` en:
-- Podium dinámico (línea 541)
-- Top 3 fijo (líneas 576, 601, 626)
-- Lista de equipos (línea 694)
-
-### 4. `src/components/leaderboard/EquipoCapturasDialog.tsx`
-
-Recibir/leer `modalidad` del equipo o torneo (ya hay flag `isSabalo` detectado por presencia de `peso_kg`/`largo_cm` en línea 180; usar esa misma lógica a nivel del total del equipo, o pasar `modalidad` por prop desde Leaderboard):
-- Línea 154: "Puntos acumulados: 185" → con decimal si Sábalo
-- Línea 256: puntos por captura → ya hay `isSabalo` por fila; usarlo para `toFixed(1)`
-
-Opción más limpia: añadir prop `modalidad?: string` al dialog y pasarlo desde Leaderboard cuando se abre.
+Mismo patrón que ya usa `CapturaReview.tsx` (líneas 197-228) para mantener consistencia visual.
 
 ## Fuera de alcance
 
-- No cambia ningún cálculo, BD ni lógica de orden. Solo presentación.
-- No toca Reglamento, CapturaReview ni `sabaloWeight.ts` (ya truncan a 1 decimal).
+- No se cambia el diálogo de revisión pendiente (`CapturaReview` ya muestra correctamente las medidas de sábalo).
+- No se cambia lógica de cálculo ni BD.
