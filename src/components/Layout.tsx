@@ -180,6 +180,9 @@ const Layout = ({ children }: LayoutProps) => {
                   <MobileNavLink to="/ayuda" icon={HelpCircle}>
                     Ayuda
                   </MobileNavLink>
+                  <MobileNavLink to="/avisos" icon={Megaphone}>
+                    Avisos
+                  </MobileNavLink>
                   <MobileNavLink to="/premios" icon={Award}>
                     Premios
                   </MobileNavLink>
