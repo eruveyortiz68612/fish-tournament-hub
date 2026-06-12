@@ -14,6 +14,7 @@ import { LeaderboardBanner } from "@/components/anuncios/LeaderboardBanner";
 import { CierreBasculaCountdown } from "@/components/leaderboard/CierreBasculaCountdown";
 import { PrimerSabaloPanel } from "@/components/leaderboard/PrimerSabaloPanel";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
+import { formatPuntos } from "@/lib/sabaloWeight";
 
 const Leaderboard = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
@@ -538,7 +539,7 @@ const Leaderboard = () => {
                           {eq.nombre}
                         </p>
                         <p className={`${isFirst ? 'text-sm' : 'text-xs'} text-muted-foreground`}>{eq.capitan}</p>
-                        <p className={`${isFirst ? 'text-3xl' : 'text-2xl'} font-bold text-primary mt-1`}>{eq.puntos}</p>
+                        <p className={`${isFirst ? 'text-3xl' : 'text-2xl'} font-bold text-primary mt-1`}>{formatPuntos(eq.puntos, currentTorneoObj?.modalidad)}</p>
                         {rank === 1 && <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>}
                         {rank === 2 && <Badge variant="secondary" className="mt-1">2º Lugar</Badge>}
                         {rank === 3 && <Badge variant="outline" className="mt-1">3º Lugar</Badge>}
@@ -573,7 +574,7 @@ const Leaderboard = () => {
                 <div className="mt-4 text-center">
                   <p className="font-semibold text-sm truncate max-w-[120px]">{filteredEquipos[1]?.nombre}</p>
                   <p className="text-xs text-muted-foreground">{filteredEquipos[1]?.capitan}</p>
-                  <p className="text-2xl font-bold text-primary mt-1">{filteredEquipos[1]?.puntos}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{formatPuntos(filteredEquipos[1]?.puntos, currentTorneoObj?.modalidad)}</p>
                   <Badge variant="secondary" className="mt-1">2º Lugar</Badge>
                 </div>
               </div>
@@ -598,7 +599,7 @@ const Leaderboard = () => {
                 <div className="mt-4 text-center">
                   <p className="font-bold text-base truncate max-w-[140px]">{filteredEquipos[0]?.nombre}</p>
                   <p className="text-sm text-muted-foreground">{filteredEquipos[0]?.capitan}</p>
-                  <p className="text-3xl font-bold text-primary mt-1">{filteredEquipos[0]?.puntos}</p>
+                  <p className="text-3xl font-bold text-primary mt-1">{formatPuntos(filteredEquipos[0]?.puntos, currentTorneoObj?.modalidad)}</p>
                   <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>
                 </div>
               </div>
@@ -623,7 +624,7 @@ const Leaderboard = () => {
                 <div className="mt-4 text-center">
                   <p className="font-semibold text-sm truncate max-w-[120px]">{filteredEquipos[2]?.nombre}</p>
                   <p className="text-xs text-muted-foreground">{filteredEquipos[2]?.capitan}</p>
-                  <p className="text-2xl font-bold text-primary mt-1">{filteredEquipos[2]?.puntos}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{formatPuntos(filteredEquipos[2]?.puntos, currentTorneoObj?.modalidad)}</p>
                   <Badge variant="outline" className="mt-1">3º Lugar</Badge>
                 </div>
               </div>
@@ -691,7 +692,7 @@ const Leaderboard = () => {
                         {/* Stats - solo puntos */}
                         <div className="text-right">
                           <p className={`text-2xl font-bold ${sinPuntos ? "text-muted-foreground" : "text-primary"}`}>
-                            {equipo.puntos}
+                            {formatPuntos(equipo.puntos, currentTorneoObj?.modalidad)}
                           </p>
                           <p className="text-xs text-muted-foreground">puntos</p>
                         </div>
@@ -739,6 +740,7 @@ const Leaderboard = () => {
         equipo={selectedEquipo}
         capturas={equipoCapturas}
         userRoles={userRoles}
+        modalidad={currentTorneoObj?.modalidad}
       />
     </Layout>
   );

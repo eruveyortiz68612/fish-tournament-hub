@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Fish, Image as ImageIcon, Video, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { formatPuntos } from "@/lib/sabaloWeight";
 
 interface Captura {
   id: string;
@@ -33,6 +34,7 @@ interface EquipoCapturasDialogProps {
   } | null;
   capturas: Captura[];
   userRoles?: string[];
+  modalidad?: string | null;
 }
 
 const STAFF_ROLES = ['ADMIN', 'JUEZ', 'OPERACIONES', 'MARKETING', 'FINANZAS'];
@@ -42,7 +44,8 @@ export default function EquipoCapturasDialog({
   onOpenChange, 
   equipo, 
   capturas,
-  userRoles = []
+  userRoles = [],
+  modalidad,
 }: EquipoCapturasDialogProps) {
   const isStaff = userRoles.some(role => STAFF_ROLES.includes(role));
   const [selectedMedia, setSelectedMedia] = useState<string | null>(null);
@@ -151,7 +154,7 @@ export default function EquipoCapturasDialog({
               Capturas de {equipo.nombre}
             </DialogTitle>
             <DialogDescription>
-              Capitán: {equipo.capitan} | Total: {equipo.capturas} {equipo.capturas === 1 ? 'captura' : 'capturas'} | Puntos acumulados: {equipo.puntos}
+              Capitán: {equipo.capitan} | Total: {equipo.capturas} {equipo.capturas === 1 ? 'captura' : 'capturas'} | Puntos acumulados: {formatPuntos(equipo.puntos, modalidad)}
             </DialogDescription>
           </DialogHeader>
 
@@ -253,7 +256,7 @@ export default function EquipoCapturasDialog({
                           <Badge variant="default">PUBLICADO</Badge>
                         </TableCell>
                         <TableCell className="text-right font-bold text-primary">
-                          {captura.puntos || 0}
+                          {formatPuntos(captura.puntos, modalidad ?? (isSabalo ? 'SABALO' : null))}
                         </TableCell>
                       </TableRow>
                     );
