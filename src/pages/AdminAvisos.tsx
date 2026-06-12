@@ -12,6 +12,7 @@ import { Plus, Send, Pencil, Archive, Trash2, Megaphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAvisos, type Aviso } from "@/hooks/useAvisos";
 import { toast } from "@/hooks/use-toast";
+import { MediaUploader } from "@/components/marketing/MediaUploader";
 
 type FormState = Partial<Aviso> & { id?: string };
 
