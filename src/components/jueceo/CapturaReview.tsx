@@ -326,7 +326,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
           <Award className="h-4 w-4 text-muted-foreground" />
           <div>
             <p className="text-xs text-muted-foreground">Puntos calculados</p>
-            <p className="font-semibold text-primary">{calcularPuntos(captura.peso_lb, captura.longitud_in)} pts</p>
+            <p className="font-semibold text-primary">{isSabalo ? calcularPuntos(captura.peso_lb, captura.longitud_in).toFixed(1) : calcularPuntos(captura.peso_lb, captura.longitud_in)} pts</p>
           </div>
         </div>
       </div>
@@ -470,16 +470,19 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                         <FormControl>
                           <Input
                             type="number"
+                            step={isSabalo ? "0.1" : "1"}
                             {...field}
-                            onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
+                            onChange={(e) => field.onChange(parseFloat(e.target.value) || 0)}
                           />
                         </FormControl>
                         <p className="text-xs text-muted-foreground mt-1">
                           {torneo?.modalidad === 'JUNIOR'
                             ? "Junior: puntos fijos por especie según tabla"
-                            : captura.tipo === "LIBERACION" 
-                              ? "Marlín Azul: 300pts | Marlín Blanco: 100pts | +20 por TAG"
-                              : "1pt/lb + Bonus: ≥350lb=+800pts | <350lb y ≥99\"=+500pts | <99\"=-100pts"}
+                            : isSabalo
+                              ? "Sábalo H&M: 1pt/kg (precisión a 1 decimal) | C&R: 100pts | +100 liberado tras pesaje | +20 por TAG"
+                              : captura.tipo === "LIBERACION" 
+                                ? "Marlín Azul: 300pts | Marlín Blanco: 100pts | +20 por TAG"
+                                : "1pt/lb + Bonus: ≥350lb=+800pts | <350lb y ≥99\"=+500pts | <99\"=-100pts"}
                         </p>
                         <FormMessage />
                       </FormItem>

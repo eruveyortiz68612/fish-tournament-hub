@@ -260,6 +260,37 @@ const Reglamento = () => {
                 </CardContent>
               </Card>
 
+              {/* Fórmula de cálculo del peso (H&M) */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <Fish className="h-5 w-5 mr-2 text-primary" />
+                    Fórmula de cálculo del peso (H&amp;M)
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <p className="text-muted-foreground">
+                    El peso del sábalo (W) en kilogramos se calcula a partir del{" "}
+                    <strong>largo (L)</strong> y el <strong>contorno (G)</strong>{" "}
+                    en centímetros, según el modelo ALE de Ault &amp; Luo (2013),{" "}
+                    <em>Fisheries Research</em> 139, Eq. 11:
+                  </p>
+                  <pre className="bg-muted/60 rounded-md p-3 text-xs md:text-sm overflow-x-auto font-mono leading-relaxed">
+{`W(kg) = 2.828
+      + 0.0000296 · G² · L
+      + 0.006123  · G · L
+      − 0.008284  · G²
+      + 0.1845    · G
+      − 0.1943    · L`}
+                  </pre>
+                  <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
+                    <li>Rangos válidos: <strong>L</strong> 25–235 cm, <strong>G</strong> 10–150 cm.</li>
+                    <li>Puntos H&amp;M = <strong>1 pt por kg</strong>, con precisión al <strong>primer decimal</strong> (truncado: 12.37 kg → 12.3 pts).</li>
+                    <li>Bonificaciones: <strong>+100 pts</strong> si se libera con éxito tras el pesaje, <strong>+20 pts</strong> por TAG.</li>
+                  </ul>
+                </CardContent>
+              </Card>
+
               <div className="grid md:grid-cols-2 gap-6">
                 <Card>
                   <CardHeader>

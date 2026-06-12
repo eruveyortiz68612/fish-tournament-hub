@@ -1,0 +1,1 @@
+ALTER TABLE public.capturas ALTER COLUMN puntos TYPE numeric(10,1) USING puntos::numeric(10,1);
