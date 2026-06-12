@@ -1405,6 +1405,12 @@ const Admin = () => {
         onOpenChange={setCreateUserDialogOpen}
         onUserCreated={fetchData}
       />
+      <EditarTorneoDialog
+        torneo={torneoToEdit}
+        open={editTorneoDialogOpen}
+        onOpenChange={setEditTorneoDialogOpen}
+        onSaved={fetchData}
+      />
     </Layout>
   );
 };
