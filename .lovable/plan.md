@@ -1,46 +1,44 @@
 ## Objetivo
-1. En modalidad **Sábalo (PESAJE)**, los puntos por peso deben considerar el **primer decimal**, truncando (ej. 12.37 kg → 12.3 pts). Los bonos (+100 liberación, +20 TAG) siguen siendo enteros.
-2. Documentar la **fórmula del peso** en el reglamento de sábalo.
+
+Cuando la modalidad del torneo es **Sábalo**, los puntos deben mostrarse con **1 decimal** (ej. `185.3 pts`) en todas las vistas donde aparecen totales o puntos por captura. En Marlín/Junior se siguen mostrando como enteros.
 
 ## Cambios
 
-### 1. Fórmula de puntos — `src/lib/sabaloWeight.ts`
-En `calcPuntosSabalo` (rama PESAJE), reemplazar el redondeo entero por truncado a 1 decimal:
+### 1. Helper de formato — `src/lib/sabaloWeight.ts`
+
+Agregar utilitario reutilizable:
 
 ```ts
-// antes
-puntos = Math.max(0, Math.floor(Number(pesoKg) || 0));
-// después
-puntos = Math.max(0, Math.floor((Number(pesoKg) || 0) * 10) / 10);
+export function formatPuntos(valor: number | null | undefined, modalidad?: string | null): string {
+  const n = Number(valor) || 0;
+  return modalidad === 'SABALO' ? n.toFixed(1) : String(Math.round(n));
+}
 ```
 
-`+100` (liberado) y `+20` (TAG) sin cambios. El total puede tener 1 decimal (ej. 12.3 + 100 + 20 = 132.3).
+### 2. `src/pages/Jueceo.tsx` (vista de la captura del screenshot)
 
-### 2. Schema DB — migración
-Hoy `public.capturas.puntos` es `integer`, lo que truncaría el decimal al guardar. Cambiar a `numeric(10,1)` para soportar 1 decimal sin perder precisión. Sumas y orden del leaderboard funcionan igual (123.9 gana sobre 123.4).
+Obtener la modalidad del torneo seleccionado y reemplazar las 4 ocurrencias de `{... pts}`:
+- Línea 218: badge "185 PTS" del acordeón → `formatPuntos(g.totalPuntos, modalidad)`
+- Línea 250: puntos por captura en la tabla → `formatPuntos(captura.puntos, modalidad)`
+- Línea 323: puntos en otra vista → idem
+- Línea 560: detalle de captura seleccionada → idem
 
-### 3. Formulario de revisión — `src/components/jueceo/CapturaReview.tsx`
-- Inputs `puntos`, `peso_lb`, `longitud_in`: usar `parseFloat` en lugar de `parseInt` donde aplica a sábalo.
-- Input de `puntos` con `step="0.1"`.
-- Mostrar puntos calculados con `toFixed(1)` cuando la modalidad sea sábalo.
+### 3. `src/pages/Leaderboard.tsx`
 
-### 4. Reglamento — `src/pages/Reglamento.tsx` (tab sábalo)
-Después de la "Tabla de Puntuación" (línea ~261), agregar una nueva `Card` titulada **"Fórmula de cálculo del peso (H&M)"** con:
-- Explicación: el peso en kg se calcula a partir del largo (L) y contorno (G) en cm, según el modelo ALE de Ault & Luo (2013), *Fisheries Research* 139, Eq. 11.
-- Fórmula formateada (monoespaciada / bloque):
+Ya tiene `currentTorneoObj?.modalidad`. Aplicar `formatPuntos(..., currentTorneoObj?.modalidad)` en:
+- Podium dinámico (línea 541)
+- Top 3 fijo (líneas 576, 601, 626)
+- Lista de equipos (línea 694)
 
-  ```
-  W(kg) = 2.828
-        + 0.0000296 · G² · L
-        + 0.006123  · G · L
-        − 0.008284  · G²
-        + 0.1845    · G
-        − 0.1943    · L
-  ```
-- Nota: rangos válidos L 25–235 cm, G 10–150 cm.
-- Nota: los puntos H&M = 1 pt por kg, con precisión al **primer decimal** (truncado). Bonos: +100 si se libera con éxito tras pesar, +20 por TAG.
+### 4. `src/components/leaderboard/EquipoCapturasDialog.tsx`
 
-## Notas
-- No se tocan marlin ni junior.
-- Capturas históricas mantienen sus puntos (enteros); las nuevas usarán decimal.
-- Edge functions de PDF leen `puntos` tal cual, compatibles con `numeric`.
+Recibir/leer `modalidad` del equipo o torneo (ya hay flag `isSabalo` detectado por presencia de `peso_kg`/`largo_cm` en línea 180; usar esa misma lógica a nivel del total del equipo, o pasar `modalidad` por prop desde Leaderboard):
+- Línea 154: "Puntos acumulados: 185" → con decimal si Sábalo
+- Línea 256: puntos por captura → ya hay `isSabalo` por fila; usarlo para `toFixed(1)`
+
+Opción más limpia: añadir prop `modalidad?: string` al dialog y pasarlo desde Leaderboard cuando se abre.
+
+## Fuera de alcance
+
+- No cambia ningún cálculo, BD ni lógica de orden. Solo presentación.
+- No toca Reglamento, CapturaReview ni `sabaloWeight.ts` (ya truncan a 1 decimal).

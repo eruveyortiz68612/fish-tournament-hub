@@ -68,3 +68,15 @@ export function medidasSabaloFueraDeRango(
 }
 
 export const KG_TO_LB = 2.20462;
+
+/**
+ * Formatea puntos para mostrar en UI.
+ * Sábalo: 1 decimal (ej. 185.3). Otras modalidades: entero.
+ */
+export function formatPuntos(
+  valor: number | null | undefined,
+  modalidad?: string | null,
+): string {
+  const n = Number(valor) || 0;
+  return modalidad === "SABALO" ? n.toFixed(1) : String(Math.round(n));
+}

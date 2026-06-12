@@ -15,6 +15,7 @@ import { CapturaMediaGallery } from "@/components/captura/CapturaMediaGallery";
 import { LeaderboardPreview } from "@/components/jueceo/LeaderboardPreview";
 import { Button } from "@/components/ui/button";
 import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User, Plus, Eye } from "lucide-react";
+import { formatPuntos } from "@/lib/sabaloWeight";
 
 
 const Jueceo = () => {
@@ -215,7 +216,7 @@ const Jueceo = () => {
                       </Badge>
                       {tab === "aprobadas" && (
                         <Badge className="bg-primary text-primary-foreground">
-                          {g.totalPuntos} pts
+                          {formatPuntos(g.totalPuntos, getTorneo(g.capturas[0]?.torneo_id)?.modalidad)} pts
                         </Badge>
                       )}
                     </div>
@@ -247,7 +248,7 @@ const Jueceo = () => {
                             {formatFecha(captura.created_at)}
                           </TableCell>
                           <TableCell className="text-right">
-                            <span className="font-semibold text-primary">{captura.puntos ?? 0} pts</span>
+                            <span className="font-semibold text-primary">{formatPuntos(captura.puntos, getTorneo(captura.torneo_id)?.modalidad)} pts</span>
                           </TableCell>
                           <TableCell>
                             <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -320,7 +321,7 @@ const Jueceo = () => {
                       {captura.motivo_rechazo && captura.motivo_rechazo.length > 30 ? "…" : ""}
                     </span>
                   ) : (
-                    <span className="font-semibold text-primary">{captura.puntos ?? 0} pts</span>
+                    <span className="font-semibold text-primary">{formatPuntos(captura.puntos, getTorneo(captura.torneo_id)?.modalidad)} pts</span>
                   )}
                 </TableCell>
                 <TableCell>
@@ -557,7 +558,7 @@ const Jueceo = () => {
                   <Award className="h-4 w-4 text-muted-foreground" />
                   <div>
                     <p className="text-xs text-muted-foreground">Puntos</p>
-                    <p className="font-semibold text-primary">{selectedCaptura.puntos} pts</p>
+                    <p className="font-semibold text-primary">{formatPuntos(selectedCaptura.puntos, getTorneo(selectedCaptura.torneo_id)?.modalidad)} pts</p>
                   </div>
                 </div>
                 {selectedCaptura.tag && (
