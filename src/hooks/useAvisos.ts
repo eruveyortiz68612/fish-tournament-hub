@@ -14,6 +14,7 @@ export type Aviso = {
   publicar_en: string;
   expira_en: string | null;
   estado: "borrador" | "publicado" | "archivado";
+  push_enviado: boolean;
   created_at: string;
 };
 
