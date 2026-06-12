@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
-const VAPID_PUBLIC_KEY = "BLH4ixVqfmV_wOj7Q6qbdYvoJKQRS-0Bnup-d00occ6CpHCP4Ntd4b2ioIUYUNQnZy827lPR5U6PaM5DJ55U7nM";
+let cachedVapidKey: string | null = null;
+async function getVapidPublicKey(): Promise<string> {
+  if (cachedVapidKey) return cachedVapidKey;
+  const { data, error } = await supabase.functions.invoke("get-vapid-public-key", { method: "GET" });
+  if (error || !data?.key) throw new Error("No se pudo obtener la clave VAPID del servidor");
+  cachedVapidKey = data.key as string;
+  return cachedVapidKey;
+}
 
 function urlBase64ToUint8Array(base64: string) {
   const padding = "=".repeat((4 - (base64.length % 4)) % 4);
@@ -52,9 +59,10 @@ export function usePushSubscription() {
 
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {
+        const vapidKey = await getVapidPublicKey();
         sub = await reg.pushManager.subscribe({
           userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+          applicationServerKey: urlBase64ToUint8Array(vapidKey),
         });
       }
 
