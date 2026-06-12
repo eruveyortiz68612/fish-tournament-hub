@@ -171,20 +171,25 @@ const Jueceo = () => {
       );
     }
 
-    // Agrupar por participante_id (null => "sin-participante")
-    const grupos = new Map<string, { participanteId: string | null; capturas: any[] }>();
+    // Agrupar por participante_id; si no hay, por equipo_id para no fusionar equipos distintos
+    const grupos = new Map<string, { participanteId: string | null; equipoId: string | null; capturas: any[] }>();
     capturas.forEach((c) => {
-      const key = c.participante_id || "sin-participante";
+      const key = c.participante_id
+        ? `part:${c.participante_id}`
+        : `equipo:${c.equipo_id || "sin-equipo"}`;
       if (!grupos.has(key)) {
-        grupos.set(key, { participanteId: c.participante_id || null, capturas: [] });
+        grupos.set(key, {
+          participanteId: c.participante_id || null,
+          equipoId: c.equipo_id || null,
+          capturas: [],
+        });
       }
       grupos.get(key)!.capturas.push(c);
     });
 
     let gruposArr = Array.from(grupos.entries()).map(([key, g]) => {
       const totalPuntos = g.capturas.reduce((sum, c) => sum + (c.puntos ?? 0), 0);
-      const equipoId = g.capturas[0]?.equipo_id;
-      return { key, ...g, totalPuntos, equipoId };
+      return { key, ...g, totalPuntos };
     });
 
     if (tab === "pendientes") {

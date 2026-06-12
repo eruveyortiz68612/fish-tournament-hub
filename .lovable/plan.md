@@ -1,21 +1,29 @@
-## Problema
+## Causa del problema
 
-En el diálogo de "Captura aprobada" (Jueceo, `src/pages/Jueceo.tsx` ~líneas 538-556), cuando la modalidad es **Sábalo** se muestra `Peso: 144 lb` y `Longitud: "` (vacíos/incorrectos) porque siempre se renderiza `peso_lb` / `longitud_in`, pero las capturas de sábalo guardan `peso_kg`, `largo_cm` y `contorno_cm`.
+En la pestaña de Jueceo (`src/pages/Jueceo.tsx`, líneas ~174-203) las capturas se agrupan **únicamente por `participante_id`**. Cuando `participante_id` es `null` (como ocurre con las dos capturas actuales: la de Alberto Navarro y la de Eruvey Ortiz), ambas caen en la misma llave `"sin-participante"`, se suman (185.0 + 185.2 = 370.2 pts) y el encabezado toma el `equipo_id` de la primera captura del grupo, mostrando todo como si fuera de "Sábalo - Alberto Navarro kloss".
 
-## Cambio
+Verificado en BD: las dos capturas tienen `equipo_id` distintos y correctos (Eruvey y Alberto), pero `participante_id = NULL`.
 
-En `src/pages/Jueceo.tsx`, dentro del diálogo de capturas aprobadas (líneas ~539-556):
+## Cambio propuesto
 
-1. Detectar modalidad sábalo del torneo: `const isSabalo = getTorneo(selectedCaptura.torneo_id)?.modalidad === 'SABALO';`
-2. Si **es sábalo**, mostrar:
-   - **Peso**: `${Math.floor(Number(selectedCaptura.peso_kg))} kg` (o `-` si null)
-   - **Largo / Contorno**: `L ${largo_cm} cm / C ${contorno_cm} cm`
-   - Si `selectedCaptura.liberado`: badge "Liberado con éxito (+100 pts)"
-3. Si **no es sábalo**, mantener el render actual (`peso_lb` lb, `longitud_in`").
+Archivo: `src/pages/Jueceo.tsx` (función `renderTab`, ~líneas 174-203).
 
-Mismo patrón que ya usa `CapturaReview.tsx` (líneas 197-228) para mantener consistencia visual.
+1. Cambiar la llave de agrupación para que cuando no haya `participante_id` se use el `equipo_id`, evitando que capturas de equipos distintos se fusionen:
 
-## Fuera de alcance
+   ```ts
+   const key = c.participante_id
+     ? `part:${c.participante_id}`
+     : `equipo:${c.equipo_id || "sin-equipo"}`;
+   ```
 
-- No se cambia el diálogo de revisión pendiente (`CapturaReview` ya muestra correctamente las medidas de sábalo).
-- No se cambia lógica de cálculo ni BD.
+2. Guardar también `equipoId` directo en el grupo (en lugar de leerlo del primer elemento al final), para que el título use siempre el equipo correcto del grupo.
+
+3. Ajustar el subtítulo: si no hay participante, mostrar "Sin participante asignado" como hoy; el título principal pasa a ser el nombre del equipo (que ya es el comportamiento de fallback actual).
+
+## Resultado esperado
+
+- La captura de Eruvey Ortiz aparecerá en su propio grupo "Sábalo - Eruvey Ortiz" con sus 185.2 pts.
+- La captura de Alberto Navarro quedará sola en su grupo con 185.0 pts.
+- Cuando un mismo participante tenga varias capturas se siguen sumando como hoy.
+
+No se modifica lógica de cálculo de puntos, ni el dialog de leaderboard, ni la base de datos.
