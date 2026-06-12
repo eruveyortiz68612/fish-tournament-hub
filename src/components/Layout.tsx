@@ -91,6 +91,10 @@ const Layout = ({ children }: LayoutProps) => {
               <HelpCircle className="inline h-4 w-4 mr-1" />
               Ayuda
             </Link>
+            <Link to="/avisos" className="text-sm font-medium hover:text-primary transition-colors">
+              <Megaphone className="inline h-4 w-4 mr-1" />
+              Avisos
+            </Link>
             <Link to="/premios" className="text-sm font-medium hover:text-primary transition-colors">
               <Award className="inline h-4 w-4 mr-1" />
               Premios
