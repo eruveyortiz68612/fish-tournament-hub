@@ -32,6 +32,8 @@ import Privacidad from "./pages/Privacidad";
 import Terminos from "./pages/Terminos";
 import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
+import Avisos from "./pages/Avisos";
+import AdminAvisos from "./pages/AdminAvisos";
 
 const queryClient = new QueryClient();
 
