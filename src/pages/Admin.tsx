@@ -23,6 +23,7 @@ import { PreciosEscalonadosManager } from "@/components/admin/PreciosEscalonados
 import { CreateStaffUserDialog } from "@/components/admin/CreateStaffUserDialog";
 import { ParticipantesHistorial } from "@/components/admin/ParticipantesHistorial";
 import { ComiteAprobacionPanel } from "@/components/admin/ComiteAprobacionPanel";
+import { EditarTorneoDialog } from "@/components/admin/EditarTorneoDialog";
 import { getModalidadLabel, getModalidadColor } from "@/lib/torneoConfig";
 
 type AppRole = 'ADMIN' | 'JUEZ' | 'FINANZAS' | 'MARKETING' | 'OPERACIONES' | 'PUBLICO';
@@ -71,6 +72,8 @@ const Admin = () => {
   const [savingCierre, setSavingCierre] = useState(false);
   const [savingCostos, setSavingCostos] = useState(false);
   const [createUserDialogOpen, setCreateUserDialogOpen] = useState(false);
+  const [editTorneoDialogOpen, setEditTorneoDialogOpen] = useState(false);
+  const [torneoToEdit, setTorneoToEdit] = useState<any | null>(null);
   const [newTorneo, setNewTorneo] = useState({
     nombre: "",
     sede: "",
@@ -1063,6 +1066,14 @@ const Admin = () => {
                     <TableCell>
                       {!torneo.finalizado ? (
                         <div className="flex flex-col gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => { setTorneoToEdit(torneo); setEditTorneoDialogOpen(true); }}
+                          >
+                            <Edit className="h-4 w-4 mr-2" />
+                            Editar Torneo
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
