@@ -6,7 +6,7 @@ import { useAvisos } from "@/hooks/useAvisos";
 
 export function AvisosBell() {
   const navigate = useNavigate();
-  const { noLeidos } = useAvisos();
+  const { noLeidos, userId } = useAvisos();
 
   return (
     <Button variant="ghost" size="icon" className="relative" onClick={() => navigate("/avisos")} title="Avisos">
