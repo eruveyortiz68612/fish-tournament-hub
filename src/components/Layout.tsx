@@ -20,7 +20,7 @@ import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, 
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
-import { AvisosBell } from "@/components/avisos/AvisosBell";
+
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { SponsorStrip } from "@/components/anuncios/SponsorStrip";
 import { WelcomeModal } from "@/components/anuncios/WelcomeModal";
