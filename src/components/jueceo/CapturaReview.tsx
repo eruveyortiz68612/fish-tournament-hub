@@ -326,7 +326,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
           <Award className="h-4 w-4 text-muted-foreground" />
           <div>
             <p className="text-xs text-muted-foreground">Puntos calculados</p>
-            <p className="font-semibold text-primary">{calcularPuntos(captura.peso_lb, captura.longitud_in)} pts</p>
+            <p className="font-semibold text-primary">{isSabalo ? calcularPuntos(captura.peso_lb, captura.longitud_in).toFixed(1) : calcularPuntos(captura.peso_lb, captura.longitud_in)} pts</p>
           </div>
         </div>
       </div>
