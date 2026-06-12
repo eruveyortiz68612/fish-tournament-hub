@@ -43,8 +43,8 @@ export function calcPuntosSabalo(
   if (tipo === "LIBERACION") {
     puntos = 100;
   } else {
-    // H&M / PESAJE: 1 pt por kg, redondeo HACIA ABAJO
-    puntos = Math.max(0, Math.floor(Number(pesoKg) || 0));
+    // H&M / PESAJE: 1 pt por kg, truncado al PRIMER DECIMAL (ej. 12.37 → 12.3)
+    puntos = Math.max(0, Math.floor((Number(pesoKg) || 0) * 10) / 10);
     // Bono +100 si tras el pesaje se liberó con éxito
     if (liberado) puntos += 100;
   }
