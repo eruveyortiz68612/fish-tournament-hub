@@ -118,6 +118,138 @@ export type Database = {
         }
         Relationships: []
       }
+      avisos: {
+        Row: {
+          audiencia: Database["public"]["Enums"]["aviso_audiencia"]
+          audiencia_valor: string | null
+          autor_id: string | null
+          created_at: string
+          cta_texto: string | null
+          cta_url: string | null
+          cuerpo: string
+          estado: Database["public"]["Enums"]["aviso_estado"]
+          expira_en: string | null
+          id: string
+          imagen_url: string | null
+          prioridad: Database["public"]["Enums"]["aviso_prioridad"]
+          publicar_en: string
+          push_enviado: boolean
+          push_enviado_en: string | null
+          titulo: string
+          torneo_id: string | null
+          updated_at: string
+        }
+        Insert: {
+          audiencia?: Database["public"]["Enums"]["aviso_audiencia"]
+          audiencia_valor?: string | null
+          autor_id?: string | null
+          created_at?: string
+          cta_texto?: string | null
+          cta_url?: string | null
+          cuerpo: string
+          estado?: Database["public"]["Enums"]["aviso_estado"]
+          expira_en?: string | null
+          id?: string
+          imagen_url?: string | null
+          prioridad?: Database["public"]["Enums"]["aviso_prioridad"]
+          publicar_en?: string
+          push_enviado?: boolean
+          push_enviado_en?: string | null
+          titulo: string
+          torneo_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          audiencia?: Database["public"]["Enums"]["aviso_audiencia"]
+          audiencia_valor?: string | null
+          autor_id?: string | null
+          created_at?: string
+          cta_texto?: string | null
+          cta_url?: string | null
+          cuerpo?: string
+          estado?: Database["public"]["Enums"]["aviso_estado"]
+          expira_en?: string | null
+          id?: string
+          imagen_url?: string | null
+          prioridad?: Database["public"]["Enums"]["aviso_prioridad"]
+          publicar_en?: string
+          push_enviado?: boolean
+          push_enviado_en?: string | null
+          titulo?: string
+          torneo_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avisos_torneo_id_fkey"
+            columns: ["torneo_id"]
+            isOneToOne: false
+            referencedRelation: "torneos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      avisos_lecturas: {
+        Row: {
+          aviso_id: string
+          id: string
+          leido_en: string
+          user_id: string
+        }
+        Insert: {
+          aviso_id: string
+          id?: string
+          leido_en?: string
+          user_id: string
+        }
+        Update: {
+          aviso_id?: string
+          id?: string
+          leido_en?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avisos_lecturas_aviso_id_fkey"
+            columns: ["aviso_id"]
+            isOneToOne: false
+            referencedRelation: "avisos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      avisos_reacciones: {
+        Row: {
+          aviso_id: string
+          created_at: string
+          emoji: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          aviso_id: string
+          created_at?: string
+          emoji: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          aviso_id?: string
+          created_at?: string
+          emoji?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "avisos_reacciones_aviso_id_fkey"
+            columns: ["aviso_id"]
+            isOneToOne: false
+            referencedRelation: "avisos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       beneficiarios: {
         Row: {
           activo: boolean | null
@@ -1401,6 +1533,39 @@ export type Database = {
         }
         Relationships: []
       }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          last_used_at: string
+          p256dh: string
+          user_agent: string | null
+          user_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          last_used_at?: string
+          p256dh: string
+          user_agent?: string | null
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          last_used_at?: string
+          p256dh?: string
+          user_agent?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       reembolsos_log: {
         Row: {
           created_at: string
@@ -1763,6 +1928,7 @@ export type Database = {
       }
     }
     Functions: {
+      can_manage_avisos: { Args: { _user_id: string }; Returns: boolean }
       delete_email: {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
@@ -1852,6 +2018,9 @@ export type Database = {
         | "MARKETING"
         | "OPERACIONES"
         | "PUBLICO"
+      aviso_audiencia: "global" | "modalidad" | "equipo" | "rol"
+      aviso_estado: "borrador" | "publicado" | "archivado"
+      aviso_prioridad: "normal" | "alta" | "urgente"
       captura_tipo: "LIBERACION" | "PESAJE"
       estado_captura:
         | "REPORTADO"
@@ -1999,6 +2168,9 @@ export const Constants = {
         "OPERACIONES",
         "PUBLICO",
       ],
+      aviso_audiencia: ["global", "modalidad", "equipo", "rol"],
+      aviso_estado: ["borrador", "publicado", "archivado"],
+      aviso_prioridad: ["normal", "alta", "urgente"],
       captura_tipo: ["LIBERACION", "PESAJE"],
       estado_captura: [
         "REPORTADO",
