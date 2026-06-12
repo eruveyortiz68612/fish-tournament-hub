@@ -183,7 +183,7 @@ export function LeaderboardPreview({ torneoId, isJuez }: Props) {
       const { data: { user } } = await supabase.auth.getUser();
       const { error: upErr } = await supabase
         .from("capturas")
-        .update({ estado: "REPORTADO", puntos: 0, comentario_juez: null })
+        .update({ estado: "REPORTADO", comentario_juez: null })
         .eq("id", despublicarId);
       if (upErr) throw upErr;
       await supabase.from("leaderboard_publicado").delete().eq("captura_id", despublicarId);
