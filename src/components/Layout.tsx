@@ -20,7 +20,7 @@ import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, 
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
-import { AvisosBell } from "@/components/avisos/AvisosBell";
+
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { SponsorStrip } from "@/components/anuncios/SponsorStrip";
 import { WelcomeModal } from "@/components/anuncios/WelcomeModal";
@@ -91,6 +91,10 @@ const Layout = ({ children }: LayoutProps) => {
               <HelpCircle className="inline h-4 w-4 mr-1" />
               Ayuda
             </Link>
+            <Link to="/avisos" className="text-sm font-medium hover:text-primary transition-colors">
+              <Megaphone className="inline h-4 w-4 mr-1" />
+              Avisos
+            </Link>
             <Link to="/premios" className="text-sm font-medium hover:text-primary transition-colors">
               <Award className="inline h-4 w-4 mr-1" />
               Premios
@@ -148,7 +152,6 @@ const Layout = ({ children }: LayoutProps) => {
           </nav>
 
           <div className="flex items-center space-x-2">
-            <AvisosBell />
             {user && <NotificacionesBell />}
             
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
@@ -175,6 +178,9 @@ const Layout = ({ children }: LayoutProps) => {
                   )}
                   <MobileNavLink to="/ayuda" icon={HelpCircle}>
                     Ayuda
+                  </MobileNavLink>
+                  <MobileNavLink to="/avisos" icon={Megaphone}>
+                    Avisos
                   </MobileNavLink>
                   <MobileNavLink to="/premios" icon={Award}>
                     Premios
