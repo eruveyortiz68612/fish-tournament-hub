@@ -1,45 +1,30 @@
-## Objetivo
-Generar un **manual de una sola página en PDF** (tamaño carta), claro y visual, que explique cómo usar el módulo de **Avisos** tanto desde el lado **Admin** como desde el lado **Usuario**.
+# Mejorar cintillo de Patrocinadores
 
-No se tocará código de la app. Es solo un artefacto descargable que se entrega en el chat.
+Actualmente el componente `SponsorStrip` muestra los logos a `h-12` (48px), en escala de grises y con `opacity-60`, distribuidos estáticamente con `flex-wrap`. Se ven muy chicos y apagados, y nunca tuvo animación.
 
-## Contenido del manual (1 página)
+## Cambios (solo `src/components/anuncios/SponsorStrip.tsx`)
 
-**Encabezado**
-- Título: "Manual rápido — Módulo de Avisos"
-- Subtítulo: Torneos Masters del Golfo
-- Colores de marca: Midnight Blue `#183250` + Soft Cream `#F1CE81`.
+1. **Logos más grandes y visibles**
+   - Subir tamaño a `h-20 md:h-24` (80–96px) y ancho máximo a `max-w-[200px]`.
+   - Quitar `grayscale` y subir `opacity` base a `opacity-90` (hover 100%). Mantener `object-contain`.
+   - Aumentar padding vertical del contenedor (`py-6`) y espacio entre logos.
 
-**Sección 1 — Para usuarios (¿cómo veo los avisos?)**
-1. Abre el menú y entra a **Avisos** (icono de megáfono 📣 arriba a la derecha; un número rojo indica avisos sin leer).
-2. Activa el switch **"Notificaciones push"** para recibirlos aunque no tengas la app abierta.
-3. Toca un aviso para verlo completo y reacciona con 👍 ❤️ 🎣 si quieres.
+2. **Movimiento tipo marquee (carrusel infinito horizontal)**
+   - Envolver los logos en una pista que se desplaza con `animation: marquee` continua de derecha a izquierda.
+   - Duplicar la lista (render dos veces) para lograr loop perfecto sin saltos.
+   - Pausar en hover (`hover:[animation-play-state:paused]`) para que el usuario pueda leer/clickear.
+   - Máscara con `mask-image` lineal en los bordes para fade suave a los costados.
+   - Velocidad proporcional al número de logos (más logos = más lento) para que se sienta natural.
 
-**Sección 2 — Para administradores (¿cómo creo y envío un aviso?)**
-1. Entra a **Admin → Avisos**.
-2. Pulsa **"Nuevo aviso"** y llena: título, mensaje, imagen (opcional), audiencia (todos / capitanes / staff), fecha de publicación y de expiración.
-3. Guarda como **Borrador** o **Publica** directo.
-4. Para enviar push inmediato: en la tarjeta del aviso pulsa **"Push"**.
-   - Verás: `OK: N · Fallos: N`. Si todo falla, pide a los usuarios reactivar notificaciones desde `/avisos`.
+3. **Keyframes**
+   - Agregar `@keyframes marquee` en `tailwind.config.ts` (extend.keyframes + animation: `marquee: "marquee 30s linear infinite"`) para reutilizar la utilidad `animate-marquee`.
 
-**Sección 3 — Tips rápidos (caja amarilla destacada)**
-- Las notificaciones push **solo funcionan con la app instalada** en Android/iOS o agregada a pantalla de inicio.
-- Si un usuario no recibe el push: que apague y vuelva a encender el switch de Notificaciones en `/avisos`.
-- Los avisos expirados se ocultan automáticamente.
+4. **Accesibilidad**
+   - Respetar `prefers-reduced-motion`: si está activo, desactivar la animación y volver a layout estático con `flex-wrap`.
 
-**Pie de página**
-- Fecha de generación · v1 · Soporte: dentro de la app → Ayuda.
+## Sin cambios de lógica
+Se mantiene el tracking de impresiones (`trackImpresion`) y clicks (`useTrackClick`), el filtro por placement `"strip"`, y el `return null` cuando no hay anuncios.
 
-## Cómo se va a generar
-
-- Script Node con `docx` → exportar a PDF con LibreOffice, **o** directamente HTML→PDF con `puppeteer`/`weasyprint`. Iremos por la ruta más simple: **HTML + Chromium headless** para tener control total del diseño en una sola hoja.
-- Paleta y tipografía acordes a la marca (sans-serif moderna, sin serifas).
-- Salida: `/mnt/documents/manual-avisos.pdf`, entregado con `<presentation-artifact>`.
-
-## Lo que NO se hace
-- No se modifica ningún archivo del proyecto.
-- No se cambia el módulo de Avisos.
-- No se altera código de push, edge functions ni UI.
-
-## Validación
-- Convertir el PDF a imagen y revisar que todo entre en **una sola página**, sin texto cortado y con colores legibles. Si no cabe, ajustar tamaños y re-generar `manual-avisos_v2.pdf`.
+## Archivos a tocar
+- `src/components/anuncios/SponsorStrip.tsx` (rediseño visual + marquee)
+- `tailwind.config.ts` (keyframes/animación `marquee`)
