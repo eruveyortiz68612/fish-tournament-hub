@@ -1,61 +1,45 @@
 ## Objetivo
-Eliminar el error 401 al enviar push y dejar el sistema robusto frente a desajustes futuros de VAPID keys.
+Generar un **manual de una sola página en PDF** (tamaño carta), claro y visual, que explique cómo usar el módulo de **Avisos** tanto desde el lado **Admin** como desde el lado **Usuario**.
 
-## Causa raíz
-La VAPID public key está **hardcodeada en el cliente** (`usePushSubscription.ts`). Si no coincide *exactamente* con el par `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` del backend, el push server (WNS, FCM, APNs) responde **401**. La suscripción Windows que falla fue creada con una clave pública que no corresponde al par actual del backend.
+No se tocará código de la app. Es solo un artefacto descargable que se entrega en el chat.
 
-## Pasos
+## Contenido del manual (1 página)
 
-### 1. Nueva edge function `get-vapid-public-key` (pública, sin JWT)
-- Devuelve `{ key: Deno.env.get("VAPID_PUBLIC_KEY") }`.
-- Garantiza que el cliente use **siempre** la misma clave pública que el backend usa para firmar.
+**Encabezado**
+- Título: "Manual rápido — Módulo de Avisos"
+- Subtítulo: Torneos Masters del Golfo
+- Colores de marca: Midnight Blue `#183250` + Soft Cream `#F1CE81`.
 
-### 2. Cliente lee la VAPID pública del backend
-- En `usePushSubscription.ts`: quitar el hardcoded; antes de `pushManager.subscribe(...)` llamar a la edge function y usar la key devuelta.
-- Cache en memoria por sesión (1 fetch por carga).
+**Sección 1 — Para usuarios (¿cómo veo los avisos?)**
+1. Abre el menú y entra a **Avisos** (icono de megáfono 📣 arriba a la derecha; un número rojo indica avisos sin leer).
+2. Activa el switch **"Notificaciones push"** para recibirlos aunque no tengas la app abierta.
+3. Toca un aviso para verlo completo y reacciona con 👍 ❤️ 🎣 si quieres.
 
-### 3. Diagnóstico de keys en la edge function `enviar-aviso-push`
-- Loguear al boot: `length` y `prefix` (4 chars) de `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` — nunca el valor completo. Permite confirmar que existen y tienen forma válida.
-- Si alguna falta, devolver 500 con mensaje claro en vez de intentar enviar.
+**Sección 2 — Para administradores (¿cómo creo y envío un aviso?)**
+1. Entra a **Admin → Avisos**.
+2. Pulsa **"Nuevo aviso"** y llena: título, mensaje, imagen (opcional), audiencia (todos / capitanes / staff), fecha de publicación y de expiración.
+3. Guarda como **Borrador** o **Publica** directo.
+4. Para enviar push inmediato: en la tarjeta del aviso pulsa **"Push"**.
+   - Verás: `OK: N · Fallos: N`. Si todo falla, pide a los usuarios reactivar notificaciones desde `/avisos`.
 
-### 4. Limpieza más agresiva de suscripciones inválidas
-- En `enviar-aviso-push`, ampliar el `if (statusCode === 404 || 410)` para que también borre en **401 y 403** (auth mismatch ⇒ suscripción ya inservible para el par actual).
-- Devolver en el response un array `eliminadas: [...endpoints]` además de `ok/fail/total`.
+**Sección 3 — Tips rápidos (caja amarilla destacada)**
+- Las notificaciones push **solo funcionan con la app instalada** en Android/iOS o agregada a pantalla de inicio.
+- Si un usuario no recibe el push: que apague y vuelva a encender el switch de Notificaciones en `/avisos`.
+- Los avisos expirados se ocultan automáticamente.
 
-### 5. Mejor feedback en `AdminAvisos`
-- Si `ok === 0 && fail > 0`: mostrar toast **destructive** con `"No se entregó ningún push. N suscripciones inválidas eliminadas. Pide a los usuarios re-activar notificaciones."`
-- Si hay mezcla (`ok > 0 && fail > 0`): toast **warning** con desglose.
+**Pie de página**
+- Fecha de generación · v1 · Soporte: dentro de la app → Ayuda.
 
-### 6. Acción manual del usuario (post-deploy)
-- En tu **Windows (Edge/Chrome)** abrir `/avisos`, **desactivar** y **reactivar** el toggle de notificaciones para crear suscripción nueva firmada con la VAPID correcta.
-- En tu **Android**, abrir `/avisos`, dar permiso y activar el toggle. Verificar en consola del navegador que no haya error en `subscribe push`.
-- Volver a probar "Push" desde Admin Avisos: debe llegar a ambos.
+## Cómo se va a generar
 
-## Lo que NO toco
-- Las VAPID keys del backend (no las regeneraré; el cliente se alineará a ellas).
-- El service worker `avisos-sw.js` (ya está correcto).
-- Lógica de avisos, reacciones, audiencia.
+- Script Node con `docx` → exportar a PDF con LibreOffice, **o** directamente HTML→PDF con `puppeteer`/`weasyprint`. Iremos por la ruta más simple: **HTML + Chromium headless** para tener control total del diseño en una sola hoja.
+- Paleta y tipografía acordes a la marca (sans-serif moderna, sin serifas).
+- Salida: `/mnt/documents/manual-avisos.pdf`, entregado con `<presentation-artifact>`.
 
-## Detalle técnico
-
-```text
-Cliente (Android/Windows)             Edge Functions
-─────────────────────────             ──────────────
-1. usePushSubscription.subscribe()
-   ├─ GET /get-vapid-public-key  ──► returns secret VAPID_PUBLIC_KEY
-   ├─ pushManager.subscribe(key)
-   └─ INSERT push_subscriptions
-
-2. Admin → POST /enviar-aviso-push
-   └─ webpush.send(sub, payload)  ──► WNS / FCM / APNs
-                                       │
-                              200 ok  │  401/403/404/410
-                                       ▼
-                              DELETE push_subscriptions
-                              donde endpoint = sub.endpoint
-```
+## Lo que NO se hace
+- No se modifica ningún archivo del proyecto.
+- No se cambia el módulo de Avisos.
+- No se altera código de push, edge functions ni UI.
 
 ## Validación
-- Después de re-suscribir Windows y Android, probar el botón Push de un aviso.
-- Esperado: `OK: 2 · Fallos: 0` (o el número de dispositivos activos).
-- Logs de la edge function deben mostrar el prefix de las VAPID keys al bootear.
+- Convertir el PDF a imagen y revisar que todo entre en **una sola página**, sin texto cortado y con colores legibles. Si no cabe, ajustar tamaños y re-generar `manual-avisos_v2.pdf`.
