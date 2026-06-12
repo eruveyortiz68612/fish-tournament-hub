@@ -271,7 +271,7 @@ export function CapturaManualDialog({
       }
 
       // 2) Insertar captura directamente como PUBLICADO
-      const puntosFinal = parseInt(formData.puntos) || 0;
+      const puntosFinal = parseFloat(formData.puntos) || 0;
       const horaCapturaIso = formData.hora_captura
         ? new Date(formData.hora_captura).toISOString()
         : new Date().toISOString();
