@@ -641,6 +641,16 @@ const Admin = () => {
           <ComiteAprobacionPanel />
         </div>
 
+        <Card className="mb-6">
+          <CardContent className="pt-6 flex items-center justify-between gap-3">
+            <div>
+              <p className="font-semibold">Módulo de Avisos</p>
+              <p className="text-sm text-muted-foreground">Publica anuncios y envía notificaciones push a los usuarios.</p>
+            </div>
+            <Button onClick={() => navigate("/admin/avisos")}>Administrar avisos</Button>
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between">
