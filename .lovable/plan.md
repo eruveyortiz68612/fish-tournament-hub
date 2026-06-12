@@ -1,29 +1,32 @@
-## Causa del problema
+## Causa
 
-En la pestaña de Jueceo (`src/pages/Jueceo.tsx`, líneas ~174-203) las capturas se agrupan **únicamente por `participante_id`**. Cuando `participante_id` es `null` (como ocurre con las dos capturas actuales: la de Alberto Navarro y la de Eruvey Ortiz), ambas caen en la misma llave `"sin-participante"`, se suman (185.0 + 185.2 = 370.2 pts) y el encabezado toma el `equipo_id` de la primera captura del grupo, mostrando todo como si fuera de "Sábalo - Alberto Navarro kloss".
-
-Verificado en BD: las dos capturas tienen `equipo_id` distintos y correctos (Eruvey y Alberto), pero `participante_id = NULL`.
+La captura de Eruvey (cafa5647…) muestra **0.0 pts** porque al despublicarla (`LeaderboardPreview.tsx` línea 186) y al rechazar capturas en revisión (`CapturaReview.tsx` línea 171) el código sobreescribe `puntos: 0`. Eso pierde el valor calculado original y deja la pestaña "Reportadas/Rechazadas" mostrando 0 pts, sin información útil para el juez.
 
 ## Cambio propuesto
 
-Archivo: `src/pages/Jueceo.tsx` (función `renderTab`, ~líneas 174-203).
+Conservar los puntos calculados aunque la captura no esté publicada. El leaderboard público sigue filtrando por `estado = 'PUBLICADO'`, así que mostrar los puntos en otras pestañas no afecta el ranking.
 
-1. Cambiar la llave de agrupación para que cuando no haya `participante_id` se use el `equipo_id`, evitando que capturas de equipos distintos se fusionen:
+1. **`src/components/jueceo/LeaderboardPreview.tsx`** (función `despublicar`, ~línea 186):
+   - Eliminar `puntos: 0` del update. Solo cambiar `estado: 'REPORTADO'` y limpiar `comentario_juez`.
 
-   ```ts
-   const key = c.participante_id
-     ? `part:${c.participante_id}`
-     : `equipo:${c.equipo_id || "sin-equipo"}`;
+2. **`src/components/jueceo/CapturaReview.tsx`** (~línea 171):
+   - En vez de `puntos: data.estado === "PUBLICADO" ? data.puntos : 0`, guardar siempre `data.puntos` (que es el valor calculado o ajustado por el juez), tanto en aprobación como en rechazo.
+
+3. **Restaurar puntos en BD** para capturas ya reportadas que quedaron en 0: recalcular `puntos` para todas las capturas de torneos SABALO con `estado IN ('REPORTADO','RECHAZADO')` y `peso_kg IS NOT NULL` usando la misma fórmula vigente:
+   ```sql
+   UPDATE public.capturas
+   SET puntos = GREATEST(0, FLOOR(peso_kg * 10) / 10.0)
+                + CASE WHEN liberado THEN 100 ELSE 0 END
+                + CASE WHEN tag THEN 20 ELSE 0 END
+   WHERE tipo = 'PESAJE'
+     AND peso_kg IS NOT NULL
+     AND estado IN ('REPORTADO','RECHAZADO')
+     AND torneo_id IN (SELECT id FROM public.torneos WHERE modalidad = 'SABALO');
    ```
+   Esto pondrá la captura de Eruvey en **185.2 pts** en la pestaña Reportadas, sin sumarla al leaderboard.
 
-2. Guardar también `equipoId` directo en el grupo (en lugar de leerlo del primer elemento al final), para que el título use siempre el equipo correcto del grupo.
+## Resultado
 
-3. Ajustar el subtítulo: si no hay participante, mostrar "Sin participante asignado" como hoy; el título principal pasa a ser el nombre del equipo (que ya es el comportamiento de fallback actual).
-
-## Resultado esperado
-
-- La captura de Eruvey Ortiz aparecerá en su propio grupo "Sábalo - Eruvey Ortiz" con sus 185.2 pts.
-- La captura de Alberto Navarro quedará sola en su grupo con 185.0 pts.
-- Cuando un mismo participante tenga varias capturas se siguen sumando como hoy.
-
-No se modifica lógica de cálculo de puntos, ni el dialog de leaderboard, ni la base de datos.
+- La fila reportada de Eruvey mostrará 185.2 pts en lugar de 0.
+- El leaderboard público no cambia (sigue filtrando por PUBLICADO).
+- Futuras capturas reportadas/rechazadas conservan sus puntos calculados.

@@ -168,7 +168,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       const updateData: any = {
         estado: finalEstado,
         juez_id: user.id,
-        puntos: data.estado === "PUBLICADO" ? data.puntos : 0,
+        puntos: data.puntos,
       };
 
       if (data.estado === "RECHAZADO" && data.motivo_rechazo) {
