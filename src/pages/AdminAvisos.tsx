@@ -12,6 +12,7 @@ import { Plus, Send, Pencil, Archive, Trash2, Megaphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAvisos, type Aviso } from "@/hooks/useAvisos";
 import { toast } from "@/hooks/use-toast";
+import { MediaUploader } from "@/components/marketing/MediaUploader";
 
 type FormState = Partial<Aviso> & { id?: string };
 
@@ -159,8 +160,13 @@ export default function AdminAvisos() {
                 <Textarea rows={5} value={form.cuerpo ?? ""} onChange={e => setForm({ ...form, cuerpo: e.target.value })} />
               </div>
               <div>
-                <Label>Imagen (URL)</Label>
-                <Input value={form.imagen_url ?? ""} onChange={e => setForm({ ...form, imagen_url: e.target.value })} />
+                <Label>Imagen (opcional)</Label>
+                <MediaUploader
+                  value={form.imagen_url ?? null}
+                  onChange={(url) => setForm({ ...form, imagen_url: url ?? "" })}
+                  accept="image/*"
+                  maxSizeMB={10}
+                />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div>
