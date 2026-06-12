@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FileText, Download, BookOpen, Award, Trophy, Fish } from "lucide-react";
 import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
+import { SabaloCalculator } from "@/components/reglamento/SabaloCalculator";
 
 const Reglamento = () => {
   const marlinPdfUrl = "/docs/reglamento-marlin-2026.pdf";
