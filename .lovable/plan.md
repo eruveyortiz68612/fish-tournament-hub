@@ -1,32 +1,35 @@
-## Causa
+## Calculadora de peso y puntos de sábalo en Reglamento
 
-La captura de Eruvey (cafa5647…) muestra **0.0 pts** porque al despublicarla (`LeaderboardPreview.tsx` línea 186) y al rechazar capturas en revisión (`CapturaReview.tsx` línea 171) el código sobreescribe `puntos: 0`. Eso pierde el valor calculado original y deja la pestaña "Reportadas/Rechazadas" mostrando 0 pts, sin información útil para el juez.
+Agregar una calculadora interactiva en la página `/reglamento`, justo debajo de la tarjeta "Fórmula de cálculo del peso (H&M)", para que los participantes puedan estimar el peso y los puntos exactamente con la misma fórmula y reglas que usa el juez.
 
-## Cambio propuesto
+### Comportamiento
 
-Conservar los puntos calculados aunque la captura no esté publicada. El leaderboard público sigue filtrando por `estado = 'PUBLICADO'`, así que mostrar los puntos en otras pestañas no afecta el ranking.
+Inputs:
+- **Largo (L)** en cm — número, paso 0.1
+- **Contorno (G)** en cm — número, paso 0.1
+- **Tipo de captura**: Pesaje (H&M) / Liberación (C&R)
+- **TAG** (checkbox) — +20 pts
+- **Liberado tras pesaje** (checkbox, solo visible si tipo = Pesaje) — +100 pts
 
-1. **`src/components/jueceo/LeaderboardPreview.tsx`** (función `despublicar`, ~línea 186):
-   - Eliminar `puntos: 0` del update. Solo cambiar `estado: 'REPORTADO'` y limpiar `comentario_juez`.
+Cálculos en vivo (sin botón, recalcula on-change):
+- Peso (kg) usando `calcPesoSabaloKg(L, G)` de `src/lib/sabaloWeight.ts`
+- Peso (lb) = kg × `KG_TO_LB`
+- Puntos usando `calcPuntosSabalo(tipo, pesoKg, tag, liberado)`
+- Formateo de puntos con `formatPuntos(valor, "SABALO")` (1 decimal)
 
-2. **`src/components/jueceo/CapturaReview.tsx`** (~línea 171):
-   - En vez de `puntos: data.estado === "PUBLICADO" ? data.puntos : 0`, guardar siempre `data.puntos` (que es el valor calculado o ajustado por el juez), tanto en aprobación como en rechazo.
+Validaciones / mensajes:
+- Si L o G están fuera de rango (`medidasSabaloFueraDeRango`): mostrar aviso amarillo "Medidas fuera del rango válido (L 25–235 cm, G 10–150 cm). El resultado es solo referencial."
+- Si falta L o G: mostrar guiones en los resultados.
+- Aclaración: "Calculadora informativa. El resultado oficial lo determina el juez al validar la captura."
 
-3. **Restaurar puntos en BD** para capturas ya reportadas que quedaron en 0: recalcular `puntos` para todas las capturas de torneos SABALO con `estado IN ('REPORTADO','RECHAZADO')` y `peso_kg IS NOT NULL` usando la misma fórmula vigente:
-   ```sql
-   UPDATE public.capturas
-   SET puntos = GREATEST(0, FLOOR(peso_kg * 10) / 10.0)
-                + CASE WHEN liberado THEN 100 ELSE 0 END
-                + CASE WHEN tag THEN 20 ELSE 0 END
-   WHERE tipo = 'PESAJE'
-     AND peso_kg IS NOT NULL
-     AND estado IN ('REPORTADO','RECHAZADO')
-     AND torneo_id IN (SELECT id FROM public.torneos WHERE modalidad = 'SABALO');
-   ```
-   Esto pondrá la captura de Eruvey en **185.2 pts** en la pestaña Reportadas, sin sumarla al leaderboard.
+### Implementación técnica
 
-## Resultado
+- Nuevo componente `src/components/reglamento/SabaloCalculator.tsx` (client-only, usa `useState`).
+- Importa helpers existentes desde `@/lib/sabaloWeight` — sin duplicar lógica.
+- UI con componentes shadcn ya usados en el proyecto: `Card`, `Input`, `Label`, `Checkbox`, `RadioGroup` (o `Tabs` Pesaje/Liberación), `Alert`.
+- Insertarlo en `src/pages/Reglamento.tsx` entre las líneas 292 y 294 (después de la tarjeta de la fórmula, antes del grid de Categorías/Requisitos).
+- Diseño consistente: misma `Card` + `CardHeader` con ícono `Calculator` de lucide-react, tokens semánticos (sin colores hardcoded).
 
-- La fila reportada de Eruvey mostrará 185.2 pts en lugar de 0.
-- El leaderboard público no cambia (sigue filtrando por PUBLICADO).
-- Futuras capturas reportadas/rechazadas conservan sus puntos calculados.
+### Fuera de alcance
+- No se modifica la lógica del módulo de jueceo ni de `sabaloWeight.ts`.
+- No se guarda nada en la base de datos — es 100% cliente.
