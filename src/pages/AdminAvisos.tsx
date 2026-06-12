@@ -85,7 +85,20 @@ export default function AdminAvisos() {
     try {
       const { data, error } = await supabase.functions.invoke("enviar-aviso-push", { body: { aviso_id: id } });
       if (error) throw error;
-      toast({ title: "Push enviado", description: `OK: ${data?.ok ?? 0} · Fallos: ${data?.fail ?? 0}` });
+      const ok = data?.ok ?? 0;
+      const fail = data?.fail ?? 0;
+      const eliminadas = data?.eliminadas ?? 0;
+      if (ok === 0 && fail > 0) {
+        toast({
+          title: "Ningún push entregado",
+          description: `Fallaron ${fail}. ${eliminadas} suscripciones inválidas eliminadas. Pide a los usuarios reactivar notificaciones.`,
+          variant: "destructive",
+        });
+      } else if (fail > 0) {
+        toast({ title: "Push enviado con avisos", description: `OK: ${ok} · Fallos: ${fail} · Eliminadas: ${eliminadas}` });
+      } else {
+        toast({ title: "Push enviado", description: `OK: ${ok} · Fallos: ${fail}` });
+      }
       await refetch();
     } catch (e: any) {
       toast({ title: "Error enviando push", description: e.message, variant: "destructive" });

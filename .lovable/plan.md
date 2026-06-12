@@ -1,59 +1,61 @@
-# Editar torneo en curso (fechas, cierre y sede)
+## Objetivo
+Eliminar el error 401 al enviar push y dejar el sistema robusto frente a desajustes futuros de VAPID keys.
 
-## Contexto
+## Causa raíz
+La VAPID public key está **hardcodeada en el cliente** (`usePushSubscription.ts`). Si no coincide *exactamente* con el par `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` del backend, el push server (WNS, FCM, APNs) responde **401**. La suscripción Windows que falla fue creada con una clave pública que no corresponde al par actual del backend.
 
-Toda la lógica derivada del torneo (cuenta regresiva de báscula día 1/día 2, premio primer sábalo, ventana de pollas, cierre de capturas, anuncios programados) ya lee dinámicamente de los campos del torneo activo:
+## Pasos
 
-- `fecha_inicio` / `fecha_fin` → `CierreBasculaCountdown`, `PrimerSabaloPanel`, premios, leaderboard.
-- `cierre_inscripciones` → bloqueo de inscripciones y pollas.
-- `cerrado_capturas` → ya editable desde Admin.
+### 1. Nueva edge function `get-vapid-public-key` (pública, sin JWT)
+- Devuelve `{ key: Deno.env.get("VAPID_PUBLIC_KEY") }`.
+- Garantiza que el cliente use **siempre** la misma clave pública que el backend usa para firmar.
 
-**Lo único que falta es una UI para editar esos campos en un torneo ya creado.** No se requiere recalcular nada manualmente: al actualizar las fechas en `public.torneos`, todos los componentes que las consumen se ajustan automáticamente en el siguiente render/refresh.
+### 2. Cliente lee la VAPID pública del backend
+- En `usePushSubscription.ts`: quitar el hardcoded; antes de `pushManager.subscribe(...)` llamar a la edge function y usar la key devuelta.
+- Cache en memoria por sesión (1 fetch por carga).
 
-## Alcance
+### 3. Diagnóstico de keys en la edge function `enviar-aviso-push`
+- Loguear al boot: `length` y `prefix` (4 chars) de `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY` — nunca el valor completo. Permite confirmar que existen y tienen forma válida.
+- Si alguna falta, devolver 500 con mensaje claro en vez de intentar enviar.
 
-Agregar un botón **"Editar torneo"** en cada fila de la tabla de torneos en `/admin` que abra un diálogo para modificar:
+### 4. Limpieza más agresiva de suscripciones inválidas
+- En `enviar-aviso-push`, ampliar el `if (statusCode === 404 || 410)` para que también borre en **401 y 403** (auth mismatch ⇒ suscripción ya inservible para el par actual).
+- Devolver en el response un array `eliminadas: [...endpoints]` además de `ok/fail/total`.
 
-| Campo | Tipo | Notas |
-|---|---|---|
-| `nombre` | texto | |
-| `sede` | texto | |
-| `fecha_inicio` | fecha (día/mes/año) | Día 1 del torneo |
-| `fecha_fin` | fecha (día/mes/año) | Día 2 del torneo |
-| `fechas` | texto auto | Se reconstruye como `DD/MM/AAAA - DD/MM/AAAA` |
-| `cierre_inscripciones` | fecha + hora | Opcional |
-| `descripcion` | textarea | |
+### 5. Mejor feedback en `AdminAvisos`
+- Si `ok === 0 && fail > 0`: mostrar toast **destructive** con `"No se entregó ningún push. N suscripciones inválidas eliminadas. Pide a los usuarios re-activar notificaciones."`
+- Si hay mezcla (`ok > 0 && fail > 0`): toast **warning** con desglose.
 
-## Validaciones
+### 6. Acción manual del usuario (post-deploy)
+- En tu **Windows (Edge/Chrome)** abrir `/avisos`, **desactivar** y **reactivar** el toggle de notificaciones para crear suscripción nueva firmada con la VAPID correcta.
+- En tu **Android**, abrir `/avisos`, dar permiso y activar el toggle. Verificar en consola del navegador que no haya error en `subscribe push`.
+- Volver a probar "Push" desde Admin Avisos: debe llegar a ambos.
 
-- `fecha_fin >= fecha_inicio`.
-- Si el torneo tiene `finalizado = true`, mostrar advertencia y requerir confirmación adicional (no es el caso habitual, pero evita corrupciones de históricos).
-- Si se mueven fechas hacia atrás y ya hay capturas con `fecha_captura` fuera del nuevo rango, mostrar warning con conteo (no bloquea — el staff decide).
-- Registrar el cambio en `audit_log` con acción `EDITAR_TORNEO` y diff de campos modificados.
+## Lo que NO toco
+- Las VAPID keys del backend (no las regeneraré; el cliente se alineará a ellas).
+- El service worker `avisos-sw.js` (ya está correcto).
+- Lógica de avisos, reacciones, audiencia.
 
-## Impacto automático (sin código adicional)
+## Detalle técnico
 
-Al guardar las nuevas fechas, **se ajustan solos**:
+```text
+Cliente (Android/Windows)             Edge Functions
+─────────────────────────             ──────────────
+1. usePushSubscription.subscribe()
+   ├─ GET /get-vapid-public-key  ──► returns secret VAPID_PUBLIC_KEY
+   ├─ pushManager.subscribe(key)
+   └─ INSERT push_subscriptions
 
-- Cuenta regresiva de cierre de báscula día 1 y día 2 (`CierreBasculaCountdown`).
-- Panel de Primer Sábalo Día 1 / Día 2 (`PrimerSabaloPanel`).
-- Ventana válida para registrar capturas.
-- Banner del leaderboard y estado "en curso / finalizado".
-- Lógica de pollas que depende del cierre de inscripciones.
+2. Admin → POST /enviar-aviso-push
+   └─ webpush.send(sub, payload)  ──► WNS / FCM / APNs
+                                       │
+                              200 ok  │  401/403/404/410
+                                       ▼
+                              DELETE push_subscriptions
+                              donde endpoint = sub.endpoint
+```
 
-## Lo que NO toca
-
-- Premios configurados (`premios_config`): los montos y reglas no cambian, solo la fecha en que se activan.
-- Inscripciones y pagos existentes: intactos.
-- Capturas ya publicadas: intactas (solo se advierte si quedan fuera del nuevo rango).
-
-## Implementación técnica
-
-1. Nuevo componente `src/components/admin/EditarTorneoDialog.tsx` (replica el formulario de creación de torneo pero precarga valores).
-2. En `src/pages/Admin.tsx`: botón ✏️ en cada fila de la tabla de torneos que abre el diálogo.
-3. Update SQL contra `public.torneos` con los campos editables + insert en `audit_log`.
-4. `toast.success` y refresh de la lista.
-
-## Pregunta
-
-¿Procedo con la implementación?
+## Validación
+- Después de re-suscribir Windows y Android, probar el botón Push de un aviso.
+- Esperado: `OK: 2 · Fallos: 0` (o el número de dispositivos activos).
+- Logs de la edge function deben mostrar el prefix de las VAPID keys al bootear.
