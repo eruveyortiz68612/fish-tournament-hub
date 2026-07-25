@@ -74,47 +74,24 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       return calcPuntosSabalo(tipo, pesoKg, !!captura.tag, !!captura.liberado);
     }
 
-    // LIBERACIÓN (MARLIN)
+    // LIBERACIÓN (MARLIN 2026): Azul 300 · Pez Vela 100 · TAG +10
     if (captura.tipo === "LIBERACION") {
       let puntos = 0;
-
-      if (captura.especie.toLowerCase().includes("marlin azul") || captura.especie.toLowerCase() === "marlin azul") {
+      const e = captura.especie.toLowerCase();
+      if (e.includes("marlin azul") || e.includes("marlín azul")) {
         puntos = 300;
-      } else if (captura.especie.toLowerCase().includes("marlin blanco") || captura.especie.toLowerCase() === "marlin blanco") {
+      } else if (e.includes("pez vela") || e.includes("sailfish")) {
         puntos = 100;
-      } else {
-        puntos = 50;
       }
-
-      if (captura.tag) {
-        puntos += 20;
-      }
-
+      if (captura.tag) puntos += 10;
       return puntos;
     }
 
-    // PESAJE (MARLIN)
+    // PESAJE (MARLIN 2026): sin puntos — la categoría Marlín Azul se decide
+    // por MAYOR PESO (kg). La talla mínima 99" es un requisito de admisión
+    // que se valida al pesar.
     if (captura.tipo === "PESAJE") {
-      const pesoLb = peso || 0;
-      const longitudIn = longitud || 0;
-
-      if (longitudIn > 0 && longitudIn < 99) {
-        return -100;
-      }
-
-      let puntos = pesoLb;
-
-      if (pesoLb >= 350) {
-        puntos += 800;
-      } else if (longitudIn >= 99 && pesoLb > 0 && pesoLb < 350) {
-        puntos += 500;
-      }
-
-      if (captura.tag) {
-        puntos += 20;
-      }
-
-      return puntos;
+      return 0;
     }
 
     return 0;
@@ -127,7 +104,8 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       motivo_rechazo: "",
       comentario_juez: "",
       puntos: calcularPuntos(captura.peso_lb, captura.longitud_in),
-      peso_lb: captura.peso_lb,
+      // Para MARLIN pesaje el usuario captura kg; precargamos peso_kg si existe.
+      peso_lb: captura.peso_kg != null ? Number(captura.peso_kg) : captura.peso_lb,
       longitud_in: captura.longitud_in,
     },
   });
@@ -138,15 +116,15 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
   const handleOpenDialog = (accion: "PUBLICADO" | "RECHAZADO") => {
     setAction(accion);
-    const puntosCalculados = accion === "PUBLICADO" 
-      ? calcularPuntos(captura.peso_lb, captura.longitud_in) 
+    const puntosCalculados = accion === "PUBLICADO"
+      ? calcularPuntos(captura.peso_lb, captura.longitud_in)
       : 0;
     form.reset({
       estado: accion,
       motivo_rechazo: "",
       comentario_juez: "",
       puntos: puntosCalculados,
-      peso_lb: captura.peso_lb,
+      peso_lb: captura.peso_kg != null ? Number(captura.peso_kg) : captura.peso_lb,
       longitud_in: captura.longitud_in,
     });
     setDialogOpen(true);
@@ -180,8 +158,9 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       }
 
       // Actualizar peso y longitud si se proporcionaron (solo para PESAJE)
-      if (captura.tipo === "PESAJE") {
-        updateData.peso_lb = data.peso_lb;
+      if (captura.tipo === "PESAJE" && !isSabalo) {
+        // MARLIN 2026: el input "peso_lb" del form contiene kg → guardar en peso_kg.
+        updateData.peso_kg = data.peso_lb;
         updateData.longitud_in = data.longitud_in;
       }
 
@@ -294,14 +273,20 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
               <Weight className="h-4 w-4 text-muted-foreground" />
               <div>
                 <p className="text-xs text-muted-foreground">Peso</p>
-                <p className="font-semibold">{captura.peso_lb} lb</p>
+                <p className="font-semibold">
+                  {captura.peso_kg != null
+                    ? `${Number(captura.peso_kg).toFixed(1)} kg`
+                    : captura.peso_lb != null
+                      ? `${(Number(captura.peso_lb) / 2.20462).toFixed(1)} kg`
+                      : "-"}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-2">
               <Ruler className="h-4 w-4 text-muted-foreground" />
               <div>
                 <p className="text-xs text-muted-foreground">Longitud</p>
-                <p className="font-semibold">{captura.longitud_in}"</p>
+                <p className="font-semibold">{captura.longitud_in ? `${captura.longitud_in}"` : "-"}</p>
               </div>
             </div>
           </>
@@ -407,26 +392,26 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
               {action === "PUBLICADO" ? (
                 <>
-                  {captura.tipo === "PESAJE" && (
+                  {captura.tipo === "PESAJE" && !isSabalo && (
                     <>
                       <FormField
                         control={form.control}
                         name="peso_lb"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Peso (libras) *</FormLabel>
+                            <FormLabel>Peso (kg) *</FormLabel>
                             <FormControl>
                               <Input
                                 type="number"
-                                placeholder="Ingresa el peso"
+                                step="0.1"
+                                placeholder="Ingresa el peso en kg"
                                 {...field}
                                 value={field.value || ""}
                                 onChange={(e) => {
-                                  const newPeso = parseInt(e.target.value) || null;
+                                  const newPeso = parseFloat(e.target.value) || null;
                                   field.onChange(newPeso);
-                                  // Recalcular puntos automáticamente
-                                  const newPuntos = calcularPuntos(newPeso, form.getValues("longitud_in"));
-                                  form.setValue("puntos", newPuntos);
+                                  // MARLIN pesaje 2026 no acumula puntos: ranking por peso.
+                                  form.setValue("puntos", 0);
                                 }}
                               />
                             </FormControl>
@@ -443,15 +428,12 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                             <FormControl>
                               <Input
                                 type="number"
-                                placeholder="Ingresa la longitud"
+                                placeholder="Ingresa la longitud (mín. 99'' para Marlín Azul)"
                                 {...field}
                                 value={field.value || ""}
                                 onChange={(e) => {
                                   const newLongitud = parseInt(e.target.value) || null;
                                   field.onChange(newLongitud);
-                                  // Recalcular puntos automáticamente
-                                  const newPuntos = calcularPuntos(form.getValues("peso_lb"), newLongitud);
-                                  form.setValue("puntos", newPuntos);
                                 }}
                               />
                             </FormControl>
@@ -459,6 +441,9 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                           </FormItem>
                         )}
                       />
+                      <p className="text-xs text-muted-foreground">
+                        Categoría Marlín Azul: gana quien presente el mayor peso (kg). Talla mínima 99".
+                      </p>
                     </>
                   )}
                   <FormField

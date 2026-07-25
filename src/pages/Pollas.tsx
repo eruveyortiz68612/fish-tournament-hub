@@ -80,26 +80,56 @@ interface SabaloPollaLeaderboard {
   inscritos: PescadorInscrito[];
 }
 
-// ===== Filtros de especies para Marlín =====
+// ===== Filtros de especies para Marlín 2026 =====
 
-const MARLIN_SPECIES = ["marlin", "marlin azul", "marlin negro", "marlin rayado", "pez vela", "sailfish", "blue marlin", "black marlin", "striped marlin"];
-const TUNA_SPECIES = ["atun", "atún", "tuna", "yellowfin tuna", "atún aleta amarilla", "bluefin tuna", "atún aleta azul"];
+// Marlín Azul: única especie válida para categoría por peso (pollas Mini/Media/Master/Mamastrosa).
+const MARLIN_AZUL_SPECIES = ["marlin azul", "marlín azul", "blue marlin"];
+// Especies Varias: Atún, Dorado, Wahoo — mayor peso, no acumulable.
+const ESPECIES_VARIAS_SPECIES = [
+  "atun", "atún", "tuna", "yellowfin", "aleta amarilla", "aleta azul",
+  "dorado", "mahi", "mahi-mahi",
+  "wahoo", "peto",
+];
 
 const getSpeciesFilter = (pollaNombre: string): (especie: string) => boolean => {
   const nombreLower = pollaNombre.toLowerCase();
-  if (nombreLower.includes("billfish") || nombreLower.includes("mamastrosa") || nombreLower.includes("media") || nombreLower.includes("mini")) {
-    return (especie: string) => MARLIN_SPECIES.some(m => especie.toLowerCase().includes(m));
+  // Pollas Marlín Azul (Mini / Media / Master / Mamastrosa) o legacy "Billfish"
+  if (
+    nombreLower.includes("mamastrosa") ||
+    nombreLower.includes("master") ||
+    nombreLower.includes("media") ||
+    nombreLower.includes("mini") ||
+    nombreLower.includes("billfish") ||
+    nombreLower.includes("marlín azul") ||
+    nombreLower.includes("marlin azul")
+  ) {
+    return (especie: string) => {
+      const e = especie.toLowerCase();
+      return MARLIN_AZUL_SPECIES.some(m => e.includes(m));
+    };
   }
-  if (nombreLower.includes("atún") || nombreLower.includes("atun") || nombreLower.includes("tuna")) {
-    return (especie: string) => TUNA_SPECIES.some(t => especie.toLowerCase().includes(t));
-  }
+  // Especies Varias (Atún, Dorado, Wahoo)
   if (nombreLower.includes("especies") || nombreLower.includes("varias")) {
     return (especie: string) => {
-      const el = especie.toLowerCase();
-      return !MARLIN_SPECIES.some(m => el.includes(m)) && !TUNA_SPECIES.some(t => el.includes(t));
+      const e = especie.toLowerCase();
+      return ESPECIES_VARIAS_SPECIES.some(s => e.includes(s));
     };
   }
   return () => true;
+};
+
+// True para pollas cuyo ranking se decide por MAYOR PESO (kg), no por puntos.
+const isPesoPolla = (nombre: string): boolean => {
+  const n = nombre.toLowerCase();
+  return (
+    n.includes("mamastrosa") ||
+    n.includes("master") ||
+    n.includes("media") ||
+    n.includes("mini") ||
+    n.includes("billfish") ||
+    n.includes("especies") ||
+    n.includes("varias")
+  );
 };
 
 // ===== Componente =====
@@ -271,7 +301,8 @@ const Pollas = () => {
     setLastUpdated(new Date());
   };
 
-  // ===== Marlín (comportamiento previo) =====
+  // ===== Marlín 2026: ranking por MAYOR PESO (peso_kg) para pollas de peso;
+  // el resto (C&R si existiera) sigue por suma de puntos.
   const buildMarlinLeaderboards = async (
     torneo: NonNullable<typeof torneoActivo>,
     pollas: any[],
@@ -279,7 +310,7 @@ const Pollas = () => {
   ) => {
     const { data: capturas } = await supabase
       .from("capturas")
-      .select("equipo_id, especie, puntos, estado")
+      .select("equipo_id, especie, puntos, peso_kg, peso_lb, hora_captura, updated_at, estado")
       .eq("torneo_id", torneo.id)
       .eq("estado", "PUBLICADO");
 
@@ -293,7 +324,8 @@ const Pollas = () => {
       const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
       const bolsaRepartir = Math.floor(totalAcumulado * 0.9);
       const speciesFilter = getSpeciesFilter(polla.nombre);
-      const equiposMap = new Map<string, TeamRanking>();
+      const pesoRanking = isPesoPolla(polla.nombre);
+      const equiposMap = new Map<string, TeamRanking & { primeraHora?: string | null }>();
       const inscritosMap = new Map<string, EquipoInscrito>();
 
       inscripcionesPolla.forEach(ip => {
@@ -311,17 +343,52 @@ const Pollas = () => {
         const capturasEquipo = (capturas || []).filter(c =>
           c.equipo_id === equipo.id && speciesFilter(c.especie)
         );
+
+        let puntos = 0;
+        let primeraHora: string | null = null;
+
+        if (pesoRanking) {
+          // Máximo peso_kg del equipo (fallback: peso_lb / 2.20462)
+          let maxKg = 0;
+          capturasEquipo.forEach(c => {
+            const kg = c.peso_kg != null
+              ? Number(c.peso_kg)
+              : c.peso_lb != null
+                ? Number(c.peso_lb) / 2.20462
+                : 0;
+            if (kg > maxKg) {
+              maxKg = kg;
+              primeraHora = c.hora_captura || c.updated_at || null;
+            } else if (kg === maxKg) {
+              const h = c.hora_captura || c.updated_at || null;
+              if (h && (!primeraHora || h < primeraHora)) primeraHora = h;
+            }
+          });
+          // Mostrar peso con 1 decimal (truncado)
+          puntos = Math.floor(maxKg * 10) / 10;
+        } else {
+          puntos = capturasEquipo.reduce((s, c) => s + (c.puntos || 0), 0);
+        }
+
         equiposMap.set(equipo.id, {
           equipoId: equipo.id,
           nombre: equipo.nombre || "Equipo",
           capitan: equipo.capitan || "Sin capitán",
           logo_url: equipo.logo_url || null,
-          puntos: capturasEquipo.reduce((s, c) => s + (c.puntos || 0), 0),
+          puntos,
           capturas: capturasEquipo.length,
+          primeraHora,
         });
       });
 
-      const rankings = Array.from(equiposMap.values()).sort((a, b) => b.puntos - a.puntos);
+      const rankings = Array.from(equiposMap.values()).sort((a, b) => {
+        if (b.puntos !== a.puntos) return b.puntos - a.puntos;
+        // Desempate: quien presentó primero el ejemplar (menor hora gana)
+        if (!a.primeraHora && !b.primeraHora) return 0;
+        if (!a.primeraHora) return 1;
+        if (!b.primeraHora) return -1;
+        return a.primeraHora.localeCompare(b.primeraHora);
+      });
       const inscritos = Array.from(inscritosMap.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
 
       return {
@@ -885,7 +952,11 @@ const Pollas = () => {
                               <p className="text-xs text-muted-foreground truncate">{team.capitan}</p>
                             </div>
                             <div className="text-right flex-shrink-0">
-                              <p className="font-bold text-primary">{team.puntos}</p>
+                              <p className="font-bold text-primary">
+                                {isPesoPolla(polla.nombre)
+                                  ? `${Number(team.puntos).toFixed(1)} kg`
+                                  : `${team.puntos} pts`}
+                              </p>
                               <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end">
                                 <Fish className="h-3 w-3" />
                                 {team.capturas}
