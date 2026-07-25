@@ -34,6 +34,7 @@ import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
 import Avisos from "./pages/Avisos";
 import AdminAvisos from "./pages/AdminAvisos";
+import OAuthConsent from "./pages/OAuthConsent";
 
 const queryClient = new QueryClient();
 
@@ -74,6 +75,7 @@ const App = () => (
             <Route path="/terms" element={<Terms />} />
             <Route path="/avisos" element={<Avisos />} />
             <Route path="/admin/avisos" element={<AdminAvisos />} />
+            <Route path="/.lovable/oauth/consent" element={<OAuthConsent />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
