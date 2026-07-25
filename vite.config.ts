@@ -112,6 +112,7 @@ export default defineConfig(({ mode }) => ({
         ],
       },
     }),
+    mcpPlugin(),
   ].filter(Boolean),
   resolve: {
     alias: {
