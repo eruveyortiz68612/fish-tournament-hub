@@ -952,7 +952,11 @@ const Pollas = () => {
                               <p className="text-xs text-muted-foreground truncate">{team.capitan}</p>
                             </div>
                             <div className="text-right flex-shrink-0">
-                              <p className="font-bold text-primary">{team.puntos}</p>
+                              <p className="font-bold text-primary">
+                                {isPesoPolla(polla.nombre)
+                                  ? `${Number(team.puntos).toFixed(1)} kg`
+                                  : `${team.puntos} pts`}
+                              </p>
                               <p className="text-xs text-muted-foreground flex items-center gap-1 justify-end">
                                 <Fish className="h-3 w-3" />
                                 {team.capturas}
