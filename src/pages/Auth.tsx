@@ -76,7 +76,7 @@ const Auth = () => {
 
     toast.success("Entrando en modo offline con credenciales verificadas.");
     try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
-    navigate("/");
+    goNext();
     return true;
   };
 
@@ -113,7 +113,7 @@ const Auth = () => {
         password,
         options: {
           data: { nombre },
-          emailRedirectTo: `${window.location.origin}/`
+          emailRedirectTo: oauthRedirect
         }
       });
 
@@ -126,7 +126,7 @@ const Auth = () => {
         try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
         toast.success("¡Bienvenido! Cuenta creada e iniciada sesión.");
 
-        navigate("/");
+        goNext();
         return;
       }
 
@@ -200,7 +200,7 @@ const Auth = () => {
     setLoading(true);
     try {
       const { error } = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
+        redirect_uri: oauthRedirect,
       });
       if (error) {
         toast.error("Error al iniciar sesión con Google");
@@ -216,7 +216,7 @@ const Auth = () => {
     setLoading(true);
     try {
       const { error } = await lovable.auth.signInWithOAuth("apple", {
-        redirect_uri: window.location.origin,
+        redirect_uri: oauthRedirect,
       });
       if (error) {
         toast.error("Error al iniciar sesión con Apple");
