@@ -59,15 +59,16 @@ const calcularPuntosManual = (
   if (esModalidadSabalo(modalidad)) {
     return calcPuntosSabalo(tipo, pesoKgSabalo ?? 0, tag, !!liberadoSabalo);
   }
+  // MARLIN 2026
   if (tipo === "LIBERACION") {
     let puntos = 0;
     const e = especie.toLowerCase();
-    if (e.includes("marlin azul")) puntos = 300;
-    else if (e.includes("marlin blanco")) puntos = 100;
-    else puntos = 50;
-    if (tag) puntos += 20;
+    if (e.includes("marlin azul") || e.includes("marlín azul")) puntos = 300;
+    else if (e.includes("pez vela") || e.includes("sailfish")) puntos = 100;
+    if (tag) puntos += 10;
     return puntos;
   }
+  // PESAJE MARLIN: sin puntos, ranking por peso
   return 0;
 };
 
