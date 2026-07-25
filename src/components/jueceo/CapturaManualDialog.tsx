@@ -574,33 +574,41 @@ export function CapturaManualDialog({
             </>
           )}
 
-          {/* Peso / Longitud (PESAJE) — Marlín */}
+          {/* Peso / Longitud (PESAJE) — Marlín 2026 en kg */}
           {formData.tipo === "PESAJE" && !isJunior && !isSabalo && (
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Peso (lb)</Label>
-                <Input
-                  type="number"
-                  value={formData.peso_lb}
-                  onChange={(e) =>
-                    setFormData((p) => ({ ...p, peso_lb: e.target.value }))
-                  }
-                />
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Peso (kg)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={formData.peso_lb}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, peso_lb: e.target.value }))
+                    }
+                    placeholder="kg"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Longitud (in)</Label>
+                  <Input
+                    type="number"
+                    value={formData.longitud_in}
+                    onChange={(e) =>
+                      setFormData((p) => ({
+                        ...p,
+                        longitud_in: e.target.value,
+                      }))
+                    }
+                    placeholder="mín. 99'' para Marlín Azul"
+                  />
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label>Longitud (in)</Label>
-                <Input
-                  type="number"
-                  value={formData.longitud_in}
-                  onChange={(e) =>
-                    setFormData((p) => ({
-                      ...p,
-                      longitud_in: e.target.value,
-                    }))
-                  }
-                />
-              </div>
-            </div>
+              <p className="text-xs text-muted-foreground">
+                Categoría Marlín Azul: gana por mayor peso (kg). Talla mínima 99".
+              </p>
+            </>
           )}
 
           {/* Tag (LIBERACION) */}
@@ -613,7 +621,7 @@ export function CapturaManualDialog({
                   setFormData((p) => ({ ...p, tag: !!c }))
                 }
               />
-              <Label htmlFor="tag-manual">¿Llevaba TAG? (+20 pts)</Label>
+              <Label htmlFor="tag-manual">¿Llevaba TAG? (+10 pts)</Label>
             </div>
           )}
 
