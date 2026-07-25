@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,18 @@ async function hashCredentials(email: string, password: string): Promise<string>
 
 const Auth = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const rawNext = searchParams.get("next");
+  // Only allow same-origin relative paths (defense-in-depth).
+  const nextPath = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : null;
+  const goNext = () => {
+    if (nextPath) window.location.href = nextPath;
+    else navigate("/");
+  };
+  const oauthRedirect = nextPath
+    ? `${window.location.origin}/auth?next=${encodeURIComponent(nextPath)}`
+    : window.location.origin;
+
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -37,9 +49,10 @@ const Auth = () => {
 
   useEffect(() => {
     if (user) {
-      navigate("/");
+      goNext();
     }
-  }, [user, navigate]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   const tryOfflineLogin = async (): Promise<boolean> => {
     const inputHash = await hashCredentials(email, password);
@@ -63,7 +76,7 @@ const Auth = () => {
 
     toast.success("Entrando en modo offline con credenciales verificadas.");
     try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
-    navigate("/");
+    goNext();
     return true;
   };
 
@@ -100,7 +113,7 @@ const Auth = () => {
         password,
         options: {
           data: { nombre },
-          emailRedirectTo: `${window.location.origin}/`
+          emailRedirectTo: oauthRedirect
         }
       });
 
@@ -113,7 +126,7 @@ const Auth = () => {
         try { localStorage.removeItem("mdg-user-signed-out"); } catch {}
         toast.success("¡Bienvenido! Cuenta creada e iniciada sesión.");
 
-        navigate("/");
+        goNext();
         return;
       }
 
@@ -187,7 +200,7 @@ const Auth = () => {
     setLoading(true);
     try {
       const { error } = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
+        redirect_uri: oauthRedirect,
       });
       if (error) {
         toast.error("Error al iniciar sesión con Google");
@@ -203,7 +216,7 @@ const Auth = () => {
     setLoading(true);
     try {
       const { error } = await lovable.auth.signInWithOAuth("apple", {
-        redirect_uri: window.location.origin,
+        redirect_uri: oauthRedirect,
       });
       if (error) {
         toast.error("Error al iniciar sesión con Apple");
