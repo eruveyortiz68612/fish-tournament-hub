@@ -104,7 +104,8 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       motivo_rechazo: "",
       comentario_juez: "",
       puntos: calcularPuntos(captura.peso_lb, captura.longitud_in),
-      peso_lb: captura.peso_lb,
+      // Para MARLIN pesaje el usuario captura kg; precargamos peso_kg si existe.
+      peso_lb: captura.peso_kg != null ? Number(captura.peso_kg) : captura.peso_lb,
       longitud_in: captura.longitud_in,
     },
   });
@@ -115,15 +116,15 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
   const handleOpenDialog = (accion: "PUBLICADO" | "RECHAZADO") => {
     setAction(accion);
-    const puntosCalculados = accion === "PUBLICADO" 
-      ? calcularPuntos(captura.peso_lb, captura.longitud_in) 
+    const puntosCalculados = accion === "PUBLICADO"
+      ? calcularPuntos(captura.peso_lb, captura.longitud_in)
       : 0;
     form.reset({
       estado: accion,
       motivo_rechazo: "",
       comentario_juez: "",
       puntos: puntosCalculados,
-      peso_lb: captura.peso_lb,
+      peso_lb: captura.peso_kg != null ? Number(captura.peso_kg) : captura.peso_lb,
       longitud_in: captura.longitud_in,
     });
     setDialogOpen(true);
@@ -157,8 +158,9 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       }
 
       // Actualizar peso y longitud si se proporcionaron (solo para PESAJE)
-      if (captura.tipo === "PESAJE") {
-        updateData.peso_lb = data.peso_lb;
+      if (captura.tipo === "PESAJE" && !isSabalo) {
+        // MARLIN 2026: el input "peso_lb" del form contiene kg → guardar en peso_kg.
+        updateData.peso_kg = data.peso_lb;
         updateData.longitud_in = data.longitud_in;
       }
 
