@@ -607,22 +607,37 @@ export default function RegistrarCaptura() {
 
                       <div className="space-y-2">
                         <Label htmlFor="especie">Especie *</Label>
-                        <Input
-                          id="especie"
-                          placeholder="Ej: Dorado, Marlin, Pez Vela"
-                          value={formData.especie}
-                          onChange={(e) =>
-                            setFormData({ ...formData, especie: e.target.value })
-                          }
-                          required
-                        />
+                        {formData.tipo === "LIBERACION" ? (
+                          <Select
+                            value={formData.especie}
+                            onValueChange={(v) => setFormData({ ...formData, especie: v })}
+                          >
+                            <SelectTrigger id="especie">
+                              <SelectValue placeholder="Selecciona la especie" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="Marlín Azul">Marlín Azul (300 pts)</SelectItem>
+                              <SelectItem value="Pez Vela">Pez Vela (100 pts)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        ) : (
+                          <Input
+                            id="especie"
+                            placeholder="Ej: Marlín Azul, Atún, Dorado, Wahoo"
+                            value={formData.especie}
+                            onChange={(e) =>
+                              setFormData({ ...formData, especie: e.target.value })
+                            }
+                            required
+                          />
+                        )}
                       </div>
 
                       <div className="p-3 bg-muted rounded-lg">
                         <p className="text-sm text-muted-foreground">
-                          {formData.tipo === "PESAJE" 
-                            ? "El peso y la longitud serán registrados por los jueces durante la validación en báscula."
-                            : "Para liberaciones, el peso y longitud no son requeridos."}
+                          {formData.tipo === "PESAJE"
+                            ? "El peso (kg) y la longitud serán registrados por los jueces durante la validación en báscula. Marlín Azul requiere talla mínima de 99''."
+                            : "Para liberaciones (C&R): Marlín Azul 300 pts · Pez Vela 100 pts · TAG +10 pts."}
                         </p>
                       </div>
 

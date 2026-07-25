@@ -180,7 +180,8 @@ export default function EquipoCapturasDialog({
                 </TableHeader>
                 <TableBody>
                   {capturas.map((captura) => {
-                    const isSabalo = captura.peso_kg != null || captura.largo_cm != null;
+                    const isSabalo = captura.peso_kg != null && (captura.largo_cm != null || captura.contorno_cm != null);
+                    const isMarlinPesaje = !isSabalo && captura.tipo === "PESAJE" && (captura.peso_kg != null || captura.peso_lb != null);
                     const horaStr = captura.hora_captura
                       ? new Date(captura.hora_captura).toLocaleString("es-MX", {
                           day: "2-digit",
@@ -229,9 +230,15 @@ export default function EquipoCapturasDialog({
                             ? captura.peso_kg != null
                               ? `${Math.floor(Number(captura.peso_kg))} kg`
                               : "-"
-                            : captura.peso_lb
-                              ? `${captura.peso_lb} lb`
-                              : "-"}
+                            : isMarlinPesaje
+                              ? captura.peso_kg != null
+                                ? `${Number(captura.peso_kg).toFixed(1)} kg`
+                                : captura.peso_lb != null
+                                  ? `${(Number(captura.peso_lb) / 2.20462).toFixed(1)} kg`
+                                  : "-"
+                              : captura.peso_lb
+                                ? `${captura.peso_lb} lb`
+                                : "-"}
                         </TableCell>
                         <TableCell className="font-medium text-xs">
                           {isSabalo
