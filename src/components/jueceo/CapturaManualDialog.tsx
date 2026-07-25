@@ -277,12 +277,20 @@ export function CapturaManualDialog({
         ? new Date(formData.hora_captura).toISOString()
         : new Date().toISOString();
 
+      const isMarlinPesaje =
+        !isSabalo && !isJunior && formData.tipo === "PESAJE";
+      const pesoMarlinKg = isMarlinPesaje && formData.peso_lb
+        ? parseFloat(formData.peso_lb)
+        : null;
+
       const insertPayload: any = {
         equipo_id: equipoIdFinal,
         torneo_id: torneo.id,
         especie: formData.especie,
         tipo: formData.tipo,
-        peso_lb: formData.peso_lb ? parseInt(formData.peso_lb) : null,
+        // MARLIN pesaje 2026: el input "peso_lb" del form contiene kg → NO
+        // guardar peso_lb; usar peso_kg abajo. Para JUNIOR / LIBERACION queda null.
+        peso_lb: null,
         longitud_in: formData.longitud_in
           ? parseInt(formData.longitud_in)
           : null,
@@ -294,6 +302,10 @@ export function CapturaManualDialog({
         participante_id: participanteIdFinal,
         hora_captura: horaCapturaIso,
       };
+
+      if (isMarlinPesaje) {
+        insertPayload.peso_kg = pesoMarlinKg;
+      }
 
       if (isSabalo && formData.tipo === "PESAJE") {
         const largo = parseFloat(formData.largo_cm) || 0;
