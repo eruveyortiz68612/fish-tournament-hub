@@ -52,6 +52,17 @@ serve(async (req: Request) => {
       return new Response("Inscripcion no encontrada", { status: 404, headers: corsHeaders });
     }
 
+    // Access control: staff, team member, or PAGADO inscription
+    const auth = await getAuthContext(req, ["ADMIN", "FINANZAS", "OPERACIONES"]);
+    const isPaid = inscripcion.estado_pago === "PAGADO";
+    let member = false;
+    if (auth.userId && !auth.isStaff) {
+      member = await isTeamMember(auth.userId, inscripcion.equipo_id);
+    }
+    if (!auth.isStaff && !member && !isPaid) {
+      return new Response("No autorizado", { status: 403, headers: corsHeaders });
+    }
+
     // Fetch pollas data
     const { data: pollas, error: pollasError } = await supabase
       .from("pollas")
