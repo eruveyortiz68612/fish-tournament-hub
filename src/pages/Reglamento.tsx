@@ -49,13 +49,13 @@ const Reglamento = () => {
                 <CardHeader className="text-center border-b">
                   <CardTitle className="flex items-center justify-center gap-2">
                     <FileText className="h-5 w-5 text-primary" />
-                    Reglamento Oficial Marlín
+                    Reglamento Oficial Marlín 2026
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="pt-6">
                   <div className="text-center space-y-6">
                     <p className="text-muted-foreground">
-                      Descarga el reglamento completo del torneo de Marlín.
+                      Descarga el reglamento completo del torneo de Marlín Azul 2026.
                     </p>
                     <Button size="lg" onClick={() => handleDownload(marlinPdfUrl, "Reglamento-Marlin-2026.pdf")} className="gap-2">
                       <Download className="h-5 w-5" />
@@ -67,8 +67,8 @@ const Reglamento = () => {
 
               {/* Puntuación Marlin */}
               <div className="text-center mb-4">
-                <h2 className="text-2xl font-bold mb-2">Puntuación Marlín</h2>
-                <p className="text-muted-foreground">Sistema profesional de puntos</p>
+                <h2 className="text-2xl font-bold mb-2">Puntuación Marlín 2026</h2>
+                <p className="text-muted-foreground">Nueva mecánica: C&amp;R por puntos, categoría Marlín Azul por mayor peso (kg)</p>
               </div>
 
               <div className="grid md:grid-cols-2 gap-6">
@@ -76,21 +76,21 @@ const Reglamento = () => {
                   <CardHeader>
                     <CardTitle className="flex items-center">
                       <Award className="h-5 w-5 mr-2 text-secondary" />
-                      Liberación
+                      Liberación (C&amp;R)
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-2">
                     <div className="flex justify-between items-center py-2 border-b">
-                      <span>Marlin Azul</span>
+                      <span>Marlín Azul</span>
                       <Badge variant="secondary">300 pts</Badge>
                     </div>
                     <div className="flex justify-between items-center py-2 border-b">
-                      <span>Marlin Blanco</span>
+                      <span>Pez Vela</span>
                       <Badge variant="secondary">100 pts</Badge>
                     </div>
                     <div className="flex justify-between items-center py-2">
                       <span>TAG (bonificación)</span>
-                      <Badge>+20 pts</Badge>
+                      <Badge>+10 pts</Badge>
                     </div>
                   </CardContent>
                 </Card>
@@ -99,31 +99,81 @@ const Reglamento = () => {
                   <CardHeader>
                     <CardTitle className="flex items-center">
                       <Trophy className="h-5 w-5 mr-2 text-warning" />
-                      Pesaje
+                      Categoría Marlín Azul (Pesaje)
                     </CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-2">
+                  <CardContent className="space-y-2 text-sm">
                     <div className="flex justify-between items-center py-2 border-b">
-                      <span>1 punto por libra</span>
-                      <Badge variant="outline">Base</Badge>
+                      <span>Talla mínima</span>
+                      <Badge variant="outline">99 pulgadas</Badge>
                     </div>
                     <div className="flex justify-between items-center py-2 border-b">
-                      <span>≥ 350 lb</span>
-                      <Badge className="bg-warning text-warning-foreground">+800 pts</Badge>
+                      <span>Se gana por</span>
+                      <Badge className="bg-warning text-warning-foreground">Mayor peso (kg)</Badge>
                     </div>
-                    <div className="flex justify-between items-center py-2">
-                      <span>&gt; 99" y &lt; 350 lb</span>
-                      <Badge className="bg-warning text-warning-foreground">+500 pts</Badge>
-                    </div>
+                    <p className="text-xs text-muted-foreground pt-2">
+                      Premia a los 3 primeros lugares por mayor peso presentado en báscula.
+                      Un mismo equipo puede tomar más de un lugar.
+                    </p>
                   </CardContent>
                 </Card>
               </div>
 
-              <Card className="border-destructive/50">
-                <CardContent className="pt-6">
-                  <p className="text-sm text-center">
-                    <strong className="text-destructive">Penalización:</strong> Capturas &lt; 99" no pesan y reciben -100 pts
-                  </p>
+              {/* Pollas y premiación */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <Trophy className="h-5 w-5 mr-2 text-primary" />
+                    Pollas y premiación
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 text-sm">
+                  <div className="grid gap-2">
+                    <div className="flex items-start gap-2">
+                      <Badge variant="outline" className="shrink-0">Mini / Media / Master / Mamastrosa</Badge>
+                      <span>Mayor peso del Marlín Azul del equipo. Mamastrosa requiere estar inscrito en Mini + Media + Master.</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <Badge variant="outline" className="shrink-0">Especies Varias</Badge>
+                      <span>Mayor peso de Atún, Dorado o Wahoo (no acumulable, sin peso mínimo).</span>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <Badge variant="outline" className="shrink-0">C&amp;R (Polla)</Badge>
+                      <span>Ranking por suma de puntos de liberación (Marlín Azul + Pez Vela + TAGs).</span>
+                    </div>
+                  </div>
+                  <div className="mt-3 p-3 bg-muted/50 rounded-md text-xs">
+                    <p><strong>Reparto:</strong> 50% / 30% / 20% de la bolsa a repartir (90% del total).</p>
+                    <p className="mt-1"><strong>Comisión de manejo:</strong> el comité retiene 10% de cada polla.</p>
+                    <p className="mt-1"><strong>Polla desierta:</strong> se reintegra el 90% del total a los inscritos.</p>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {/* Desempates */}
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center">
+                    <Award className="h-5 w-5 mr-2 text-primary" />
+                    Criterios de desempate
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 text-sm">
+                  <div>
+                    <p className="font-medium mb-1">Polla C&amp;R (puntos iguales)</p>
+                    <ol className="list-decimal pl-5 text-muted-foreground space-y-0.5">
+                      <li>1er Marlín Azul liberado</li>
+                      <li>1er Pez Vela liberado</li>
+                      <li>1er Marlín Azul con TAG</li>
+                      <li>1er Pez Vela con TAG</li>
+                    </ol>
+                  </div>
+                  <div className="pt-2">
+                    <p className="font-medium mb-1">Pollas por peso (peso igual)</p>
+                    <p className="text-muted-foreground">
+                      Gana quien presentó primero el ejemplar en báscula.
+                    </p>
+                  </div>
                 </CardContent>
               </Card>
             </TabsContent>
