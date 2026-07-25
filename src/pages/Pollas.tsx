@@ -118,6 +118,20 @@ const getSpeciesFilter = (pollaNombre: string): (especie: string) => boolean => 
   return () => true;
 };
 
+// True para pollas cuyo ranking se decide por MAYOR PESO (kg), no por puntos.
+const isPesoPolla = (nombre: string): boolean => {
+  const n = nombre.toLowerCase();
+  return (
+    n.includes("mamastrosa") ||
+    n.includes("master") ||
+    n.includes("media") ||
+    n.includes("mini") ||
+    n.includes("billfish") ||
+    n.includes("especies") ||
+    n.includes("varias")
+  );
+};
+
 // ===== Componente =====
 
 const Pollas = () => {
@@ -287,7 +301,8 @@ const Pollas = () => {
     setLastUpdated(new Date());
   };
 
-  // ===== Marlín (comportamiento previo) =====
+  // ===== Marlín 2026: ranking por MAYOR PESO (peso_kg) para pollas de peso;
+  // el resto (C&R si existiera) sigue por suma de puntos.
   const buildMarlinLeaderboards = async (
     torneo: NonNullable<typeof torneoActivo>,
     pollas: any[],
@@ -295,7 +310,7 @@ const Pollas = () => {
   ) => {
     const { data: capturas } = await supabase
       .from("capturas")
-      .select("equipo_id, especie, puntos, estado")
+      .select("equipo_id, especie, puntos, peso_kg, peso_lb, hora_captura, updated_at, estado")
       .eq("torneo_id", torneo.id)
       .eq("estado", "PUBLICADO");
 
@@ -309,7 +324,8 @@ const Pollas = () => {
       const totalAcumulado = inscripcionesPolla.reduce((sum, ip) => sum + ip.aporte, 0);
       const bolsaRepartir = Math.floor(totalAcumulado * 0.9);
       const speciesFilter = getSpeciesFilter(polla.nombre);
-      const equiposMap = new Map<string, TeamRanking>();
+      const pesoRanking = isPesoPolla(polla.nombre);
+      const equiposMap = new Map<string, TeamRanking & { primeraHora?: string | null }>();
       const inscritosMap = new Map<string, EquipoInscrito>();
 
       inscripcionesPolla.forEach(ip => {
@@ -327,17 +343,52 @@ const Pollas = () => {
         const capturasEquipo = (capturas || []).filter(c =>
           c.equipo_id === equipo.id && speciesFilter(c.especie)
         );
+
+        let puntos = 0;
+        let primeraHora: string | null = null;
+
+        if (pesoRanking) {
+          // Máximo peso_kg del equipo (fallback: peso_lb / 2.20462)
+          let maxKg = 0;
+          capturasEquipo.forEach(c => {
+            const kg = c.peso_kg != null
+              ? Number(c.peso_kg)
+              : c.peso_lb != null
+                ? Number(c.peso_lb) / 2.20462
+                : 0;
+            if (kg > maxKg) {
+              maxKg = kg;
+              primeraHora = c.hora_captura || c.updated_at || null;
+            } else if (kg === maxKg) {
+              const h = c.hora_captura || c.updated_at || null;
+              if (h && (!primeraHora || h < primeraHora)) primeraHora = h;
+            }
+          });
+          // Mostrar peso con 1 decimal (truncado)
+          puntos = Math.floor(maxKg * 10) / 10;
+        } else {
+          puntos = capturasEquipo.reduce((s, c) => s + (c.puntos || 0), 0);
+        }
+
         equiposMap.set(equipo.id, {
           equipoId: equipo.id,
           nombre: equipo.nombre || "Equipo",
           capitan: equipo.capitan || "Sin capitán",
           logo_url: equipo.logo_url || null,
-          puntos: capturasEquipo.reduce((s, c) => s + (c.puntos || 0), 0),
+          puntos,
           capturas: capturasEquipo.length,
+          primeraHora,
         });
       });
 
-      const rankings = Array.from(equiposMap.values()).sort((a, b) => b.puntos - a.puntos);
+      const rankings = Array.from(equiposMap.values()).sort((a, b) => {
+        if (b.puntos !== a.puntos) return b.puntos - a.puntos;
+        // Desempate: quien presentó primero el ejemplar (menor hora gana)
+        if (!a.primeraHora && !b.primeraHora) return 0;
+        if (!a.primeraHora) return 1;
+        if (!b.primeraHora) return -1;
+        return a.primeraHora.localeCompare(b.primeraHora);
+      });
       const inscritos = Array.from(inscritosMap.values()).sort((a, b) => a.nombre.localeCompare(b.nombre));
 
       return {
