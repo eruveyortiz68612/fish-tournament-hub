@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { getAuthContext } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -15,10 +16,18 @@ serve(async (req) => {
   }
 
   try {
+    const auth = await getAuthContext(req, ["ADMIN", "OPERACIONES", "JUEZ", "MARKETING"]);
+    if (!auth.userId || !auth.isStaff) {
+      return new Response(JSON.stringify({ error: "No autorizado" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     const { messageSid }: StatusRequest = await req.json();
 
-    if (!messageSid) {
-      return new Response(JSON.stringify({ error: "Falta messageSid" }), {
+    if (!messageSid || typeof messageSid !== "string" || !/^[A-Za-z0-9]{10,64}$/.test(messageSid)) {
+      return new Response(JSON.stringify({ error: "messageSid inválido" }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

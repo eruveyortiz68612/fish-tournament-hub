@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.2";
+import { getAuthContext, isTeamMember } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -17,9 +18,21 @@ serve(async (req) => {
   }
 
   try {
-    const { inscripcionId, email }: EmailRequest = await req.json();
+    const auth = await getAuthContext(req, ["ADMIN", "FINANZAS", "OPERACIONES"]);
+    if (!auth.userId) {
+      return new Response(JSON.stringify({ error: "No autorizado" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
-    console.log("Enviando email de confirmación a:", email);
+    const { inscripcionId }: EmailRequest = await req.json();
+    if (!inscripcionId || typeof inscripcionId !== "string") {
+      return new Response(JSON.stringify({ error: "inscripcionId requerido" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     // Crear cliente de Supabase
     const supabaseClient = createClient(
@@ -33,7 +46,7 @@ serve(async (req) => {
       .select(`
         *,
         torneos(nombre, fechas, sede),
-        equipos(nombre, capitan, contacto, permiso_num),
+        equipos(nombre, capitan, contacto, email, permiso_num),
         inscripcion_pollas(*, pollas(nombre, monto))
       `)
       .eq("id", inscripcionId)
@@ -42,6 +55,28 @@ serve(async (req) => {
     if (inscripcionError || !inscripcion) {
       throw new Error(`Error al obtener inscripción: ${inscripcionError?.message}`);
     }
+
+    // Authorization: staff OR team member of the inscription
+    if (!auth.isStaff) {
+      const member = await isTeamMember(auth.userId, inscripcion.equipo_id);
+      if (!member) {
+        return new Response(JSON.stringify({ error: "No autorizado" }), {
+          status: 403,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+    }
+
+    // Send ONLY to the email on file for the team (ignore attacker-supplied email)
+    const email = inscripcion.equipos?.email;
+    if (!email) {
+      return new Response(JSON.stringify({ error: "El equipo no tiene email registrado" }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    console.log("Enviando email de confirmación a:", email);
+
 
     const equipoNombre = inscripcion.equipos?.nombre || "Equipo";
     const torneoNombre = inscripcion.torneos?.nombre || "Torneo";

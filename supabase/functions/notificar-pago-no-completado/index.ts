@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@2.0.0";
+import { getAuthContext } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -21,12 +22,20 @@ const handler = async (req: Request): Promise<Response> => {
   }
 
   try {
+    const auth = await getAuthContext(req, ["ADMIN", "FINANZAS", "OPERACIONES"]);
+    if (!auth.userId || !auth.isStaff) {
+      return new Response(
+        JSON.stringify({ error: "No autorizado" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     const body: RequestBody = await req.json();
     const { to, nombre_equipo, monto } = body;
 
-    if (!to || !nombre_equipo) {
+    if (!to || !nombre_equipo || typeof to !== "string" || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) {
       return new Response(
-        JSON.stringify({ error: "Faltan campos: to, nombre_equipo" }),
+        JSON.stringify({ error: "Faltan campos válidos: to, nombre_equipo" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }

@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { PDFDocument, rgb, StandardFonts } from "https://esm.sh/pdf-lib@1.17.1";
+import { getAuthContext, isTeamMember } from "../_shared/auth.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,6 +50,17 @@ serve(async (req: Request) => {
     if (inscError || !inscripcion) {
       console.error("Error fetching inscripcion:", inscError);
       return new Response("Inscripcion no encontrada", { status: 404, headers: corsHeaders });
+    }
+
+    // Access control: staff, team member, or PAGADO inscription
+    const auth = await getAuthContext(req, ["ADMIN", "FINANZAS", "OPERACIONES"]);
+    const isPaid = inscripcion.estado_pago === "PAGADO";
+    let member = false;
+    if (auth.userId && !auth.isStaff) {
+      member = await isTeamMember(auth.userId, inscripcion.equipo_id);
+    }
+    if (!auth.isStaff && !member && !isPaid) {
+      return new Response("No autorizado", { status: 403, headers: corsHeaders });
     }
 
     // Fetch pollas data
