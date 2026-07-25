@@ -80,23 +80,39 @@ interface SabaloPollaLeaderboard {
   inscritos: PescadorInscrito[];
 }
 
-// ===== Filtros de especies para Marlín =====
+// ===== Filtros de especies para Marlín 2026 =====
 
-const MARLIN_SPECIES = ["marlin", "marlin azul", "marlin negro", "marlin rayado", "pez vela", "sailfish", "blue marlin", "black marlin", "striped marlin"];
-const TUNA_SPECIES = ["atun", "atún", "tuna", "yellowfin tuna", "atún aleta amarilla", "bluefin tuna", "atún aleta azul"];
+// Marlín Azul: única especie válida para categoría por peso (pollas Mini/Media/Master/Mamastrosa).
+const MARLIN_AZUL_SPECIES = ["marlin azul", "marlín azul", "blue marlin"];
+// Especies Varias: Atún, Dorado, Wahoo — mayor peso, no acumulable.
+const ESPECIES_VARIAS_SPECIES = [
+  "atun", "atún", "tuna", "yellowfin", "aleta amarilla", "aleta azul",
+  "dorado", "mahi", "mahi-mahi",
+  "wahoo", "peto",
+];
 
 const getSpeciesFilter = (pollaNombre: string): (especie: string) => boolean => {
   const nombreLower = pollaNombre.toLowerCase();
-  if (nombreLower.includes("billfish") || nombreLower.includes("mamastrosa") || nombreLower.includes("media") || nombreLower.includes("mini")) {
-    return (especie: string) => MARLIN_SPECIES.some(m => especie.toLowerCase().includes(m));
+  // Pollas Marlín Azul (Mini / Media / Master / Mamastrosa) o legacy "Billfish"
+  if (
+    nombreLower.includes("mamastrosa") ||
+    nombreLower.includes("master") ||
+    nombreLower.includes("media") ||
+    nombreLower.includes("mini") ||
+    nombreLower.includes("billfish") ||
+    nombreLower.includes("marlín azul") ||
+    nombreLower.includes("marlin azul")
+  ) {
+    return (especie: string) => {
+      const e = especie.toLowerCase();
+      return MARLIN_AZUL_SPECIES.some(m => e.includes(m));
+    };
   }
-  if (nombreLower.includes("atún") || nombreLower.includes("atun") || nombreLower.includes("tuna")) {
-    return (especie: string) => TUNA_SPECIES.some(t => especie.toLowerCase().includes(t));
-  }
+  // Especies Varias (Atún, Dorado, Wahoo)
   if (nombreLower.includes("especies") || nombreLower.includes("varias")) {
     return (especie: string) => {
-      const el = especie.toLowerCase();
-      return !MARLIN_SPECIES.some(m => el.includes(m)) && !TUNA_SPECIES.some(t => el.includes(t));
+      const e = especie.toLowerCase();
+      return ESPECIES_VARIAS_SPECIES.some(s => e.includes(s));
     };
   }
   return () => true;
