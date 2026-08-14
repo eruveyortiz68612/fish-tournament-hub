@@ -1,79 +1,32 @@
+# Reglamento definitivo Marlín Azul 2026
 
-## Objetivo
-Reemplazar el PDF del reglamento Marlín 2026 y ajustar la app a las nuevas reglas: nueva puntuación C&R, categoría Marlín Azul por mayor peso (sin bonos), pollas reorganizadas y todo el pesaje expresado en **kg**.
+## Qué se hace
 
-## Cambios de reglas (PDF 2026 vs. app actual)
+1. **Publicar el PDF definitivo**
+   - Reemplazar el archivo actual de descarga (`reglamento-marlin-2026.pdf`) por el documento que subiste, para que el botón "Descargar Reglamento PDF" de la pestaña Marlín entregue la versión definitiva.
 
-| Área | Actual | Nuevo 2026 |
-|---|---|---|
-| C&R Marlín | Marlín Azul 300 · **Marlín Blanco 100** · TAG **+20** | Marlín Azul 300 · **Pez Vela 100** · TAG **+10** |
-| Pesaje Marlín Azul | 1 pt/lb + **+800 si ≥350 lb** + **+500 si ≥99" y <350 lb**, **-100 si <99"** | Solo talla mínima 99". Ganan los 3 primeros por **MAYOR PESO** (sin puntos ni bonos). |
-| Unidad de peso | lb (libras) | **kg (kilos)** en toda la UI de Marlín (captura, listados, leaderboard, pollas) |
-| Pollas Marlín Azul | "Billfish Mini / Media / Mamastrosa" (por puntos) | **Mini / Media / Master / Mamastrosa** — ganador por **mayor peso**. Mamastrosa requiere Mini + Media + Master. |
-| Polla Especies Varias | "Atún Aleta Amarilla" + "Especies Varias" | Solo **Especies Varias (Atún · Dorado · Wahoo)** — mayor peso, sin peso mínimo, no acumulable. Atún AA se **desactiva**. |
-| Desempates C&R | No definidos | 1er Marlín Azul liberado → 1er Pez Vela → 1er Marlín Azul con TAG → 1er Pez Vela con TAG |
-| Desempates pollas peso | No definidos | Gana quien presentó primero el ejemplar en báscula |
-| Repayment | No documentado | Si la polla queda desierta, comité retiene **10%** y devuelve **90%** a los inscritos |
+2. **Actualizar la pestaña Marlín en /reglamento**
+   Alinear el contenido mostrado con el texto definitivo:
+   - **Categoría Marlín Azul**: talla mínima 99", se premian los 3 primeros por mayor peso; un mismo equipo puede tomar más de un lugar. Añadir los casos A y B: si no hay capturas, los premios (no trofeos) pasan a los de mayor puntaje de la Polla C&R; si no hay ganadores, se rifan entre los equipos inscritos.
+   - **Puntuación C&R**: Marlín Azul 300, Pez Vela 100, TAG +10 (solo un TAG por ejemplar liberado).
+   - **Pollas**: Mini / Media / Master / Mamastrosa por mayor peso del Marlín Azul (Mamastrosa requiere estar inscrito en todas las pollas Marlín Azul); Polla C&R por mayor puntaje; Especies Varias (Atún, Dorado, Wahoo) por mayor peso, sin peso mínimo y no acumulable. Reparto 50/30/20 del 90%; repayment del 90% si la polla queda desierta; las pollas son opcionales.
+   - **Desempates**: pollas por peso → primer ejemplar presentado en báscula; C&R → 1er Marlín Azul liberado, 1er Pez Vela liberado, 1er Marlín Azul taggeado, 1er Pez Vela taggeado; Especies Varias → primer espécimen presentado en báscula.
+   - **Nuevas secciones** (hoy no están en la página): evidencia en video obligatoria y qué debe verse; pesaje y registros (báscula oficial en Centro Comercial y Marina El Dorado, horarios por día, comprobante firmado por el juez, línea máx. 130 lb, sin mutilaciones); protestas (por escrito, depósito equivalente a la inscripción, no válidas tras la premiación); comunicación (radio VHF canal 71); descalificaciones; horario del torneo y programa de días (16, 18, 19 y 20 de septiembre 2026).
+   - **Inscripción**: número libre de pescadores y cañas por embarcación, la tripulación puede auxiliar; permiso de pesca vigente obligatorio; derecho de admisión.
 
-## Plan de implementación
+3. **Revisión del sistema (backend/lógica)**
+   Lo ya implementado sigue siendo correcto: puntos C&R 300/100/+10, pesaje en kilogramos, ranking de las pollas de peso por `peso_kg`, y las pollas Mini/Media/Master/Mamastrosa con su cadena de prerequisitos. El único hueco frente al reglamento definitivo:
+   - **Falta la "Polla Marlín C&R"** como polla inscribible (hoy solo existen Mini, Media, Master, Mamastrosa y Especies Varias). Se agrega esa polla para modalidad MARLIN, sin prerequisito, y el ranking de esa polla se calcula por suma de puntos de liberación (la rama por puntos ya existe en el código de pollas).
 
-### 1. Reemplazar PDF
-- Copiar el PDF subido a `public/docs/reglamento-marlin-2026.pdf` (ruta que ya usa `Reglamento.tsx`).
-
-### 2. `src/pages/Reglamento.tsx` — tab Marlín
-- Reescribir "Puntuación Marlín":
-  - **Liberación (C&R)**: Marlín Azul 300 · Pez Vela 100 · TAG +10.
-  - **Pesaje (Categoría Marlín Azul)**: talla mínima 99"; premia por **mayor peso en kg**; quitar cards de 1 pt/lb, +800, +500 y la penalización -100.
-- Añadir tarjeta **"Pollas y premiación"**: Mini / Media / Master / Mamastrosa (mayor peso), Especies Varias (Atún/Dorado/Wahoo, mayor peso), C&R (por puntos). Reparto 50/30/20 sobre 90%. Si queda desierta: 90% se reintegra a los inscritos, comité retiene 10%.
-- Añadir tarjeta **"Criterios de desempate"** (C&R y pollas por peso).
-
-### 3. Puntuación en jueceo (C&R)
-- `src/components/jueceo/CapturaReview.tsx` (~L77-94): sustituir "marlin blanco" por **"pez vela" = 100**; TAG **+20 → +10**.
-- `src/components/jueceo/CapturaManualDialog.tsx` (~L62-71): mismos cambios.
-- Bloque PESAJE Marlín (`CapturaReview.tsx` ~L96-117): **eliminar** bonos +800/+500 y penalización -100. En pesaje Marlín ya no se calculan "puntos" (el orden se decide por peso); guardar `puntos = 0` y confiar en `peso_kg` para ranking.
-
-### 4. Captura Marlín — pesaje en kg
-- Donde hoy se captura `peso_lb` para Marlín (revisar `RegistrarCaptura.tsx` y `CapturaManualDialog.tsx`), cambiar el input a **kg** y persistir en `peso_kg` (columna que ya existe). La talla mínima 99" (longitud) se conserva.
-- Listar como especies válidas:
-  - C&R Marlín: **Marlín Azul, Pez Vela** (quitar Marlín Blanco).
-  - Pesaje Marlín: **Marlín Azul** (con validación talla ≥ 99").
-  - Polla Especies Varias: **Atún, Dorado, Wahoo**.
-
-### 5. Leaderboard — categoría por peso
-- `src/pages/Leaderboard.tsx`: en modalidad MARLIN, la vista de categoría Marlín Azul se ordena por **mayor `peso_kg` del mejor ejemplar del equipo** (no por suma de puntos). Un equipo puede tomar varios lugares.
-- La vista C&R sigue por suma de puntos (Azul + Pez Vela + TAGs).
-- Aplicar desempates de la sección de reglas cuando haya empate.
-- Mostrar pesos en **kg** en todas las cards y diálogos de Marlín.
-
-### 6. Pollas — `src/pages/Pollas.tsx` y datos
-- Ranking:
-  - Mini / Media / Master / Mamastrosa: mayor `peso_kg` del mejor Marlín Azul del equipo.
-  - Especies Varias: mayor `peso_kg` de cualquier Atún / Dorado / Wahoo (no acumulable).
-- Mamastrosa: mantener bloqueo si el equipo no está inscrito en Mini + Media + Master.
-- Mostrar reparto 50/30/20 sobre 90% y nota de repayment 10%.
-
-### 7. Migración de datos
-- **Migración SQL** (aprobación requerida):
-  - Renombrar: "Billfish Mini" → "Marlín Azul Mini", "Billfish Media" → "Marlín Azul Media", "Billfish Mamastrosa" → "Marlín Azul Mamastrosa".
-  - Insertar polla **"Marlín Azul Master"** con `monto = 0` (definir precio después).
-  - Ajustar `requiere_id` de Mamastrosa (o dejar la lógica de prerequisito en app si es multi-polla).
-  - Desactivar "Atún Aleta Amarilla" (`activa = false`).
-- **Recálculo de capturas Marlín** con las nuevas reglas (no hay capturas reales en este momento; se ejecuta por si existiera alguna de prueba).
-
-## Fuera de alcance
-- Fechas del torneo: **se dejan genéricas**, se editan por el admin al dar de alta el torneo.
-- Precios/checkout de las pollas: no se tocan (Master queda en 0 hasta que definas el monto).
-- Flujo de subida de video oficial C&R (solo se documenta en PDF).
+   Nota: aún no existe un torneo MARLIN 2026 creado en el sistema; las fechas y el precio de inscripción se cargarán cuando lo crees desde el panel de Admin.
 
 ## Detalles técnicos
 
-Archivos a tocar:
-- `public/docs/reglamento-marlin-2026.pdf` (reemplazo)
-- `src/pages/Reglamento.tsx` (tab Marlín + tarjetas nuevas)
-- `src/components/jueceo/CapturaReview.tsx` (puntos C&R + quitar bonos pesaje)
-- `src/components/jueceo/CapturaManualDialog.tsx` (puntos C&R + input kg)
-- `src/pages/RegistrarCaptura.tsx` (especies + input kg)
-- `src/pages/Leaderboard.tsx` (orden categoría por peso, formato kg, desempates)
-- `src/pages/Pollas.tsx` (rankings por peso, Especies Varias única, formato kg)
-- Migración SQL (rename pollas + insert Master + desactivar Atún AA)
-- UPDATE de `capturas` del torneo Marlín para recalcular `puntos`
+- Sustitución de `public/docs/reglamento-marlin-2026.pdf` por el PDF subido.
+- Reescritura de la sección `TabsContent value="marlin"` en `src/pages/Reglamento.tsx` con las tarjetas nuevas (mismo estilo de tokens y componentes ya usados).
+- Migración: `INSERT` de la polla "Marlín C&R" en `public.pollas` (modalidad MARLIN, `requiere_id` nulo, monto a definir por Admin). Si quieres un monto y precio de Stripe específicos, dímelo y lo incluyo.
+- Sin cambios en jueceo ni en el cálculo de capturas.
+
+## Pregunta abierta
+
+¿Qué monto debe tener la Polla Marlín C&R? Si no lo indicas, se crea con monto 0 y lo ajustas desde el panel de Admin.
