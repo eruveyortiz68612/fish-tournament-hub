@@ -167,16 +167,51 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
     return data?.map((r) => r.role) || [];
   };
 
-  const fetchInscription = async (userId: string): Promise<boolean> => {
+  // Id del torneo vigente (no de prueba, no finalizado). Memoizado por sesión de app.
+  const activeTorneoIdRef = useRef<string | null | undefined>(undefined);
+  const getActiveTorneoId = async (): Promise<string | null> => {
+    if (activeTorneoIdRef.current !== undefined) return activeTorneoIdRef.current;
     const { data } = await supabase
-      .from("participantes")
-      .select("equipo_id, equipos(id, inscripciones(id, estado_pago))")
-      .eq("user_id", userId);
-    return !!data?.some((p) => {
-      const eq = p.equipos as any;
-      return eq?.inscripciones?.some((i: any) => i.estado_pago === "PAGADO");
-    });
+      .from("torneos")
+      .select("id")
+      .eq("activo", true)
+      .eq("finalizado", false)
+      .eq("es_prueba", false)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    activeTorneoIdRef.current = data?.id || null;
+    return activeTorneoIdRef.current;
   };
+
+  const LAST_TORNEO_KEY = "mdg-last-torneo-id";
+  const inscriptionCacheKey = (userId: string, torneoId: string) =>
+    `has_inscription_${userId}_${torneoId}`;
+
+  // Solo cuenta como inscrito si tiene una inscripción PAGADO en el torneo VIGENTE.
+  const fetchInscription = async (userId: string, torneoId?: string | null): Promise<boolean> => {
+    const tId = torneoId ?? (await getActiveTorneoId());
+    if (!tId) return false;
+    try { localStorage.setItem(LAST_TORNEO_KEY, tId); } catch {}
+
+    const { data: parts } = await supabase
+      .from("participantes")
+      .select("equipo_id")
+      .eq("user_id", userId);
+    const equipoIds = (parts || []).map((p: any) => p.equipo_id).filter(Boolean);
+    if (equipoIds.length === 0) return false;
+
+    const { data } = await supabase
+      .from("inscripciones")
+      .select("id")
+      .eq("torneo_id", tId)
+      .eq("estado_pago", "PAGADO")
+      .in("equipo_id", equipoIds)
+      .limit(1);
+
+    return !!(data && data.length > 0);
+  };
+
 
   const fetchTorneoActivo = async () => {
     // Trae todos los torneos no de prueba para refrescar el caché completo
