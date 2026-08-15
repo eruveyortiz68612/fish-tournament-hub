@@ -252,7 +252,10 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
         const cachedRoles = await offline.getCachedRoles(cachedSession.userId);
         result.roles = cachedRoles;
         try {
-          const cachedInsc = await offlineDB.getCachedUserData(`has_inscription_${cachedSession.userId}`);
+          const lastTorneoId = (() => { try { return localStorage.getItem(LAST_TORNEO_KEY); } catch { return null; } })();
+          const cachedInsc = lastTorneoId
+            ? await offlineDB.getCachedUserData(inscriptionCacheKey(cachedSession.userId, lastTorneoId))
+            : null;
           if (cachedInsc !== null) result.hasInscription = !!cachedInsc;
         } catch {}
       }
