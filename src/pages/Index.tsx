@@ -74,9 +74,9 @@ const Index = () => {
 
   // Show inscription success notification once
   useEffect(() => {
-    if (hasInscription && user && !alertShownRef.current) {
+    if (hasInscription && user && torneoActivo?.id && !alertShownRef.current) {
       alertShownRef.current = true;
-      const notifiedKey = "inscription_success_notified";
+      const notifiedKey = `inscription_success_notified_${torneoActivo.id}`;
       try {
         if (localStorage.getItem(notifiedKey) !== "true") {
           localStorage.setItem(notifiedKey, "true");
@@ -87,7 +87,7 @@ const Index = () => {
         }
       } catch {}
     }
-  }, [hasInscription, user]);
+  }, [hasInscription, user, torneoActivo?.id]);
 
   const scrollToTorneos = () => {
     document.getElementById("torneos-activos")?.scrollIntoView({
