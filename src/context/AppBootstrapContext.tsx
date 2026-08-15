@@ -342,7 +342,10 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
           rolesData = rolesResult.status === "fulfilled" ? (rolesResult.value as string[]) : [];
           hasInsc = inscResult.status === "fulfilled" ? (inscResult.value as boolean) : false;
 
-          try { await offlineDB.cacheUserData(`has_inscription_${session.user.id}`, hasInsc); } catch {}
+          try {
+            const tId = await getActiveTorneoId();
+            if (tId) await offlineDB.cacheUserData(inscriptionCacheKey(session.user.id, tId), hasInsc);
+          } catch {}
         } else {
           const cached = await loadCachedUser();
           sessionUser = cached.user || null;
