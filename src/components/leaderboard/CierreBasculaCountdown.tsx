@@ -98,32 +98,47 @@ export const CierreBasculaCountdown = ({ torneo }: Props) => {
   if (!config) return null;
   if (!torneo.fecha_inicio || !torneo.fecha_fin) return null;
 
-  const inicioDia1 = buildLocalDeadline(torneo.fecha_inicio, config.inicioHour);
-  const cierreDia1 = buildLocalDeadline(torneo.fecha_inicio, config.cierreDia1Hour);
-  const inicioDia2 = buildLocalDeadline(torneo.fecha_fin, config.inicioHour);
-  const cierreDia2 = buildLocalDeadline(torneo.fecha_fin, config.cierreDia2Hour);
+  // Fechas de cada día del torneo
+  const fechasDias: string[] = Array.from({ length: config.dias }, (_, i) =>
+    i === config.dias - 1 ? torneo.fecha_fin! : addDaysYmd(torneo.fecha_inicio!, i)
+  );
 
-  let target: Date | null = null;
-  let title = "";
-  let isCierre = false;
-  let infoBadge: string | null = null;
+  type Hito = { at: Date; title: string; isCierre: boolean; badge: string | null };
+  const hitos: Hito[] = [
+    {
+      at: buildLocalDeadline(fechasDias[0], config.inicioTorneoHour),
+      title: "Inicio del torneo · Día 1",
+      isCierre: false,
+      badge: null,
+    },
+  ];
 
-  if (now < inicioDia1) {
-    target = inicioDia1;
-    title = "Inicio del torneo · Día 1";
-  } else if (now < cierreDia1) {
-    target = cierreDia1;
-    title = "Cierre de báscula · Día 1";
-    isCierre = true;
-  } else if (now < inicioDia2) {
-    target = inicioDia2;
-    title = "Inicio del torneo · Día 2";
-    infoBadge = "Báscula cerrada · Día 1";
-  } else if (now < cierreDia2) {
-    target = cierreDia2;
-    title = "Cierre de báscula · Día 2";
-    isCierre = true;
-  }
+  fechasDias.forEach((fecha, i) => {
+    const h = config.horarios[i];
+    if (!h) return;
+    const apertura = buildLocalDeadline(fecha, h.aperturaHour);
+    const cierre = buildLocalDeadline(fecha, h.cierreHour);
+    hitos.push({
+      at: apertura,
+      title: `Apertura de báscula · Día ${i + 1}`,
+      isCierre: false,
+      badge: i > 0 ? `Báscula cerrada · Día ${i}` : null,
+    });
+    hitos.push({
+      at: cierre,
+      title: `Cierre de báscula · Día ${i + 1}`,
+      isCierre: true,
+      badge: null,
+    });
+  });
+
+  const proximo = hitos.find((h) => now < h.at) || null;
+
+  const target: Date | null = proximo?.at ?? null;
+  const title = proximo?.title ?? "";
+  const isCierre = proximo?.isCierre ?? false;
+  const infoBadge = proximo?.badge ?? null;
+
 
   if (!target) {
     return (
