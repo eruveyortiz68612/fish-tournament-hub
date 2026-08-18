@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fullAppReset } from "@/lib/appReset";
+import { isOnCriticalRoute } from "@/lib/safeAutoUpdate";
 
 
 /**
@@ -12,20 +14,32 @@ import { fullAppReset } from "@/lib/appReset";
  * Con `registerType: "autoUpdate"` + `clientsClaim`, el SW nuevo toma control
  * automáticamente y `main.tsx` recarga la pestaña sola cuando es seguro.
  * Este banner es solo el fallback para cuando no es seguro recargar en silencio.
+ *
+ * En rutas críticas (ej. /inscripcion) el aviso queda pendiente y solo se
+ * muestra cuando el usuario navega a una pantalla segura, para no empujarlo
+ * a recargar en medio de un formulario.
  */
 export default function UpdateAvailableBanner() {
-  const [visible, setVisible] = useState(false);
+  const location = useLocation();
+  const [pending, setPending] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [onCritical, setOnCritical] = useState(() => isOnCriticalRoute());
+
+  useEffect(() => {
+    setOnCritical(isOnCriticalRoute());
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     const handler = () => {
-      setVisible(true);
+      setPending(true);
       setDismissed(false);
     };
     window.addEventListener("pwa-update-available", handler as EventListener);
     return () => window.removeEventListener("pwa-update-available", handler as EventListener);
   }, []);
+
+  const visible = pending && !onCritical;
 
   // Si lo cierran, reaparece a los 5 minutos
   useEffect(() => {
@@ -38,7 +52,8 @@ export default function UpdateAvailableBanner() {
     if (updating) return;
     setUpdating(true);
     try {
-      await fullAppReset();
+      // preserveAuth: la actualización no debe cerrar sesión al usuario.
+      await fullAppReset({ preserveAuth: true });
     } finally {
       window.location.reload();
     }
