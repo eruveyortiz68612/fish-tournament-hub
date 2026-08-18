@@ -469,6 +469,19 @@ export default function Inscripcion() {
       const initialEstado = metodo === "stripe" ? "PENDIENTE" : "EN_REVISION";
 
       if (!existingParticipantes || existingParticipantes === 0) {
+        // La policy de `participantes` solo permite insertar integrantes extra
+        // cuando el usuario YA es miembro del equipo. Por eso guardamos primero
+        // (en su propio insert) al integrante ligado a la cuenta y enseguida,
+        // dentro del mismo envío, al resto del equipo capturado en el formulario.
+        const insertParticipantes = async (rows: any[], etapa: string) => {
+          if (rows.length === 0) return;
+          const { error } = await supabase.from("participantes").insert(rows as any);
+          if (error) {
+            console.error(`[Inscripcion] Error insertando participantes (${etapa}):`, error, { equipoId, rows });
+            throw error;
+          }
+        };
+
         if (isJunior) {
           // JUNIOR: 1 responsable (es_responsable=true, user_id=auth) + N participantes
           const responsableInsert = {
@@ -495,18 +508,8 @@ export default function Inscripcion() {
             fecha_nacimiento: p.fecha_nacimiento || null,
           }));
 
-          const { error: participantesError } = await supabase
-            .from("participantes")
-            .insert([responsableInsert, ...participantesInsert] as any);
-
-          if (participantesError) {
-            console.error("[Inscripcion JUNIOR] Error insertando participantes:", participantesError, {
-              equipoId,
-              responsableInsert,
-              participantesInsert,
-            });
-            throw participantesError;
-          }
+          await insertParticipantes([responsableInsert], "JUNIOR responsable");
+          await insertParticipantes(participantesInsert, "JUNIOR participantes");
         } else if (isSabalo) {
           // SABALO: inscripción individual, 1 solo participante (es el pescador y responsable)
           const pescadorInsert = {
@@ -520,14 +523,7 @@ export default function Inscripcion() {
             es_responsable: true,
             estado_pago: initialEstado,
           };
-          const { error: participantesError } = await supabase
-            .from("participantes")
-            .insert([pescadorInsert] as any);
-
-          if (participantesError) {
-            console.error("[Inscripcion SABALO] Error insertando pescador:", participantesError, { equipoId, pescadorInsert });
-            throw participantesError;
-          }
+          await insertParticipantes([pescadorInsert], "SABALO pescador");
         } else {
           const normalize = (s: string) => s.trim().toLowerCase();
           const linkedIndex = (() => {
@@ -547,20 +543,15 @@ export default function Inscripcion() {
             email: p.email,
             acepta_reglamento: p.aceptaReglamento,
             user_id: index === linkedIndex ? user.id : null,
+            es_responsable: index === linkedIndex,
             estado_pago: initialEstado,
           }));
 
-          const { error: participantesError } = await supabase
-            .from("participantes")
-            .insert(participantesInsert as any);
+          const linkedRow = participantesInsert[linkedIndex];
+          const restRows = participantesInsert.filter((_, i) => i !== linkedIndex);
 
-          if (participantesError) {
-            console.error("[Inscripcion MARLIN] Error insertando participantes:", participantesError, {
-              equipoId,
-              participantesInsert,
-            });
-            throw participantesError;
-          }
+          await insertParticipantes(linkedRow ? [linkedRow] : [], "MARLIN capitán");
+          await insertParticipantes(restRows, "MARLIN resto del equipo");
         }
       } else {
         console.log(`Participantes ya existen para equipo ${equipoId} (${existingParticipantes}), saltando insert`);
