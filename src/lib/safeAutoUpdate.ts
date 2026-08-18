@@ -61,7 +61,7 @@ export function getMsSinceLastActivity(): number {
   return Date.now() - lastActivityTs;
 }
 
-function isOnCriticalRoute(): boolean {
+export function isOnCriticalRoute(): boolean {
   if (typeof window === "undefined") return false;
   const path = window.location.pathname;
   if (CRITICAL_ROUTES.some((r) => path === r || path.startsWith(r + "/"))) {
@@ -81,12 +81,13 @@ function isOnCriticalRoute(): boolean {
 export function shouldAutoReload(): boolean {
   if (typeof document === "undefined") return false;
 
+  // En rutas críticas (inscripción, captura, pago...) NUNCA recargamos solos,
+  // ni siquiera con la pestaña oculta: el formulario en curso se perdería.
+  if (isOnCriticalRoute()) return false;
+
   // Si la pestaña está oculta, recargar es totalmente seguro: el usuario
   // ni siquiera la está viendo.
   if (document.visibilityState === "hidden") return true;
-
-  // Si está en una ruta crítica, NO recargamos automáticamente.
-  if (isOnCriticalRoute()) return false;
 
   // Solo si lleva suficiente tiempo inactivo.
   return getMsSinceLastActivity() >= INACTIVITY_MS;

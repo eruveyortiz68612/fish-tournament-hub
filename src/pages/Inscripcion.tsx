@@ -307,6 +307,10 @@ export default function Inscripcion() {
     submittingRef.current = true;
     setLoading(true);
     setPaymentOverlay({ open: true, step: "uploading", fallbackUrl: null });
+    // Rastreo de archivos subidos para poder limpiarlos si el proceso falla
+    // antes de crear la inscripción (evita basura huérfana en storage).
+    const archivosSubidos: Array<{ bucket: string; path: string }> = [];
+    let inscripcionCreada = false;
     try {
       // 1. Subir foto del permiso si existe
       let permisoFotoUrl = null;
@@ -314,6 +318,7 @@ export default function Inscripcion() {
         const fileExt = equipoData.permisoFile.name.split('.').pop();
         const fileName = `${user.id}-${Date.now()}.${fileExt}`;
         const filePath = `${fileName}`;
+
 
         const { error: uploadError } = await supabase.storage
           .from('permisos')
@@ -323,6 +328,9 @@ export default function Inscripcion() {
           console.error("Error uploading permit photo:", uploadError);
           throw new Error("Error al subir la foto del permiso");
         }
+        archivosSubidos.push({ bucket: 'permisos', path: filePath });
+
+
 
         const { data: { publicUrl } } = supabase.storage
           .from('permisos')
@@ -345,6 +353,7 @@ export default function Inscripcion() {
           console.error("Error uploading comprobante:", uploadError);
           throw new Error("Error al subir el comprobante");
         }
+        archivosSubidos.push({ bucket: 'comprobantes', path: fileName });
 
         // Store just the filename for signed URL later
         comprobanteUrl = fileName;
@@ -469,6 +478,19 @@ export default function Inscripcion() {
       const initialEstado = metodo === "stripe" ? "PENDIENTE" : "EN_REVISION";
 
       if (!existingParticipantes || existingParticipantes === 0) {
+        // La policy de `participantes` solo permite insertar integrantes extra
+        // cuando el usuario YA es miembro del equipo. Por eso guardamos primero
+        // (en su propio insert) al integrante ligado a la cuenta y enseguida,
+        // dentro del mismo envío, al resto del equipo capturado en el formulario.
+        const insertParticipantes = async (rows: any[], etapa: string) => {
+          if (rows.length === 0) return;
+          const { error } = await supabase.from("participantes").insert(rows as any);
+          if (error) {
+            console.error(`[Inscripcion] Error insertando participantes (${etapa}):`, error, { equipoId, rows });
+            throw error;
+          }
+        };
+
         if (isJunior) {
           // JUNIOR: 1 responsable (es_responsable=true, user_id=auth) + N participantes
           const responsableInsert = {
@@ -495,18 +517,8 @@ export default function Inscripcion() {
             fecha_nacimiento: p.fecha_nacimiento || null,
           }));
 
-          const { error: participantesError } = await supabase
-            .from("participantes")
-            .insert([responsableInsert, ...participantesInsert] as any);
-
-          if (participantesError) {
-            console.error("[Inscripcion JUNIOR] Error insertando participantes:", participantesError, {
-              equipoId,
-              responsableInsert,
-              participantesInsert,
-            });
-            throw participantesError;
-          }
+          await insertParticipantes([responsableInsert], "JUNIOR responsable");
+          await insertParticipantes(participantesInsert, "JUNIOR participantes");
         } else if (isSabalo) {
           // SABALO: inscripción individual, 1 solo participante (es el pescador y responsable)
           const pescadorInsert = {
@@ -520,14 +532,7 @@ export default function Inscripcion() {
             es_responsable: true,
             estado_pago: initialEstado,
           };
-          const { error: participantesError } = await supabase
-            .from("participantes")
-            .insert([pescadorInsert] as any);
-
-          if (participantesError) {
-            console.error("[Inscripcion SABALO] Error insertando pescador:", participantesError, { equipoId, pescadorInsert });
-            throw participantesError;
-          }
+          await insertParticipantes([pescadorInsert], "SABALO pescador");
         } else {
           const normalize = (s: string) => s.trim().toLowerCase();
           const linkedIndex = (() => {
@@ -547,20 +552,15 @@ export default function Inscripcion() {
             email: p.email,
             acepta_reglamento: p.aceptaReglamento,
             user_id: index === linkedIndex ? user.id : null,
+            es_responsable: index === linkedIndex,
             estado_pago: initialEstado,
           }));
 
-          const { error: participantesError } = await supabase
-            .from("participantes")
-            .insert(participantesInsert as any);
+          const linkedRow = participantesInsert[linkedIndex];
+          const restRows = participantesInsert.filter((_, i) => i !== linkedIndex);
 
-          if (participantesError) {
-            console.error("[Inscripcion MARLIN] Error insertando participantes:", participantesError, {
-              equipoId,
-              participantesInsert,
-            });
-            throw participantesError;
-          }
+          await insertParticipantes(linkedRow ? [linkedRow] : [], "MARLIN capitán");
+          await insertParticipantes(restRows, "MARLIN resto del equipo");
         }
       } else {
         console.log(`Participantes ya existen para equipo ${equipoId} (${existingParticipantes}), saltando insert`);
@@ -582,6 +582,7 @@ export default function Inscripcion() {
         .single();
 
       if (inscripcionError) throw inscripcionError;
+      inscripcionCreada = true;
 
       // 6b. Vincular inscripcion_id a los participantes recién creados (los que no estén vinculados aún)
       const { error: linkError } = await supabase
@@ -708,6 +709,22 @@ export default function Inscripcion() {
     } catch (error: any) {
       console.error("Error al crear inscripción:", error);
       const msg = error?.message || "Error desconocido";
+      const lower = msg.toLowerCase();
+
+      // Limpieza best-effort de archivos huérfanos si nunca llegamos a crear
+      // la inscripción (el usuario podrá reintentar sin duplicar basura).
+      if (!inscripcionCreada && archivosSubidos.length > 0) {
+        await Promise.all(
+          archivosSubidos.map(async ({ bucket, path }) => {
+            try {
+              await supabase.storage.from(bucket).remove([path]);
+            } catch {
+              /* sin permisos de borrado: se ignora */
+            }
+          }),
+        );
+      }
+
       if (isStaleVersionError(error)) {
         toast.error("Estás usando una versión antigua de la app", {
           description: "Recarga para obtener la versión más reciente y vuelve a intentar.",
@@ -719,6 +736,12 @@ export default function Inscripcion() {
         });
       } else if (msg.includes("uniq_inscripcion_activa_por_equipo_torneo")) {
         toast.error("Ya tienes una inscripción activa para este equipo. Revisa tu estado o espera la validación.");
+      } else if (lower.includes("row-level security") || error?.code === "42501") {
+        toast.error("No se pudo guardar la inscripción", {
+          description:
+            "El sistema rechazó el registro de los participantes. Tus datos siguen aquí: vuelve a presionar Enviar Inscripción. Si continúa, contacta a soporte.",
+          duration: 12000,
+        });
       } else {
         toast.error("Error al procesar la inscripción: " + msg);
       }
