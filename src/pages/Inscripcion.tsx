@@ -328,6 +328,9 @@ export default function Inscripcion() {
           console.error("Error uploading permit photo:", uploadError);
           throw new Error("Error al subir la foto del permiso");
         }
+        archivosSubidos.push({ bucket: 'permisos', path: filePath });
+
+
 
         const { data: { publicUrl } } = supabase.storage
           .from('permisos')
@@ -350,6 +353,7 @@ export default function Inscripcion() {
           console.error("Error uploading comprobante:", uploadError);
           throw new Error("Error al subir el comprobante");
         }
+        archivosSubidos.push({ bucket: 'comprobantes', path: fileName });
 
         // Store just the filename for signed URL later
         comprobanteUrl = fileName;
