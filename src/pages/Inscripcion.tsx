@@ -582,6 +582,7 @@ export default function Inscripcion() {
         .single();
 
       if (inscripcionError) throw inscripcionError;
+      inscripcionCreada = true;
 
       // 6b. Vincular inscripcion_id a los participantes recién creados (los que no estén vinculados aún)
       const { error: linkError } = await supabase
