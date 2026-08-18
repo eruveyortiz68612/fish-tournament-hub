@@ -307,6 +307,10 @@ export default function Inscripcion() {
     submittingRef.current = true;
     setLoading(true);
     setPaymentOverlay({ open: true, step: "uploading", fallbackUrl: null });
+    // Rastreo de archivos subidos para poder limpiarlos si el proceso falla
+    // antes de crear la inscripción (evita basura huérfana en storage).
+    const archivosSubidos: Array<{ bucket: string; path: string }> = [];
+    let inscripcionCreada = false;
     try {
       // 1. Subir foto del permiso si existe
       let permisoFotoUrl = null;
@@ -314,6 +318,7 @@ export default function Inscripcion() {
         const fileExt = equipoData.permisoFile.name.split('.').pop();
         const fileName = `${user.id}-${Date.now()}.${fileExt}`;
         const filePath = `${fileName}`;
+
 
         const { error: uploadError } = await supabase.storage
           .from('permisos')
