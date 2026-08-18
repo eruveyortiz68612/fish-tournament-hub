@@ -9,11 +9,9 @@ export const APP_VERSION: string =
  * Heurística para detectar errores típicos de un cliente con bundle viejo
  * (cache de PWA o WebView Capacitor) hablándole a un schema más nuevo.
  *
- * Casos cubiertos:
- *  - PostgREST schema cache desincronizado (PGRST204).
- *  - Columna inexistente porque el cliente envía campos viejos.
- *  - RLS rechaza inserts/updates sobre tablas críticas porque la lógica
- *    vieja arma payloads incompatibles con las policies actuales.
+ * Solo cubre desincronización real de schema. Los rechazos de RLS NO cuentan:
+ * son errores de permisos/estado de datos y mostrar "versión antigua" ahí
+ * hacía que el usuario recargara y perdiera el formulario de inscripción.
  */
 export function isStaleVersionError(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
@@ -29,22 +27,6 @@ export function isStaleVersionError(error: unknown): boolean {
   if (blob.includes("could not find") && blob.includes("column")) return true;
   if (blob.includes("column") && blob.includes("does not exist")) return true;
   if (blob.includes("schema cache")) return true;
-
-  // RLS rechazando un payload que ya no encaja con las policies vigentes,
-  // específicamente sobre las tablas que cambiaron recientemente.
-  if (
-    blob.includes("row-level security") ||
-    blob.includes("violates row-level security policy")
-  ) {
-    if (
-      blob.includes("inscripciones") ||
-      blob.includes("participantes") ||
-      blob.includes("equipos") ||
-      blob.includes("inscripcion_pollas")
-    ) {
-      return true;
-    }
-  }
 
   return false;
 }
