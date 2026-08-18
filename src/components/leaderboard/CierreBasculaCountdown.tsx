@@ -230,6 +230,13 @@ export const CierreBasculaCountdown = ({ torneo }: Props) => {
           <span className="capitalize">{formatDateLabel(target)}</span> · {formatTimeLabel(target)} (hora Veracruz)
         </div>
 
+        {config.notaPescaContinua && (
+          <div className="text-[11px] md:text-xs text-muted-foreground max-w-md">
+            La pesca es continua desde el inicio del torneo hasta el último cierre de báscula; los horarios mostrados corresponden a la báscula.
+          </div>
+        )}
+
+
         {lastHour && (
           <div className="text-xs md:text-sm font-semibold text-destructive">
             ¡Última hora para registrar capturas!
