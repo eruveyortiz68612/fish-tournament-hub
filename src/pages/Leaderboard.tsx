@@ -264,10 +264,12 @@ const Leaderboard = () => {
       } else {
         // Agrupar por equipo y sumar puntos
         const equiposMap = new Map();
-        const isSabalo = currentTorneo?.modalidad === 'SABALO';
+        const modalidadActual = (currentTorneo?.modalidad || '').toUpperCase();
+        const preSeedInscritos = modalidadActual === 'SABALO' || modalidadActual === 'MARLIN';
 
-        // SABALO: pre-seed con TODOS los equipos inscritos (incluso sin capturas)
-        if (isSabalo) {
+        // Pre-seed con TODOS los equipos inscritos (incluso sin capturas)
+        if (preSeedInscritos) {
+
           const { data: inscritos } = await supabase
             .rpc("get_torneo_equipos_inscritos", { p_torneo_id: selectedTorneo });
 
