@@ -17,13 +17,37 @@ interface Props {
 }
 
 // Horarios por modalidad (hora local Veracruz, UTC-6).
-// SÁBALO 2026: inicio actividades 6:00 am ambos días.
-// Cierre báscula: día 1 = 7:00pm, día 2 = 6:00pm.
-const HORARIOS: Record<
-  string,
-  { inicioHour: number; cierreDia1Hour: number; cierreDia2Hour: number }
-> = {
-  SABALO: { inicioHour: 6, cierreDia1Hour: 19, cierreDia2Hour: 18 },
+// SÁBALO 2026: inicio 6:00 am ambos días. Cierre báscula: día 1 = 7pm, día 2 = 6pm.
+// MARLÍN 2026 (3 días): inicio torneo 6:00 am del día 1. Báscula: día 1 abre 12pm
+// y cierra 9pm, día 2 abre 8am y cierra 9pm, día 3 abre 8am y cierra 6pm.
+// La pesca es continua; los horarios corresponden a la báscula.
+type DiaHorario = { aperturaHour: number; cierreHour: number };
+type ModalidadHorario = {
+  inicioTorneoHour: number;
+  dias: number; // número de días del torneo
+  horarios: DiaHorario[];
+  notaPescaContinua?: boolean;
+};
+
+const HORARIOS: Record<string, ModalidadHorario> = {
+  SABALO: {
+    inicioTorneoHour: 6,
+    dias: 2,
+    horarios: [
+      { aperturaHour: 6, cierreHour: 19 },
+      { aperturaHour: 6, cierreHour: 18 },
+    ],
+  },
+  MARLIN: {
+    inicioTorneoHour: 6,
+    dias: 3,
+    horarios: [
+      { aperturaHour: 12, cierreHour: 21 },
+      { aperturaHour: 8, cierreHour: 21 },
+      { aperturaHour: 8, cierreHour: 18 },
+    ],
+    notaPescaContinua: true,
+  },
 };
 
 const VERACRUZ_OFFSET_HOURS = -6;
@@ -32,6 +56,13 @@ const buildLocalDeadline = (fechaStr: string, hourLocal: number): Date => {
   const [y, m, d] = fechaStr.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d, hourLocal - VERACRUZ_OFFSET_HOURS, 0, 0));
 };
+
+const addDaysYmd = (fechaStr: string, days: number): string => {
+  const [y, m, d] = fechaStr.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+};
+
 
 const pad = (n: number) => n.toString().padStart(2, "0");
 
