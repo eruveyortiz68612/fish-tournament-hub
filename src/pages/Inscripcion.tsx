@@ -709,6 +709,22 @@ export default function Inscripcion() {
     } catch (error: any) {
       console.error("Error al crear inscripción:", error);
       const msg = error?.message || "Error desconocido";
+      const lower = msg.toLowerCase();
+
+      // Limpieza best-effort de archivos huérfanos si nunca llegamos a crear
+      // la inscripción (el usuario podrá reintentar sin duplicar basura).
+      if (!inscripcionCreada && archivosSubidos.length > 0) {
+        await Promise.all(
+          archivosSubidos.map(async ({ bucket, path }) => {
+            try {
+              await supabase.storage.from(bucket).remove([path]);
+            } catch {
+              /* sin permisos de borrado: se ignora */
+            }
+          }),
+        );
+      }
+
       if (isStaleVersionError(error)) {
         toast.error("Estás usando una versión antigua de la app", {
           description: "Recarga para obtener la versión más reciente y vuelve a intentar.",
@@ -720,6 +736,12 @@ export default function Inscripcion() {
         });
       } else if (msg.includes("uniq_inscripcion_activa_por_equipo_torneo")) {
         toast.error("Ya tienes una inscripción activa para este equipo. Revisa tu estado o espera la validación.");
+      } else if (lower.includes("row-level security") || error?.code === "42501") {
+        toast.error("No se pudo guardar la inscripción", {
+          description:
+            "El sistema rechazó el registro de los participantes. Tus datos siguen aquí: vuelve a presionar Enviar Inscripción. Si continúa, contacta a soporte.",
+          duration: 12000,
+        });
       } else {
         toast.error("Error al procesar la inscripción: " + msg);
       }
