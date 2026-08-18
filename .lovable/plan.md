@@ -7,13 +7,21 @@
 - La app clasifica cualquier rechazo de seguridad en `participantes` como si fuera una versión antigua. Por eso muestra “Recargar ahora”, aunque el problema real no es el caché.
 - La acción de actualización recarga y limpia estado local; además, la comprobación periódica de versión puede ejecutarse durante `/inscripcion`. Ambas rutas pueden borrar el formulario en curso.
 
+## Lo que NO cambia (aclaración)
+
+- La inscripción sigue siendo un solo flujo: capturas equipo, **todos** los participantes, pollas, resumen y pago, y se envía todo junto con un solo botón.
+- No se divide la inscripción en varias etapas ni se pide pagar por participante por separado.
+- La opción de agregar participantes extra después de estar inscrito se conserva tal cual.
+
 ## Cambios
 
-1. **Hacer compatible la creación de participantes con las reglas de seguridad**
-   - Crear primero, en una operación independiente, al responsable vinculado con la cuenta autenticada.
-   - Después de que la membresía exista, crear al resto de participantes.
-   - Aplicar la misma secuencia a inscripciones Marlín y Junior; mantener Sábalo como registro individual.
-   - Conservar la protección contra doble envío y la reutilización de equipos de intentos incompletos.
+1. **Guardar el equipo completo sin que lo rechace la seguridad**
+   - El envío sigue siendo uno solo desde la pantalla de pago; lo que se ajusta es el orden interno con el que se guardan los registros.
+   - Primero se guarda al integrante ligado a la cuenta que está inscribiendo, y de inmediato, en la misma operación de envío, el resto del equipo capturado en el formulario.
+   - Si algún integrante fallara, la inscripción no se crea a medias: se informa el error y se puede reintentar con los datos ya capturados en pantalla.
+   - Aplica igual para Marlín y Junior; Sábalo se mantiene como registro individual.
+   - Se conserva la protección contra doble envío y la reutilización de equipos de intentos incompletos.
+
 
 2. **Eliminar el falso mensaje de “versión antigua”**
    - Dejar de interpretar automáticamente los rechazos de seguridad de equipos, participantes e inscripciones como caché obsoleto.
