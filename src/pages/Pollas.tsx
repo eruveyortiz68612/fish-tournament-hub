@@ -616,8 +616,9 @@ const Pollas = () => {
   const totalRepartir = Math.floor(totalGeneral * 0.9);
   const pollasCount = isSabalo ? sabaloPollas.length : pollasLeaderboards.length;
   const participantesUnicos = isSabalo
-    ? sabaloPollas.reduce((s, p) => s + p.inscritos.length, 0)
-    : pollasLeaderboards.reduce((s, p) => s + p.inscritos.length, 0);
+    ? new Set(sabaloPollas.flatMap((p) => p.inscritos.map((i: any) => i.participanteId))).size
+    : new Set(pollasLeaderboards.flatMap((p) => p.inscritos.map((i: any) => i.equipoId))).size;
+
 
   const getMedalColor = (rank: number) => {
     switch (rank) {
