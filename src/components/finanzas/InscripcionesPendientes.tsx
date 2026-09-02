@@ -253,6 +253,16 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
 
       if (error) throw error;
 
+      // Activar las pollas incluidas en esta inscripción (mismo comprobante aprobado)
+      await supabase
+        .from("inscripcion_pollas")
+        .update({ estado: "activa" })
+        .eq("inscripcion_id", inscripcionId)
+        .eq("estado", "pendiente_revision")
+        .is("comprobante_url", null);
+
+
+
       // Automatically create income record
       if (inscripcion) {
         const equipoNombre = inscripcion.equipo?.nombre || "Equipo";
