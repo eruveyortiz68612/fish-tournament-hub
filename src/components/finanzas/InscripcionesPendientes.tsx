@@ -222,6 +222,9 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
           )
         `)
         .eq("estado", "pendiente_revision")
+        // Solo las pollas agregadas después con su propio comprobante.
+        // Las pollas incluidas en la inscripción se aprueban junto con ella.
+        .not("comprobante_url", "is", null)
         .order("created_at", { ascending: true });
 
       if (error) throw error;
