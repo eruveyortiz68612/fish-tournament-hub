@@ -595,12 +595,14 @@ export default function Inscripcion() {
         console.warn("No se pudo vincular inscripcion_id a participantes:", linkError);
       }
 
-      // 7. Crear inscripcion_pollas
+      // 7. Crear inscripcion_pollas — NUNCA se crean como "activa":
+      // solo Finanzas (al aprobar el comprobante) o Stripe (pago confirmado) las activan.
       if (pollas.length > 0) {
         const inscripcionPollasInsert = pollas.map(p => ({
           inscripcion_id: inscripcion.id,
           polla_id: p.id,
           aporte: p.monto,
+          estado: "pendiente_revision",
         }));
 
         const { error: pollasError } = await supabase

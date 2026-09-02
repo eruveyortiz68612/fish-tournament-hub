@@ -222,6 +222,9 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
           )
         `)
         .eq("estado", "pendiente_revision")
+        // Solo las pollas agregadas después con su propio comprobante.
+        // Las pollas incluidas en la inscripción se aprueban junto con ella.
+        .not("comprobante_url", "is", null)
         .order("created_at", { ascending: true });
 
       if (error) throw error;
@@ -249,6 +252,16 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
         .eq("id", inscripcionId);
 
       if (error) throw error;
+
+      // Activar las pollas incluidas en esta inscripción (mismo comprobante aprobado)
+      await supabase
+        .from("inscripcion_pollas")
+        .update({ estado: "activa" })
+        .eq("inscripcion_id", inscripcionId)
+        .eq("estado", "pendiente_revision")
+        .is("comprobante_url", null);
+
+
 
       // Automatically create income record
       if (inscripcion) {
@@ -338,6 +351,15 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
         .eq("id", rejectDialog.inscripcionId);
 
       if (error) throw error;
+
+      // Las pollas incluidas quedan rechazadas junto con la inscripción
+      await supabase
+        .from("inscripcion_pollas")
+        .update({ estado: "rechazada", motivo_rechazo: motivoRechazo })
+        .eq("inscripcion_id", rejectDialog.inscripcionId)
+        .is("comprobante_url", null);
+
+
 
       // Create in-app notification
       if (inscripcion?.equipo) {

@@ -229,6 +229,19 @@ serve(async (req) => {
     }
     log("update_result", { rows: updRowsCount, inscripcion_id: inscripcionId, needed: needsUpdate });
 
+    // Activar pollas incluidas en la inscripción solo tras confirmar el cobro
+    const { error: pollasActError } = await supabase
+      .from("inscripcion_pollas")
+      .update({ estado: "activa" })
+      .eq("inscripcion_id", inscripcionId)
+      .eq("estado", "pendiente_revision")
+      .is("comprobante_url", null);
+    if (pollasActError) {
+      log("error_activar_pollas", { msg: pollasActError.message, inscripcion_id: inscripcionId });
+    }
+
+
+
     // Obtener torneo + equipo
     const { data: insc, error: inscError } = await supabase
       .from("inscripciones")
