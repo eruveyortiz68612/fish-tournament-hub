@@ -96,6 +96,19 @@ serve(async (req) => {
     }
     console.log("verificar-pago update rows:", updRowsCount, "inscripcion:", inscripcionId);
 
+    // Activar las pollas incluidas en la inscripción SOLO cuando Stripe confirmó el cobro
+    const { error: pollasActError } = await supabaseClient
+      .from("inscripcion_pollas")
+      .update({ estado: "activa" })
+      .eq("inscripcion_id", inscripcionId)
+      .eq("estado", "pendiente_revision")
+      .is("comprobante_url", null);
+    if (pollasActError) {
+      console.error("Error activando pollas de la inscripción:", pollasActError);
+    }
+
+
+
     // Obtener inscripción completa para regresar datos al cliente sin depender de la sesión del navegador
     const { data: inscripcionData, error: inscripcionError } = await supabaseClient
       .from("inscripciones")
