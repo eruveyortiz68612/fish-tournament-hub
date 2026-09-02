@@ -1,44 +1,36 @@
-# Análisis: inscripción del equipo KAIROS
+# KAIROS: quitar pollas no pagadas y blindar la validación de pollas
 
-## Qué pasó realmente (datos verificados)
+## Contexto confirmado
 
-KAIROS hizo **una sola inscripción y un solo pago**, no dos.
+- KAIROS tiene una sola inscripción (`276c2b6d…`), método transferencia, marcada PAGADO el 01-sep 04:24.
+- Sus 5 pollas ($100,000 en total: Mini $10,000, Especies Varias $10,000, C&R $20,000, Media $20,000, Mamastrosa $40,000) se crearon como `activa` al momento del alta, sin comprobante propio.
+- El total de la inscripción quedó en $117,500 y el ingreso registrado también en $117,500, aunque solo está sustentada la inscripción de $17,500.
+- Causa: error humano al aprobar. El sistema, además, crea las pollas de la inscripción directamente como `activa`, sin pasar por revisión.
 
-- Inscripción `276c2b6d…`, torneo Marlín, método **transferencia**, total **$117,500 MXN**
-  - Creada: 01-sep-2026 04:01:13
-  - Aprobada por Finanzas: 01-sep-2026 04:24:54 (WhatsApp de aprobación enviado 04:24:57)
-- Las **5 pollas** se crearon a las 04:01:14, en el mismo segundo del alta, dentro de la misma inscripción:
-  - Marlín Azul Mini $10,000 · Especies Varias $10,000 · Polla Marlín C&R $20,000 · Marlín Azul Media $20,000 · Marlín Azul Mamastrosa $40,000 = **$100,000**
-  - $17,500 de inscripción + $100,000 de pollas = **$117,500**, que es exactamente el total cobrado.
-- Ingresos registrados: **un solo registro** de $117,500 (“Inscripción - KAIROS”), generado al aprobar. No hay un segundo ingreso ni un segundo comprobante.
-- Comprobante: uno solo (`ficha_url`, imagen subida por el equipo).
+## Parte 1 — Limpieza de KAIROS
 
-## Por qué las pollas “no pasaron por revisión”
+1. Eliminar los 5 registros de pollas de la inscripción de KAIROS (quedan fuera de todas las pollas y de sus leaderboards).
+2. Ajustar el total de la inscripción de $117,500 a $17,500.
+3. Ajustar el ingreso “Inscripción - KAIROS” de $117,500 a $17,500, para que Finanzas cuadre con lo realmente recibido.
+4. La inscripción sigue PAGADO: el equipo continúa inscrito al torneo, solo pierde las pollas.
 
-Son dos rutas distintas en el sistema:
+Si más adelante KAIROS paga las pollas, puede agregarlas desde “Mejorar pollas” (transferencia con comprobante, o tarjeta), y entonces sí pasan por validación.
 
-1. **Pollas elegidas durante la inscripción** (caso KAIROS): se insertan junto con la inscripción y la columna `estado` toma su valor por defecto `activa`. Nunca entran a la bandeja de “Pollas pendientes”, porque esa bandeja filtra por `estado = 'pendiente_revision'`. La revisión se hace una sola vez, sobre el comprobante único de la inscripción completa.
-2. **Pollas agregadas después** (“Mejorar pollas” con transferencia): se insertan con `estado = 'pendiente_revision'` y su propio comprobante, y sí aparecen en la bandeja de Finanzas.
+## Parte 2 — Que ninguna polla se dé por válida sin pago verificado
 
-Conclusión: no hubo doble cobro ni un pago que se saltara el control. Lo que ocurrió es que las pollas de KAIROS iban incluidas en el mismo comprobante de $117,500 que Finanzas ya revisó y aprobó, así que se activaron con esa aprobación. La percepción de “dos transacciones” viene de que la app muestra pollas activas sin un rastro visible de quién/cuándo las aprobó.
+Regla objetivo: una polla solo queda `activa` cuando Finanzas aprobó el comprobante o Stripe confirmó el cobro.
 
-## Riesgo real detectado
-
-Las pollas de la ruta 1 quedan `activa` **desde el momento del alta**, antes de que Finanzas apruebe. Si la inscripción se rechaza o nunca se paga, las pollas siguen marcadas como activas en la base de datos. Hoy las pantallas de pollas filtran por `estado_pago = 'PAGADO'` de la inscripción, así que no se ven, pero el dato queda inconsistente.
-
-## Propuesta de corrección
-
-1. **Insertar las pollas de la inscripción como `pendiente_revision`** (transferencia) en lugar de `activa`.
-2. **Al aprobar la inscripción en Finanzas**, activar automáticamente todas sus pollas `pendiente_revision` en la misma operación (sin pedir revisión por separado: el comprobante es el mismo). Al rechazar, marcarlas rechazadas.
-3. **Pago con Stripe**: activar las pollas cuando `verificar-pago` confirma el cobro.
-4. **Excluir de la bandeja “Pollas pendientes”** las pollas sin comprobante propio (las de la inscripción), para que Finanzas no vea trabajo duplicado.
-5. **Trazabilidad en la ficha de la inscripción**: mostrar el desglose “Inscripción $17,500 + Pollas $100,000 = $117,500” y una etiqueta “Aprobadas junto con la inscripción”, para que no parezca un cobro fantasma.
-6. **Normalizar datos existentes**: dejar `activa` solo donde la inscripción está PAGADO; el resto pasa a `pendiente_revision`.
+1. **Alta con transferencia**: las pollas seleccionadas durante la inscripción se crean como `pendiente_revision`, no `activa`.
+2. **Aprobación en Finanzas**: al aprobar la inscripción, sus pollas pasan a `activa` en la misma operación (mismo comprobante, no se pide doble revisión). Al rechazar la inscripción, sus pollas se marcan rechazadas.
+3. **Pago con tarjeta**: `verificar-pago` activa las pollas de la inscripción solo cuando Stripe reporta `paid`. Igual en el webhook de Stripe si aplica.
+4. **Bandeja de Finanzas**: la ficha de la inscripción muestra el desglose “Inscripción + pollas = total” y las pollas incluidas, para que quien aprueba vea exactamente qué monto debe respaldar el comprobante.
+5. **Saneamiento de datos existentes**: revisar el resto de equipos con pollas `activa` cuya inscripción no esté PAGADO y dejarlas en `pendiente_revision`. Se listan antes de tocarlas para tu confirmación.
+6. **Alta manual por Finanzas** (`AgregarPollaManualDialog`) se mantiene como está: es una acción explícita de staff.
 
 ## Detalle técnico
 
-- `src/pages/Inscripcion.tsx` (~línea 598): insertar con `estado: 'pendiente_revision'` cuando el método es transferencia.
-- `src/components/finanzas/InscripcionesPendientes.tsx`: en `handleAprobar`, `update inscripcion_pollas set estado='activa' where inscripcion_id=…`; en `handleRechazar`, marcarlas rechazadas. En `fetchPollasPendientes`, añadir filtro `comprobante_url not null`.
-- `supabase/functions/verificar-pago/index.ts`: activar pollas al confirmar el pago Stripe.
-- Migración de saneamiento sobre `inscripcion_pollas` según el `estado_pago` de su inscripción.
-- Sin cambios en montos, ingresos ni en los datos de KAIROS: su caso ya es correcto.
+- Datos KAIROS: `DELETE FROM inscripcion_pollas WHERE inscripcion_id='276c2b6d…'`; `UPDATE inscripciones SET total=1750000`; `UPDATE ingresos SET monto=1750000 WHERE referencia='276c2b6d…'`.
+- `src/pages/Inscripcion.tsx` (~línea 598): insertar pollas con `estado: 'pendiente_revision'` en el flujo de transferencia.
+- `src/components/finanzas/InscripcionesPendientes.tsx`: en `handleAprobar` activar las pollas de esa inscripción; en `handleRechazar` marcarlas rechazadas; mantener la bandeja de “pollas pendientes” solo para las que traen comprobante propio.
+- `supabase/functions/verificar-pago/index.ts`: tras confirmar `payment_status === 'paid'`, activar `inscripcion_pollas` de la inscripción.
+- Consulta previa de saneamiento sobre `inscripcion_pollas` unida a `inscripciones.estado_pago`.
