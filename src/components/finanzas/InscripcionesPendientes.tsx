@@ -352,6 +352,15 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
 
       if (error) throw error;
 
+      // Las pollas incluidas quedan rechazadas junto con la inscripción
+      await supabase
+        .from("inscripcion_pollas")
+        .update({ estado: "rechazada", motivo_rechazo: motivoRechazo })
+        .eq("inscripcion_id", rejectDialog.inscripcionId)
+        .is("comprobante_url", null);
+
+
+
       // Create in-app notification
       if (inscripcion?.equipo) {
         await supabase.from("notificaciones").insert({
