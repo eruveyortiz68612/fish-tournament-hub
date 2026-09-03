@@ -76,14 +76,19 @@ export function MejorarPollasModal({
     }
   }, [open]);
 
-  // Pre-seleccionar polla cuando se carguen las disponibles
+  // Pre-seleccionar polla (con sus prerrequisitos faltantes) cuando se carguen las disponibles
   useEffect(() => {
     if (open && pollaPreseleccionadaId && pollasDisponibles.some(p => p.id === pollaPreseleccionadaId)) {
-      setSelectedPollas(prev => prev.includes(pollaPreseleccionadaId) ? prev : [pollaPreseleccionadaId]);
+      setSelectedPollas(prev =>
+        prev.includes(pollaPreseleccionadaId)
+          ? prev
+          : [...prerequisitosFaltantes(pollaPreseleccionadaId), pollaPreseleccionadaId]
+      );
     } else if (open && !pollaPreseleccionadaId) {
       setSelectedPollas([]);
     }
-  }, [open, pollaPreseleccionadaId, pollasDisponibles]);
+  }, [open, pollaPreseleccionadaId, pollasDisponibles, pollasYaPagadasIds]);
+
 
   const checkTorneoStatus = async () => {
     try {
