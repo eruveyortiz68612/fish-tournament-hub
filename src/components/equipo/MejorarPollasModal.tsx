@@ -175,34 +175,55 @@ export function MejorarPollasModal({
     return tienePolla(pollaRequerida.id) && cumplePrerequisitos(pollaRequerida);
   };
 
+  // Devuelve la cadena de prerrequisitos que faltan (no pagados) para una polla
+  const prerequisitosFaltantes = (pollaId: string): string[] => {
+    const faltantes: string[] = [];
+    let actual = pollasDisponibles.find(p => p.id === pollaId);
+    const visitados = new Set<string>([pollaId]);
+    while (actual?.requiere_id && !visitados.has(actual.requiere_id)) {
+      const req = pollasDisponibles.find(p => p.id === actual!.requiere_id);
+      if (!req) break;
+      visitados.add(req.id);
+      if (!pollasYaPagadasIds.includes(req.id)) faltantes.unshift(req.id);
+      actual = req;
+    }
+    return faltantes;
+  };
+
   const togglePolla = (pollaId: string) => {
     const polla = pollasDisponibles.find(p => p.id === pollaId);
     if (!polla) return;
 
-    // Si está seleccionando, verificar prerrequisitos
+    // Si está seleccionando, agregar automáticamente los prerrequisitos faltantes
     if (!selectedPollas.includes(pollaId)) {
-      if (!cumplePrerequisitos(polla)) {
-        const pollaRequerida = pollasDisponibles.find(p => p.id === polla.requiere_id);
-        toast.error(`Primero necesitas tener "${pollaRequerida?.nombre}" para seleccionar "${polla.nombre}"`);
-        return;
+      const faltantes = prerequisitosFaltantes(pollaId).filter(id => !selectedPollas.includes(id));
+      if (faltantes.length > 0) {
+        const nombres = faltantes
+          .map(id => pollasDisponibles.find(p => p.id === id)?.nombre)
+          .filter(Boolean)
+          .join(", ");
+        toast.info(`Se agregó también: ${nombres} (requisito de "${polla.nombre}")`);
       }
-    } else {
-      // Si está deseleccionando, verificar que ninguna polla seleccionada dependa de esta
-      const pollasDependientes = pollasDisponibles.filter(p => 
-        p.requiere_id === pollaId && selectedPollas.includes(p.id)
-      );
-      if (pollasDependientes.length > 0) {
-        toast.error(`No puedes quitar "${polla.nombre}" porque "${pollasDependientes[0].nombre}" la requiere`);
-        return;
-      }
+      setSelectedPollas(prev => [...prev, ...faltantes.filter(id => !prev.includes(id)), pollaId]);
+      return;
     }
 
-    setSelectedPollas(prev => 
-      prev.includes(pollaId) 
-        ? prev.filter(id => id !== pollaId)
-        : [...prev, pollaId]
-    );
+    // Al deseleccionar, quitar también las pollas seleccionadas que dependan de esta
+    const dependientes = pollasDisponibles
+      .filter(p => selectedPollas.includes(p.id) && prerequisitosFaltantes(p.id).includes(pollaId))
+      .map(p => p.id);
+
+    if (dependientes.length > 0) {
+      const nombres = dependientes
+        .map(id => pollasDisponibles.find(p => p.id === id)?.nombre)
+        .filter(Boolean)
+        .join(", ");
+      toast.info(`Se quitó también: ${nombres} (requiere "${polla.nombre}")`);
+    }
+
+    setSelectedPollas(prev => prev.filter(id => id !== pollaId && !dependientes.includes(id)));
   };
+
 
   // Pollas disponibles para agregar (no las que ya tiene)
   const pollasParaAgregar = pollasDisponibles.filter(
