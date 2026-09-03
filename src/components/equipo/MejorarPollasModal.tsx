@@ -525,7 +525,7 @@ export function MejorarPollasModal({
                     </h4>
                     <div className="space-y-2">
                       {pollasParaAgregar.map(polla => {
-                        const puedeSeleccionar = cumplePrerequisitos(polla);
+                        const cumple = cumplePrerequisitos(polla);
                         const pollaRequerida = polla.requiere_id 
                           ? pollasDisponibles.find(p => p.id === polla.requiere_id) 
                           : null;
@@ -533,31 +533,29 @@ export function MejorarPollasModal({
                         return (
                           <Card 
                             key={polla.id} 
-                            className={`transition-colors ${
-                              !puedeSeleccionar 
-                                ? "opacity-50 cursor-not-allowed"
-                                : selectedPollas.includes(polla.id) 
-                                  ? "border-primary bg-primary/5 cursor-pointer" 
-                                  : "hover:border-muted-foreground/50 cursor-pointer"
+                            className={`transition-colors cursor-pointer ${
+                              selectedPollas.includes(polla.id) 
+                                ? "border-primary bg-primary/5" 
+                                : "hover:border-muted-foreground/50"
                             }`}
-                            onClick={() => puedeSeleccionar && togglePolla(polla.id)}
+                            onClick={() => togglePolla(polla.id)}
                           >
                             <CardContent className="p-3 flex items-center gap-3">
                               <Checkbox 
                                 checked={selectedPollas.includes(polla.id)}
-                                disabled={!puedeSeleccionar}
-                                onCheckedChange={() => puedeSeleccionar && togglePolla(polla.id)}
+                                onCheckedChange={() => togglePolla(polla.id)}
                               />
                               <div className="flex-1">
                                 <p className="font-medium">{polla.nombre}</p>
                                 {polla.descripcion && (
                                   <p className="text-sm text-muted-foreground">{polla.descripcion}</p>
                                 )}
-                                {!puedeSeleccionar && pollaRequerida && (
-                                  <p className="text-xs text-destructive mt-1">
-                                    Requiere: {pollaRequerida.nombre}
+                                {!cumple && pollaRequerida && (
+                                  <p className="text-xs text-muted-foreground mt-1">
+                                    Incluye: {pollaRequerida.nombre}
                                   </p>
                                 )}
+
                               </div>
                               <div className="text-right">
                                 <p className="font-bold text-primary">
