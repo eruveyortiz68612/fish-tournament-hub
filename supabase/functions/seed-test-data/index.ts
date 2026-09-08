@@ -178,10 +178,10 @@ Deno.serve(async (req) => {
             fechas: 'Pruebas',
             sede: 'Ambiente de pruebas',
             costo_inscripcion: 2000,
-            activo: true,
+            activo: false,
             finalizado: false,
             es_prueba: true,
-            modalidad: 'MARLIN',
+            modalidad,
           })
           .select()
           .single();
