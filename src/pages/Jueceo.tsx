@@ -371,7 +371,7 @@ const Jueceo = () => {
                 <SelectValue placeholder="Seleccionar torneo" />
               </SelectTrigger>
               <SelectContent>
-                {torneos.filter(t => t.activo && !t.finalizado).map((t) => (
+                {torneos.filter(t => (isTestMode() ? t.id === getTestTorneoId() : (t.activo && !t.finalizado && !t.es_prueba))).map((t) => (
                   <SelectItem key={t.id} value={t.id}>
                     {t.nombre}
                   </SelectItem>
