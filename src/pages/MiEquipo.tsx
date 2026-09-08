@@ -776,6 +776,42 @@ const MiEquipo = () => {
             }}
           />
         )}
+
+        {/* Editar datos del equipo */}
+        <EditarEquipoDialog
+          open={showEditarEquipo}
+          onOpenChange={setShowEditarEquipo}
+          equipo={equipo}
+          onSuccess={fetchMiEquipo}
+        />
+
+        {/* Editar participante */}
+        <EditarParticipanteDialog
+          open={!!participanteEditando}
+          onOpenChange={(o) => { if (!o) setParticipanteEditando(null); }}
+          participante={participanteEditando}
+          onSuccess={fetchMiEquipo}
+        />
+
+        {/* Confirmar eliminación de participante */}
+        <AlertDialog
+          open={!!participanteAEliminar}
+          onOpenChange={(o) => { if (!o) setParticipanteAEliminar(null); }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>¿Quitar a {participanteAEliminar?.nombre}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Se eliminará del equipo. Esta acción no reembolsa pagos ya realizados;
+                para cualquier ajuste de cobro contacta al comité.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={handleEliminarParticipante}>Quitar</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </Layout>
   );
