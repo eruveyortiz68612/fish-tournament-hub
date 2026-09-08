@@ -171,16 +171,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
   const activeTorneoIdRef = useRef<string | null | undefined>(undefined);
   const getActiveTorneoId = async (): Promise<string | null> => {
     if (activeTorneoIdRef.current !== undefined) return activeTorneoIdRef.current;
-    const { data } = await supabase
-      .from("torneos")
-      .select("id")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .eq("es_prueba", false)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    activeTorneoIdRef.current = data?.id || null;
+    const torneo = await fetchTorneoVigente("id");
+    activeTorneoIdRef.current = torneo?.id || null;
     return activeTorneoIdRef.current;
   };
 
