@@ -240,7 +240,7 @@ Deno.serve(async (req) => {
 
       // 5. Capturas
       if (equipos) {
-        const especies = ['Marlín Azul', 'Dorado', 'Atún Aleta Amarilla', 'Wahoo', 'Pez Vela'];
+        const especies = TEST_ESPECIES[modalidad];
         const estados: ('REPORTADO' | 'EN_BASCULA' | 'PESADO' | 'VALIDADO' | 'PUBLICADO')[] = ['REPORTADO', 'EN_BASCULA', 'PESADO', 'VALIDADO', 'PUBLICADO'];
         const capturasData = equipos.slice(0, 4).flatMap((equipo, eIdx) =>
           Array.from({ length: 3 }, (_, cIdx) => ({
