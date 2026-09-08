@@ -58,6 +58,7 @@ serve(async (req) => {
         id,
         equipo_id,
         estado_pago,
+        torneos!inner ( es_prueba ),
         equipos!inner (
           id,
           participantes!inner (
