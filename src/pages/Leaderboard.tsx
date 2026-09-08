@@ -15,6 +15,7 @@ import { CierreBasculaCountdown } from "@/components/leaderboard/CierreBasculaCo
 import { PrimerSabaloPanel } from "@/components/leaderboard/PrimerSabaloPanel";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { formatPuntos } from "@/lib/sabaloWeight";
+import { isTestMode, fetchTorneoVigente } from "@/lib/testMode";
 
 const Leaderboard = () => {
   const [equipos, setEquipos] = useState<any[]>([]);

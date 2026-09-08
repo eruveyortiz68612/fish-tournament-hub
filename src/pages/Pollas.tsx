@@ -10,6 +10,7 @@ import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw, Medal, Fish, Alert
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 import { Button } from "@/components/ui/button";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
+import { fetchTorneoVigente } from "@/lib/testMode";
 
 // ===== Tipos =====
 

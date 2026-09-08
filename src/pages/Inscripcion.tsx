@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card as ResumenCard, CardContent as ResumenCardContent, CardHeader as ResumenCardHeader, CardTitle as ResumenCardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
+import { fetchTorneoVigente, isTestMode } from "@/lib/testMode";
 
 type PaymentStep = "uploading" | "creating" | "linking" | "opening" | "waiting" | "blocked";
 
