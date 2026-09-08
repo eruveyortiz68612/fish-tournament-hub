@@ -82,10 +82,16 @@ const Jueceo = () => {
 
 
   const fetchTorneos = async () => {
-    const { data } = await supabase.from("torneos").select("id, nombre, activo, finalizado, modalidad");
+    const { data } = await supabase.from("torneos").select("id, nombre, activo, finalizado, modalidad, es_prueba");
     if (data) {
       setTorneos(data);
-      const activo = data.find(t => t.activo && !t.finalizado);
+      const testId = isTestMode() ? getTestTorneoId() : null;
+      const prueba = testId ? data.find(t => t.id === testId) : null;
+      if (prueba) {
+        setSelectedTorneoId(prueba.id);
+        return;
+      }
+      const activo = data.find(t => t.activo && !t.finalizado && !(t as any).es_prueba);
       if (activo) {
         setSelectedTorneoId(activo.id);
       }
