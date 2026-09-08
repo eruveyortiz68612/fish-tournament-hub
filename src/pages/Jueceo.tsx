@@ -16,6 +16,7 @@ import { LeaderboardPreview } from "@/components/jueceo/LeaderboardPreview";
 import { Button } from "@/components/ui/button";
 import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User, Plus, Eye } from "lucide-react";
 import { formatPuntos } from "@/lib/sabaloWeight";
+import { isTestMode, getTestTorneoId } from "@/lib/testMode";
 
 
 const Jueceo = () => {
