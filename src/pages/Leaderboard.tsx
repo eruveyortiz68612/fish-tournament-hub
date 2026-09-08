@@ -91,11 +91,20 @@ const Leaderboard = () => {
       return;
     }
 
-    const { data } = await supabase
-      .from("torneos")
-      .select("*")
-      .eq("activo", true)
-      .order("created_at", { ascending: false });
+    let data: any[] | null = null;
+    if (isTestMode()) {
+      const t = await fetchTorneoVigente("*");
+      data = t ? [t] : [];
+    } else {
+      const res = await supabase
+        .from("torneos")
+        .select("*")
+        .eq("activo", true)
+        .eq("es_prueba", false)
+        .order("created_at", { ascending: false });
+      data = res.data;
+    }
+    
     
     setTorneos(data || []);
     
