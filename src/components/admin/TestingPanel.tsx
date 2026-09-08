@@ -102,6 +102,23 @@ export function TestingPanel() {
             </AlertDescription>
           </Alert>
 
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Modalidad del torneo de prueba</p>
+            <div className="flex flex-wrap gap-2">
+              {(['MARLIN', 'JUNIOR', 'SABALO'] as const).map((m) => (
+                <Button
+                  key={m}
+                  size="sm"
+                  variant={modalidad === m ? 'default' : 'outline'}
+                  disabled={loading !== null}
+                  onClick={() => setModalidad(m)}
+                >
+                  {m === 'MARLIN' ? 'Marlín' : m === 'JUNIOR' ? 'Junior (niños)' : 'Sábalo'}
+                </Button>
+              ))}
+            </div>
+          </div>
+
           <div className="flex flex-wrap gap-3">
             <Button
               onClick={() => executeAction('verify')}
