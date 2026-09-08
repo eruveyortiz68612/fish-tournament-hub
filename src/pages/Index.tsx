@@ -81,7 +81,7 @@ const Index = () => {
     };
 
     refreshTorneos();
-  }, [isOnline]);
+  }, [isOnline, testMode.active, testMode.torneoId]);
 
   // Show inscription success notification once
   useEffect(() => {
