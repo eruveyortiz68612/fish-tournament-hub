@@ -13,6 +13,7 @@ import { HomeBannerCarousel } from "@/components/anuncios/HomeBannerCarousel";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import { toast } from "sonner";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
+import { fetchTorneoVigente, useTestMode } from "@/lib/testMode";
 
 const Index = () => {
   const { user, hasInscription, torneoActivo, isOnline, usedCache, offline } = useAppBootstrap();
