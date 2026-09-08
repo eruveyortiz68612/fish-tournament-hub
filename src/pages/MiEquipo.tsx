@@ -35,6 +35,8 @@ interface Equipo {
   nombre: string;
   capitan: string;
   contacto: string;
+  email?: string | null;
+  embarcacion?: string | null;
   permiso_num: string;
   permiso_vigencia: string;
   permiso_foto_url: string | null;
@@ -50,6 +52,8 @@ interface Participante {
   estado_pago?: string;
   agregado_post_inscripcion?: boolean;
   user_id?: string | null;
+  telefono?: string | null;
+  email?: string | null;
 }
 
 interface Inscripcion {
@@ -67,6 +71,7 @@ interface Inscripcion {
     cerrado_capturas?: boolean;
     modalidad: string;
     costo_inscripcion?: number;
+    fecha_inicio?: string | null;
   };
 }
 
@@ -91,6 +96,9 @@ const MiEquipo = () => {
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
   const [showMejorarModal, setShowMejorarModal] = useState(false);
   const [showAgregarModal, setShowAgregarModal] = useState(false);
+  const [showEditarEquipo, setShowEditarEquipo] = useState(false);
+  const [participanteEditando, setParticipanteEditando] = useState<Participante | null>(null);
+  const [participanteAEliminar, setParticipanteAEliminar] = useState<Participante | null>(null);
   const [isResponsable, setIsResponsable] = useState(false);
   const [torneoFinalizado, setTorneoFinalizado] = useState(false);
   const [usingCachedData, setUsingCachedData] = useState(false);
