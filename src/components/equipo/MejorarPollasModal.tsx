@@ -93,12 +93,7 @@ export function MejorarPollasModal({
 
   const checkTorneoStatus = async () => {
     try {
-      const { data: torneo } = await supabase
-        .from("torneos")
-        .select("id, nombre, modalidad, cierre_inscripciones")
-        .eq("activo", true)
-        .eq("finalizado", false)
-        .maybeSingle();
+      const torneo = await fetchTorneoVigente("id, nombre, modalidad, cierre_inscripciones");
 
       if (torneo) {
         setTorneoActivo(torneo as any);

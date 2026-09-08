@@ -146,13 +146,9 @@ export default function Inscripcion() {
   };
 
   const fetchTorneoActivo = async () => {
-    const { data } = await supabase
-      .from("torneos")
-      .select("*")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .order("created_at", { ascending: false })
-      .limit(1);
+    const torneoVigente = await fetchTorneoVigente("*");
+    const data = torneoVigente ? [torneoVigente] : [];
+    
     
     if (data && data.length > 0) {
       const torneo = data[0];
