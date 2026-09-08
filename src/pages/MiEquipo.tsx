@@ -545,13 +545,35 @@ const MiEquipo = () => {
                           </p>
                           <p className="text-sm text-muted-foreground">{participante.rol_en_equipo}</p>
                         </div>
-                        {isJunior && (
-                          <Badge
-                            variant={estado === 'PAGADO' ? 'default' : estado === 'RECHAZADO' ? 'destructive' : 'secondary'}
-                          >
-                            {estado === 'PAGADO' ? 'Pagado' : estado === 'EN_REVISION' ? 'En revisión' : estado === 'RECHAZADO' ? 'Rechazado' : 'Pendiente'}
-                          </Badge>
-                        )}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isJunior && (
+                            <Badge
+                              variant={estado === 'PAGADO' ? 'default' : estado === 'RECHAZADO' ? 'destructive' : 'secondary'}
+                            >
+                              {estado === 'PAGADO' ? 'Pagado' : estado === 'EN_REVISION' ? 'En revisión' : estado === 'RECHAZADO' ? 'Rechazado' : 'Pendiente'}
+                            </Badge>
+                          )}
+                          {puedeEditar && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              aria-label={`Editar a ${participante.nombre}`}
+                              onClick={() => setParticipanteEditando(participante)}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {puedeEditar && !participante.es_responsable && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              aria-label={`Quitar a ${participante.nombre}`}
+                              onClick={() => setParticipanteAEliminar(participante)}
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          )}
+                        </div>
                       </div>
                       {index < participantes.length - 1 && <Separator />}
                     </div>
