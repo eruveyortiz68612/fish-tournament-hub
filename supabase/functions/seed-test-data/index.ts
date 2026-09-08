@@ -72,6 +72,8 @@ Deno.serve(async (req) => {
     }
 
     const { action } = parseResult.data;
+    const modalidad = parseResult.data.modalidad ?? 'MARLIN';
+    const TEST_TORNEO_NAME = TEST_TORNEO_NAMES[modalidad];
     const results: { step: string; success: boolean; message: string; data?: any }[] = [];
 
     const addResult = (step: string, success: boolean, message: string, data?: any) => {
