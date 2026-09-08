@@ -9,10 +9,21 @@ const corsHeaders = {
 const seedActionSchema = z.object({
   action: z.enum(['seed', 'clear', 'verify'], {
     errorMap: () => ({ message: "Action must be 'seed', 'clear', or 'verify'" })
-  })
+  }),
+  modalidad: z.enum(['MARLIN', 'JUNIOR', 'SABALO']).optional(),
 });
 
-const TEST_TORNEO_NAME = '🧪 TORNEO DE PRUEBA';
+const TEST_TORNEO_NAMES: Record<string, string> = {
+  MARLIN: '🧪 TORNEO DE PRUEBA — MARLÍN',
+  JUNIOR: '🧪 TORNEO DE PRUEBA — JUNIOR',
+  SABALO: '🧪 TORNEO DE PRUEBA — SÁBALO',
+};
+
+const TEST_ESPECIES: Record<string, string[]> = {
+  MARLIN: ['Marlín Azul', 'Pez Vela', 'Dorado', 'Atún Aleta Amarilla', 'Wahoo'],
+  JUNIOR: ['Dorado', 'Jurel', 'Pargo', 'Sierra', 'Atún'],
+  SABALO: ['Sábalo', 'Sábalo', 'Sábalo', 'Sábalo', 'Sábalo'],
+};
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
