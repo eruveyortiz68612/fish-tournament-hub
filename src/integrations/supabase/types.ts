@@ -1938,6 +1938,7 @@ export type Database = {
         Args: { payload: Json; queue_name: string }
         Returns: number
       }
+      equipo_editable: { Args: { _equipo_id: string }; Returns: boolean }
       get_inscripcion_estado_pago: {
         Args: { _id: string }
         Returns: Database["public"]["Enums"]["estado_pago"]

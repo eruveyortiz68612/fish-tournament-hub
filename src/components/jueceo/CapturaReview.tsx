@@ -143,10 +143,13 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
       const finalEstado = data.estado === "PUBLICADO" ? "PENDIENTE_PUBLICACION" : "RECHAZADO";
 
+      // Solo Sábalo maneja decimales; el resto de modalidades usa puntos enteros.
+      const puntosFinales = isSabalo ? data.puntos : Math.round(data.puntos);
+
       const updateData: any = {
         estado: finalEstado,
         juez_id: user.id,
-        puntos: data.puntos,
+        puntos: puntosFinales,
       };
 
       if (data.estado === "RECHAZADO" && data.motivo_rechazo) {

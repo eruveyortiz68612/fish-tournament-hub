@@ -7,12 +7,24 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2, Download, QrCode, WifiOff, UserPlus } from "lucide-react";
+import { Users, Shield, Phone, Calendar, FileText, Trophy, ArrowLeft, ImageIcon, TrendingUp, Loader2, Download, QrCode, WifiOff, UserPlus, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
 import { AgregarParticipanteModal } from "@/components/equipo/AgregarParticipanteModal";
+import { EditarEquipoDialog } from "@/components/equipo/EditarEquipoDialog";
+import { EditarParticipanteDialog } from "@/components/equipo/EditarParticipanteDialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
 
@@ -23,6 +35,8 @@ interface Equipo {
   nombre: string;
   capitan: string;
   contacto: string;
+  email?: string | null;
+  embarcacion?: string | null;
   permiso_num: string;
   permiso_vigencia: string;
   permiso_foto_url: string | null;
@@ -38,6 +52,8 @@ interface Participante {
   estado_pago?: string;
   agregado_post_inscripcion?: boolean;
   user_id?: string | null;
+  telefono?: string | null;
+  email?: string | null;
 }
 
 interface Inscripcion {
@@ -55,6 +71,7 @@ interface Inscripcion {
     cerrado_capturas?: boolean;
     modalidad: string;
     costo_inscripcion?: number;
+    fecha_inicio?: string | null;
   };
 }
 
@@ -79,6 +96,9 @@ const MiEquipo = () => {
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
   const [showMejorarModal, setShowMejorarModal] = useState(false);
   const [showAgregarModal, setShowAgregarModal] = useState(false);
+  const [showEditarEquipo, setShowEditarEquipo] = useState(false);
+  const [participanteEditando, setParticipanteEditando] = useState<Participante | null>(null);
+  const [participanteAEliminar, setParticipanteAEliminar] = useState<Participante | null>(null);
   const [isResponsable, setIsResponsable] = useState(false);
   const [torneoFinalizado, setTorneoFinalizado] = useState(false);
   const [usingCachedData, setUsingCachedData] = useState(false);
@@ -166,7 +186,7 @@ const MiEquipo = () => {
       // Get all participantes (with payment + responsable info)
       const { data: participantesData } = await supabase
         .from("participantes")
-        .select("id, nombre, rol_en_equipo, es_responsable, estado_pago, agregado_post_inscripcion, user_id")
+        .select("id, nombre, rol_en_equipo, es_responsable, estado_pago, agregado_post_inscripcion, user_id, telefono, email")
         .eq("equipo_id", participante.equipo_id)
         .order("created_at", { ascending: true });
 
@@ -200,7 +220,8 @@ const MiEquipo = () => {
             finalizado,
             cerrado_capturas,
             modalidad,
-            costo_inscripcion
+            costo_inscripcion,
+            fecha_inicio
           )
         `)
         .eq("equipo_id", participante.equipo_id)
@@ -292,6 +313,36 @@ const MiEquipo = () => {
     }
   };
 
+  // El equipo puede editarse mientras el torneo no haya iniciado
+  const torneoIniciado = (() => {
+    const t = inscripcion?.torneo;
+    if (!t) return false;
+    if (t.finalizado || t.cerrado_capturas) return true;
+    if (!t.fecha_inicio) return false;
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const inicio = new Date(`${t.fecha_inicio}T00:00:00`);
+    return inicio <= hoy;
+  })();
+  const puedeEditar = !!inscripcion && !torneoIniciado && isOnline && !usingCachedData;
+
+  const handleEliminarParticipante = async () => {
+    if (!participanteAEliminar) return;
+    try {
+      const { error } = await supabase
+        .from("participantes")
+        .delete()
+        .eq("id", participanteAEliminar.id);
+      if (error) throw error;
+      toast.success("Participante eliminado");
+      setParticipanteAEliminar(null);
+      fetchMiEquipo();
+    } catch (e: any) {
+      console.error("Error eliminando participante:", e);
+      toast.error("No se pudo eliminar al participante");
+    }
+  };
+
   if (loading) {
     return (
       <Layout>
@@ -356,12 +407,22 @@ const MiEquipo = () => {
                       <Shield className="h-6 w-6 text-primary" />
                       {equipo.nombre}
                     </CardTitle>
-                    <Badge variant={equipo.estado === "activo" ? "default" : "secondary"}>
-                      {equipo.estado}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      {puedeEditar && (
+                        <Button size="sm" variant="outline" onClick={() => setShowEditarEquipo(true)}>
+                          <Pencil className="mr-2 h-4 w-4" />
+                          Editar
+                        </Button>
+                      )}
+                      <Badge variant={equipo.estado === "activo" ? "default" : "secondary"}>
+                        {equipo.estado}
+                      </Badge>
+                    </div>
                   </div>
                   <p className="text-muted-foreground">
-                    Personaliza tu equipo con un logo o foto para destacar en el leaderboard
+                    {puedeEditar
+                      ? "Puedes actualizar los datos de tu equipo hasta el día antes de que inicie el torneo."
+                      : "Los datos del equipo ya no pueden modificarse porque el torneo inició."}
                   </p>
                 </div>
               </div>
@@ -484,13 +545,35 @@ const MiEquipo = () => {
                           </p>
                           <p className="text-sm text-muted-foreground">{participante.rol_en_equipo}</p>
                         </div>
-                        {isJunior && (
-                          <Badge
-                            variant={estado === 'PAGADO' ? 'default' : estado === 'RECHAZADO' ? 'destructive' : 'secondary'}
-                          >
-                            {estado === 'PAGADO' ? 'Pagado' : estado === 'EN_REVISION' ? 'En revisión' : estado === 'RECHAZADO' ? 'Rechazado' : 'Pendiente'}
-                          </Badge>
-                        )}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isJunior && (
+                            <Badge
+                              variant={estado === 'PAGADO' ? 'default' : estado === 'RECHAZADO' ? 'destructive' : 'secondary'}
+                            >
+                              {estado === 'PAGADO' ? 'Pagado' : estado === 'EN_REVISION' ? 'En revisión' : estado === 'RECHAZADO' ? 'Rechazado' : 'Pendiente'}
+                            </Badge>
+                          )}
+                          {puedeEditar && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              aria-label={`Editar a ${participante.nombre}`}
+                              onClick={() => setParticipanteEditando(participante)}
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {puedeEditar && !participante.es_responsable && (
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              aria-label={`Quitar a ${participante.nombre}`}
+                              onClick={() => setParticipanteAEliminar(participante)}
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          )}
+                        </div>
                       </div>
                       {index < participantes.length - 1 && <Separator />}
                     </div>
@@ -693,6 +776,42 @@ const MiEquipo = () => {
             }}
           />
         )}
+
+        {/* Editar datos del equipo */}
+        <EditarEquipoDialog
+          open={showEditarEquipo}
+          onOpenChange={setShowEditarEquipo}
+          equipo={equipo}
+          onSuccess={fetchMiEquipo}
+        />
+
+        {/* Editar participante */}
+        <EditarParticipanteDialog
+          open={!!participanteEditando}
+          onOpenChange={(o) => { if (!o) setParticipanteEditando(null); }}
+          participante={participanteEditando}
+          onSuccess={fetchMiEquipo}
+        />
+
+        {/* Confirmar eliminación de participante */}
+        <AlertDialog
+          open={!!participanteAEliminar}
+          onOpenChange={(o) => { if (!o) setParticipanteAEliminar(null); }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>¿Quitar a {participanteAEliminar?.nombre}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Se eliminará del equipo. Esta acción no reembolsa pagos ya realizados;
+                para cualquier ajuste de cobro contacta al comité.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={handleEliminarParticipante}>Quitar</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </Layout>
   );
