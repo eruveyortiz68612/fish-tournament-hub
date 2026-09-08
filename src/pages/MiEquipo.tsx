@@ -407,12 +407,22 @@ const MiEquipo = () => {
                       <Shield className="h-6 w-6 text-primary" />
                       {equipo.nombre}
                     </CardTitle>
-                    <Badge variant={equipo.estado === "activo" ? "default" : "secondary"}>
-                      {equipo.estado}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      {puedeEditar && (
+                        <Button size="sm" variant="outline" onClick={() => setShowEditarEquipo(true)}>
+                          <Pencil className="mr-2 h-4 w-4" />
+                          Editar
+                        </Button>
+                      )}
+                      <Badge variant={equipo.estado === "activo" ? "default" : "secondary"}>
+                        {equipo.estado}
+                      </Badge>
+                    </div>
                   </div>
                   <p className="text-muted-foreground">
-                    Personaliza tu equipo con un logo o foto para destacar en el leaderboard
+                    {puedeEditar
+                      ? "Puedes actualizar los datos de tu equipo hasta el día antes de que inicie el torneo."
+                      : "Los datos del equipo ya no pueden modificarse porque el torneo inició."}
                   </p>
                 </div>
               </div>
