@@ -313,6 +313,36 @@ const MiEquipo = () => {
     }
   };
 
+  // El equipo puede editarse mientras el torneo no haya iniciado
+  const torneoIniciado = (() => {
+    const t = inscripcion?.torneo;
+    if (!t) return false;
+    if (t.finalizado || t.cerrado_capturas) return true;
+    if (!t.fecha_inicio) return false;
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const inicio = new Date(`${t.fecha_inicio}T00:00:00`);
+    return inicio <= hoy;
+  })();
+  const puedeEditar = !!inscripcion && !torneoIniciado && isOnline && !usingCachedData;
+
+  const handleEliminarParticipante = async () => {
+    if (!participanteAEliminar) return;
+    try {
+      const { error } = await supabase
+        .from("participantes")
+        .delete()
+        .eq("id", participanteAEliminar.id);
+      if (error) throw error;
+      toast.success("Participante eliminado");
+      setParticipanteAEliminar(null);
+      fetchMiEquipo();
+    } catch (e: any) {
+      console.error("Error eliminando participante:", e);
+      toast.error("No se pudo eliminar al participante");
+    }
+  };
+
   if (loading) {
     return (
       <Layout>
