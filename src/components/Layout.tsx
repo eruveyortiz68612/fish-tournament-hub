@@ -24,6 +24,7 @@ import { NotificacionesBell } from "@/components/NotificacionesBell";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { SponsorStrip } from "@/components/anuncios/SponsorStrip";
 import { WelcomeModal } from "@/components/anuncios/WelcomeModal";
+import { TestModeBanner } from "@/components/TestModeBanner";
 
 interface LayoutProps {
   children: ReactNode;
@@ -318,6 +319,8 @@ const Layout = ({ children }: LayoutProps) => {
           </div>
         </div>
       </header>
+
+      <TestModeBanner />
 
       {/* Main content */}
       <main className="flex-1">

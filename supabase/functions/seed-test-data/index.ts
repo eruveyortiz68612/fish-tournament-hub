@@ -9,10 +9,21 @@ const corsHeaders = {
 const seedActionSchema = z.object({
   action: z.enum(['seed', 'clear', 'verify'], {
     errorMap: () => ({ message: "Action must be 'seed', 'clear', or 'verify'" })
-  })
+  }),
+  modalidad: z.enum(['MARLIN', 'JUNIOR', 'SABALO']).optional(),
 });
 
-const TEST_TORNEO_NAME = '🧪 TORNEO DE PRUEBA';
+const TEST_TORNEO_NAMES: Record<string, string> = {
+  MARLIN: '🧪 TORNEO DE PRUEBA — MARLÍN',
+  JUNIOR: '🧪 TORNEO DE PRUEBA — JUNIOR',
+  SABALO: '🧪 TORNEO DE PRUEBA — SÁBALO',
+};
+
+const TEST_ESPECIES: Record<string, string[]> = {
+  MARLIN: ['Marlín Azul', 'Pez Vela', 'Dorado', 'Atún Aleta Amarilla', 'Wahoo'],
+  JUNIOR: ['Dorado', 'Jurel', 'Pargo', 'Sierra', 'Atún'],
+  SABALO: ['Sábalo', 'Sábalo', 'Sábalo', 'Sábalo', 'Sábalo'],
+};
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -61,6 +72,8 @@ Deno.serve(async (req) => {
     }
 
     const { action } = parseResult.data;
+    const modalidad = parseResult.data.modalidad ?? 'MARLIN';
+    const TEST_TORNEO_NAME = TEST_TORNEO_NAMES[modalidad];
     const results: { step: string; success: boolean; message: string; data?: any }[] = [];
 
     const addResult = (step: string, success: boolean, message: string, data?: any) => {
@@ -74,6 +87,7 @@ Deno.serve(async (req) => {
         .from('torneos')
         .select('*')
         .eq('es_prueba', true)
+        .eq('modalidad', modalidad)
         .limit(1);
       return data?.[0] || null;
     };
@@ -164,10 +178,10 @@ Deno.serve(async (req) => {
             fechas: 'Pruebas',
             sede: 'Ambiente de pruebas',
             costo_inscripcion: 2000,
-            activo: true,
+            activo: false,
             finalizado: false,
             es_prueba: true,
-            modalidad: 'MARLIN',
+            modalidad,
           })
           .select()
           .single();
@@ -226,7 +240,7 @@ Deno.serve(async (req) => {
 
       // 5. Capturas
       if (equipos) {
-        const especies = ['Marlín Azul', 'Dorado', 'Atún Aleta Amarilla', 'Wahoo', 'Pez Vela'];
+        const especies = TEST_ESPECIES[modalidad];
         const estados: ('REPORTADO' | 'EN_BASCULA' | 'PESADO' | 'VALIDADO' | 'PUBLICADO')[] = ['REPORTADO', 'EN_BASCULA', 'PESADO', 'VALIDADO', 'PUBLICADO'];
         const capturasData = equipos.slice(0, 4).flatMap((equipo, eIdx) =>
           Array.from({ length: 3 }, (_, cIdx) => ({

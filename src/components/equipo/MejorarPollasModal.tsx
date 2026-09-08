@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Loader2, TrendingUp, Plus, CreditCard, Building2, Upload, ArrowLeft, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { fetchTorneoVigente, isTestMode } from "@/lib/testMode";
 
 interface Polla {
   id: string;
@@ -92,12 +93,7 @@ export function MejorarPollasModal({
 
   const checkTorneoStatus = async () => {
     try {
-      const { data: torneo } = await supabase
-        .from("torneos")
-        .select("id, nombre, modalidad, cierre_inscripciones")
-        .eq("activo", true)
-        .eq("finalizado", false)
-        .maybeSingle();
+      const torneo = await fetchTorneoVigente("id, nombre, modalidad, cierre_inscripciones");
 
       if (torneo) {
         setTorneoActivo(torneo as any);

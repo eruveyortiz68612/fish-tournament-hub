@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { offlineDB } from "@/lib/offlineDB";
 import { useOffline } from "@/hooks/useOffline";
 import { clearLocalIdentity } from "@/lib/appReset";
+import { isTestMode, fetchTorneoVigente } from "@/lib/testMode";
 import mastersLogo from "@/assets/masters-logo.png";
 
 
@@ -171,16 +172,8 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
   const activeTorneoIdRef = useRef<string | null | undefined>(undefined);
   const getActiveTorneoId = async (): Promise<string | null> => {
     if (activeTorneoIdRef.current !== undefined) return activeTorneoIdRef.current;
-    const { data } = await supabase
-      .from("torneos")
-      .select("id")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .eq("es_prueba", false)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    activeTorneoIdRef.current = data?.id || null;
+    const torneo = await fetchTorneoVigente("id");
+    activeTorneoIdRef.current = torneo?.id || null;
     return activeTorneoIdRef.current;
   };
 
@@ -214,6 +207,15 @@ export function AppBootstrapProvider({ children }: { children: ReactNode }) {
 
 
   const fetchTorneoActivo = async () => {
+    // Modo prueba (solo staff): la app apunta al torneo de prueba seleccionado.
+    if (isTestMode()) {
+      const testTorneo = await fetchTorneoVigente("*");
+      if (testTorneo) {
+        void offline.cacheTorneoData(testTorneo);
+        return testTorneo;
+      }
+    }
+
     // Trae todos los torneos no de prueba para refrescar el caché completo
     // (incluye torneos finalizados, así el caché refleja su estado actual).
     const { data } = await supabase

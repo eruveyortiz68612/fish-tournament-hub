@@ -28,6 +28,7 @@ export function TestingPanel() {
   const [loading, setLoading] = useState<string | null>(null);
   const [results, setResults] = useState<TestResult[]>([]);
   const [lastAction, setLastAction] = useState<string | null>(null);
+  const [modalidad, setModalidad] = useState<'MARLIN' | 'JUNIOR' | 'SABALO'>('MARLIN');
 
   const executeAction = async (action: 'seed' | 'clear' | 'verify') => {
     setLoading(action);
@@ -36,7 +37,7 @@ export function TestingPanel() {
     
     try {
       const { data, error } = await supabase.functions.invoke('seed-test-data', {
-        body: { action },
+        body: { action, modalidad },
       });
 
       if (error) throw error;
@@ -100,6 +101,23 @@ export function TestingPanel() {
               </ul>
             </AlertDescription>
           </Alert>
+
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Modalidad del torneo de prueba</p>
+            <div className="flex flex-wrap gap-2">
+              {(['MARLIN', 'JUNIOR', 'SABALO'] as const).map((m) => (
+                <Button
+                  key={m}
+                  size="sm"
+                  variant={modalidad === m ? 'default' : 'outline'}
+                  disabled={loading !== null}
+                  onClick={() => setModalidad(m)}
+                >
+                  {m === 'MARLIN' ? 'Marlín' : m === 'JUNIOR' ? 'Junior (niños)' : 'Sábalo'}
+                </Button>
+              ))}
+            </div>
+          </div>
 
           <div className="flex flex-wrap gap-3">
             <Button

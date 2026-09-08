@@ -39,6 +39,24 @@ serve(async (req) => {
       throw new Error("Datos de inscripción inválidos");
     }
 
+    // Bloquear cobros reales en torneos de prueba
+    const adminClient = createClient(
+      Deno.env.get("SUPABASE_URL") ?? "",
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+    );
+    const { data: inscripcionRow } = await adminClient
+      .from("inscripciones")
+      .select("torneo_id, torneos!inner(es_prueba)")
+      .eq("id", inscripcionId)
+      .maybeSingle();
+    if ((inscripcionRow as any)?.torneos?.es_prueba) {
+      return new Response(
+        JSON.stringify({ error: "El torneo de prueba no admite pagos con tarjeta. Usa transferencia simulada." }),
+        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+
     const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") || "", {
       apiVersion: "2025-08-27.basil",
     });

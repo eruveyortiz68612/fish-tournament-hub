@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card as ResumenCard, CardContent as ResumenCardContent, CardHeader as ResumenCardHeader, CardTitle as ResumenCardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
+import { fetchTorneoVigente, isTestMode } from "@/lib/testMode";
 
 type PaymentStep = "uploading" | "creating" | "linking" | "opening" | "waiting" | "blocked";
 
@@ -145,13 +146,9 @@ export default function Inscripcion() {
   };
 
   const fetchTorneoActivo = async () => {
-    const { data } = await supabase
-      .from("torneos")
-      .select("*")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .order("created_at", { ascending: false })
-      .limit(1);
+    const torneoVigente = await fetchTorneoVigente("*");
+    const data = torneoVigente ? [torneoVigente] : [];
+    
     
     if (data && data.length > 0) {
       const torneo = data[0];

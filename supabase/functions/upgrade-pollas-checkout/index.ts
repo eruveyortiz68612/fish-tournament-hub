@@ -58,6 +58,7 @@ serve(async (req) => {
         id,
         equipo_id,
         estado_pago,
+        torneos!inner ( es_prueba ),
         equipos!inner (
           id,
           participantes!inner (
@@ -83,6 +84,10 @@ serve(async (req) => {
 
     if (inscripcion.estado_pago !== "PAGADO") {
       return json(400, { error: "La inscripción original debe estar pagada primero" });
+    }
+
+    if ((inscripcion as any).torneos?.es_prueba) {
+      return json(400, { error: "El torneo de prueba no admite pagos con tarjeta. Usa transferencia simulada." });
     }
 
     // Verify pollas exist and get their info (pollas table is public, but use admin for consistency)

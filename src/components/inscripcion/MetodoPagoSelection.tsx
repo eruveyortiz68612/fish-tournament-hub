@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { CreditCard, Building2, Upload, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
+import { isTestMode } from "@/lib/testMode";
 
 interface MetodoPagoSelectionProps {
   onSubmit: (metodo: "stripe" | "transferencia", comprobanteFile?: File) => void;
@@ -20,6 +21,7 @@ export function MetodoPagoSelection({
   loading,
   total,
 }: MetodoPagoSelectionProps) {
+  const modoPrueba = isTestMode();
   const [metodoPago, setMetodoPago] = useState<"stripe" | "transferencia">("transferencia");
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -136,20 +138,22 @@ export function MetodoPagoSelection({
           onValueChange={(value) => setMetodoPago(value as "stripe" | "transferencia")}
           className="space-y-4"
         >
-          <div className={`flex items-start space-x-4 p-4 rounded-lg border-2 transition-colors cursor-pointer ${
-            metodoPago === "stripe" ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground/30"
-          }`}>
-            <RadioGroupItem value="stripe" id="stripe" className="mt-1" />
-            <Label htmlFor="stripe" className="flex-1 cursor-pointer">
-              <div className="flex items-center gap-2 mb-1">
-                <CreditCard className="h-5 w-5" />
-                <span className="font-semibold">Tarjeta de Crédito/Débito</span>
-              </div>
-              <p className="text-sm text-muted-foreground">
-                Pago inmediato con tarjeta. Se aplica una comisión por procesamiento (3.6% + $3 MXN + IVA).
-              </p>
-            </Label>
-          </div>
+          {!modoPrueba && (
+            <div className={`flex items-start space-x-4 p-4 rounded-lg border-2 transition-colors cursor-pointer ${
+              metodoPago === "stripe" ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground/30"
+            }`}>
+              <RadioGroupItem value="stripe" id="stripe" className="mt-1" />
+              <Label htmlFor="stripe" className="flex-1 cursor-pointer">
+                <div className="flex items-center gap-2 mb-1">
+                  <CreditCard className="h-5 w-5" />
+                  <span className="font-semibold">Tarjeta de Crédito/Débito</span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Pago inmediato con tarjeta. Se aplica una comisión por procesamiento (3.6% + $3 MXN + IVA).
+                </p>
+              </Label>
+            </div>
+          )}
 
           <div className={`flex items-start space-x-4 p-4 rounded-lg border-2 transition-colors cursor-pointer ${
             metodoPago === "transferencia" ? "border-primary bg-primary/5" : "border-muted hover:border-muted-foreground/30"

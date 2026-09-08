@@ -13,6 +13,7 @@ import { HomeBannerCarousel } from "@/components/anuncios/HomeBannerCarousel";
 import { InstallAppButton } from "@/components/InstallAppButton";
 import { toast } from "sonner";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
+import { fetchTorneoVigente, useTestMode } from "@/lib/testMode";
 
 const Index = () => {
   const { user, hasInscription, torneoActivo, isOnline, usedCache, offline } = useAppBootstrap();
@@ -22,6 +23,7 @@ const Index = () => {
   const [loading, setLoading] = useState(!torneoActivo);
   const [usingCachedData, setUsingCachedData] = useState(usedCache);
   const alertShownRef = useRef(false);
+  const testMode = useTestMode();
 
   // Secondary refresh only — with timeout, non-blocking
   useEffect(() => {
@@ -29,19 +31,28 @@ const Index = () => {
     
     const refreshTorneos = async () => {
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 4000);
-        
-        const { data, error } = await supabase
-          .from("torneos")
-          .select("*")
-          .eq("activo", true)
-          .eq("finalizado", false)
-          .order("created_at", { ascending: false })
-          .abortSignal(controller.signal);
+        let data: any[] | null = null;
 
-        clearTimeout(timeoutId);
-        if (error) throw error;
+        if (testMode.active) {
+          const t = await fetchTorneoVigente("*");
+          data = t ? [t] : [];
+        } else {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+          const res = await supabase
+            .from("torneos")
+            .select("*")
+            .eq("activo", true)
+            .eq("finalizado", false)
+            .eq("es_prueba", false)
+            .order("created_at", { ascending: false })
+            .abortSignal(controller.signal);
+
+          clearTimeout(timeoutId);
+          if (res.error) throw res.error;
+          data = res.data;
+        }
 
         if (data && data.length > 0) {
           setTorneos(data);
@@ -70,7 +81,7 @@ const Index = () => {
     };
 
     refreshTorneos();
-  }, [isOnline]);
+  }, [isOnline, testMode.active, testMode.torneoId]);
 
   // Show inscription success notification once
   useEffect(() => {

@@ -10,6 +10,7 @@ import { DollarSign, Users, Trophy, Wifi, WifiOff, RefreshCw, Medal, Fish, Alert
 import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 import { Button } from "@/components/ui/button";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
+import { fetchTorneoVigente } from "@/lib/testMode";
 
 // ===== Tipos =====
 
@@ -211,12 +212,9 @@ const Pollas = () => {
   };
 
   const fetchTorneoActivo = async (participantesData: any[] = []) => {
-    const { data: torneo } = await supabase
-      .from("torneos")
-      .select("id, nombre, modalidad, fecha_inicio, fecha_fin, finalizado, cierre_inscripciones")
-      .eq("activo", true)
-      .eq("finalizado", false)
-      .maybeSingle();
+    const torneo = await fetchTorneoVigente(
+      "id, nombre, modalidad, fecha_inicio, fecha_fin, finalizado, cierre_inscripciones"
+    );
 
     if (torneo) {
       const t = torneo as any;
