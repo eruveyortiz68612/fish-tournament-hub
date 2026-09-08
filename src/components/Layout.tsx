@@ -320,6 +320,8 @@ const Layout = ({ children }: LayoutProps) => {
         </div>
       </header>
 
+      <TestModeBanner />
+
       {/* Main content */}
       <main className="flex-1">
         {children}
