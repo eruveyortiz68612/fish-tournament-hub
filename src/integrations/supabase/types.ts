@@ -1989,10 +1989,12 @@ export type Database = {
       }
       increment_anuncio_click: { Args: { _id: string }; Returns: undefined }
       increment_anuncio_impresion: { Args: { _id: string }; Returns: undefined }
+      is_staff: { Args: { _user_id: string }; Returns: boolean }
       is_team_member: {
         Args: { _equipo_id: string; _user_id: string }
         Returns: boolean
       }
+      is_torneo_prueba: { Args: { _torneo_id: string }; Returns: boolean }
       move_to_dlq: {
         Args: {
           dlq_name: string
