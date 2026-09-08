@@ -86,6 +86,10 @@ serve(async (req) => {
       return json(400, { error: "La inscripción original debe estar pagada primero" });
     }
 
+    if ((inscripcion as any).torneos?.es_prueba) {
+      return json(400, { error: "El torneo de prueba no admite pagos con tarjeta. Usa transferencia simulada." });
+    }
+
     // Verify pollas exist and get their info (pollas table is public, but use admin for consistency)
     const { data: pollas, error: pollasError } = await supabaseAdmin
       .from("pollas")
