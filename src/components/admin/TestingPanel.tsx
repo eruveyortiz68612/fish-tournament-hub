@@ -28,6 +28,7 @@ export function TestingPanel() {
   const [loading, setLoading] = useState<string | null>(null);
   const [results, setResults] = useState<TestResult[]>([]);
   const [lastAction, setLastAction] = useState<string | null>(null);
+  const [modalidad, setModalidad] = useState<'MARLIN' | 'JUNIOR' | 'SABALO'>('MARLIN');
 
   const executeAction = async (action: 'seed' | 'clear' | 'verify') => {
     setLoading(action);
@@ -36,7 +37,7 @@ export function TestingPanel() {
     
     try {
       const { data, error } = await supabase.functions.invoke('seed-test-data', {
-        body: { action },
+        body: { action, modalidad },
       });
 
       if (error) throw error;
