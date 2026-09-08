@@ -186,7 +186,7 @@ const MiEquipo = () => {
       // Get all participantes (with payment + responsable info)
       const { data: participantesData } = await supabase
         .from("participantes")
-        .select("id, nombre, rol_en_equipo, es_responsable, estado_pago, agregado_post_inscripcion, user_id")
+        .select("id, nombre, rol_en_equipo, es_responsable, estado_pago, agregado_post_inscripcion, user_id, telefono, email")
         .eq("equipo_id", participante.equipo_id)
         .order("created_at", { ascending: true });
 
@@ -220,7 +220,8 @@ const MiEquipo = () => {
             finalizado,
             cerrado_capturas,
             modalidad,
-            costo_inscripcion
+            costo_inscripcion,
+            fecha_inicio
           )
         `)
         .eq("equipo_id", participante.equipo_id)
