@@ -87,6 +87,7 @@ Deno.serve(async (req) => {
         .from('torneos')
         .select('*')
         .eq('es_prueba', true)
+        .eq('modalidad', modalidad)
         .limit(1);
       return data?.[0] || null;
     };
