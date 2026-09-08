@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { CreditCard, Building2, Upload, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
+import { isTestMode } from "@/lib/testMode";
 
 interface MetodoPagoSelectionProps {
   onSubmit: (metodo: "stripe" | "transferencia", comprobanteFile?: File) => void;
