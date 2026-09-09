@@ -21,6 +21,7 @@ import { InscripcionesPendientes } from "@/components/finanzas/InscripcionesPend
 import { BeneficiariosTab } from "@/components/finanzas/BeneficiariosTab";
 import { CuentasBancariasTab } from "@/components/finanzas/CuentasBancariasTab";
 import { ConciliacionAutomaticaTab } from "@/components/finanzas/ConciliacionAutomaticaTab";
+import { isTestMode, getTestTorneoId } from "@/lib/testMode";
 import {
   AlertDialog,
   AlertDialogAction,
