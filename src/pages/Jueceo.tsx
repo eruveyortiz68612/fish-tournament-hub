@@ -16,6 +16,7 @@ import { LeaderboardPreview } from "@/components/jueceo/LeaderboardPreview";
 import { Button } from "@/components/ui/button";
 import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User, Plus, Eye } from "lucide-react";
 import { formatPuntos } from "@/lib/sabaloWeight";
+import { isTestMode, getTestTorneoId } from "@/lib/testMode";
 
 
 const Jueceo = () => {
@@ -82,10 +83,16 @@ const Jueceo = () => {
 
 
   const fetchTorneos = async () => {
-    const { data } = await supabase.from("torneos").select("id, nombre, activo, finalizado, modalidad");
+    const { data } = await supabase.from("torneos").select("id, nombre, activo, finalizado, modalidad, es_prueba");
     if (data) {
       setTorneos(data);
-      const activo = data.find(t => t.activo && !t.finalizado);
+      const testId = isTestMode() ? getTestTorneoId() : null;
+      const prueba = testId ? data.find(t => t.id === testId) : null;
+      if (prueba) {
+        setSelectedTorneoId(prueba.id);
+        return;
+      }
+      const activo = data.find(t => t.activo && !t.finalizado && !(t as any).es_prueba);
       if (activo) {
         setSelectedTorneoId(activo.id);
       }
@@ -364,7 +371,7 @@ const Jueceo = () => {
                 <SelectValue placeholder="Seleccionar torneo" />
               </SelectTrigger>
               <SelectContent>
-                {torneos.filter(t => t.activo && !t.finalizado).map((t) => (
+                {torneos.filter(t => (isTestMode() ? t.id === getTestTorneoId() : (t.activo && !t.finalizado && !t.es_prueba))).map((t) => (
                   <SelectItem key={t.id} value={t.id}>
                     {t.nombre}
                   </SelectItem>

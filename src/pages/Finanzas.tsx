@@ -21,6 +21,7 @@ import { InscripcionesPendientes } from "@/components/finanzas/InscripcionesPend
 import { BeneficiariosTab } from "@/components/finanzas/BeneficiariosTab";
 import { CuentasBancariasTab } from "@/components/finanzas/CuentasBancariasTab";
 import { ConciliacionAutomaticaTab } from "@/components/finanzas/ConciliacionAutomaticaTab";
+import { isTestMode, getTestTorneoId } from "@/lib/testMode";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -153,13 +154,16 @@ const Finanzas = () => {
   const fetchTorneos = async () => {
     const { data: torneosData } = await supabase
       .from("torneos")
-      .select("id, nombre, activo, finalizado, modalidad")
+      .select("id, nombre, activo, finalizado, modalidad, es_prueba")
       .order("created_at", { ascending: false });
 
-    const allTorneos = torneosData || [];
+    const testId = isTestMode() ? getTestTorneoId() : null;
+    const allTorneos = (torneosData || []).filter(
+      (t: any) => (testId ? t.id === testId : !t.es_prueba)
+    );
     setTorneos(allTorneos);
 
-    const activos = allTorneos.filter(t => t.activo === true && t.finalizado === false);
+    const activos = allTorneos.filter(t => testId ? t.id === testId : (t.activo === true && t.finalizado === false));
     setTorneosActivos(activos);
 
     // Auto-select active tournament

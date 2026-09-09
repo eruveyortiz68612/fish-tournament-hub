@@ -16,6 +16,7 @@ import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUp
 import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
+import { isTestMode } from "@/lib/testMode";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
@@ -413,8 +414,8 @@ export default function RegistrarCaptura() {
     setMediaFiles([]);
   };
 
-  // Staff restriction
-  if (isStaff) {
+  // Staff restriction (se permite en modo prueba para ensayar el flujo)
+  if (isStaff && !isTestMode()) {
     return (
       <Layout>
         <div className="container py-12">

@@ -261,9 +261,9 @@ Deno.serve(async (req) => {
 
       // 6. Ingresos
       const ingresosData = [
-        { torneo_id: torneoId, tipo: 'inscripcion', origen: 'Inscripciones torneo prueba', monto: 10000, referencia: 'TEST-INS-001' },
-        { torneo_id: torneoId, tipo: 'patrocinio', origen: 'Patrocinio Prueba A', monto: 25000, referencia: 'TEST-PAT-001' },
-        { torneo_id: torneoId, tipo: 'patrocinio', origen: 'Patrocinio Prueba B', monto: 15000, referencia: 'TEST-PAT-002' },
+        { torneo_id: torneoId, tipo: 'inscripcion', origen: 'Inscripciones torneo prueba', monto: 10000, referencia: `TEST-${modalidad}-INS-001` },
+        { torneo_id: torneoId, tipo: 'patrocinio', origen: 'Patrocinio Prueba A', monto: 25000, referencia: `TEST-${modalidad}-PAT-001` },
+        { torneo_id: torneoId, tipo: 'patrocinio', origen: 'Patrocinio Prueba B', monto: 15000, referencia: `TEST-${modalidad}-PAT-002` },
       ];
       const { data: ingresos, error: ingError } = await supabase.from('ingresos').insert(ingresosData).select();
       addResult('Crear ingresos', !ingError, ingError?.message || `${ingresos?.length} ingresos creados`);
