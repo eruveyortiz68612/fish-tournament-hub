@@ -764,8 +764,9 @@ export default function Inscripcion() {
     );
   }
 
-  // Usuario con rol restringido (admin, juez, finanzas, marketing)
-  if (hasRestrictedRole) {
+  // Usuario con rol restringido (admin, juez, finanzas, marketing).
+  // En modo prueba se permite, para poder ensayar el flujo del participante.
+  if (hasRestrictedRole && !isTestMode()) {
     return (
       <Layout>
         <div className="container py-12">

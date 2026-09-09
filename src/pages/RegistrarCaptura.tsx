@@ -413,8 +413,8 @@ export default function RegistrarCaptura() {
     setMediaFiles([]);
   };
 
-  // Staff restriction
-  if (isStaff) {
+  // Staff restriction (se permite en modo prueba para ensayar el flujo)
+  if (isStaff && !isTestMode()) {
     return (
       <Layout>
         <div className="container py-12">
