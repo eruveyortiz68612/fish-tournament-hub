@@ -97,6 +97,7 @@ const MiEquipo = () => {
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
   const [showMejorarModal, setShowMejorarModal] = useState(false);
   const [showAgregarModal, setShowAgregarModal] = useState(false);
+  const [showAgregarSimple, setShowAgregarSimple] = useState(false);
   const [showEditarEquipo, setShowEditarEquipo] = useState(false);
   const [participanteEditando, setParticipanteEditando] = useState<Participante | null>(null);
   const [participanteAEliminar, setParticipanteAEliminar] = useState<Participante | null>(null);
