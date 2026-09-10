@@ -794,6 +794,17 @@ const MiEquipo = () => {
           />
         )}
 
+        {/* Agregar participante sin costo (solo MARLIN, antes del inicio) */}
+        {inscripcion && inscripcion.torneo.modalidad === 'MARLIN' && (
+          <AgregarParticipanteSimpleDialog
+            open={showAgregarSimple}
+            onOpenChange={setShowAgregarSimple}
+            equipoId={equipo.id}
+            inscripcionId={inscripcion.id}
+            onSuccess={fetchMiEquipo}
+          />
+        )}
+
         {/* Editar datos del equipo */}
         <EditarEquipoDialog
           open={showEditarEquipo}
