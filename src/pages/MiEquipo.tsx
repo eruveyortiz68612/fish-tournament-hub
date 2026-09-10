@@ -13,6 +13,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
 import { AgregarParticipanteModal } from "@/components/equipo/AgregarParticipanteModal";
+import { AgregarParticipanteSimpleDialog } from "@/components/equipo/AgregarParticipanteSimpleDialog";
 import { EditarEquipoDialog } from "@/components/equipo/EditarEquipoDialog";
 import { EditarParticipanteDialog } from "@/components/equipo/EditarParticipanteDialog";
 import {
