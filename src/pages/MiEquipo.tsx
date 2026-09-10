@@ -528,6 +528,21 @@ const MiEquipo = () => {
                       Agregar participante
                     </Button>
                   )}
+                {inscripcion?.torneo.modalidad === 'MARLIN' && puedeEditar && (
+                  <div className="flex flex-col items-end gap-1">
+                    <Button
+                      size="sm"
+                      onClick={() => setShowAgregarSimple(true)}
+                      disabled={participantes.length >= 6}
+                    >
+                      <UserPlus className="mr-2 h-4 w-4" />
+                      Agregar participante
+                    </Button>
+                    {participantes.length >= 6 && (
+                      <span className="text-xs text-muted-foreground">Máximo 6 participantes</span>
+                    )}
+                  </div>
+                )}
               </div>
             </CardHeader>
             <CardContent>
