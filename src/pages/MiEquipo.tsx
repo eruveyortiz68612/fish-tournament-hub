@@ -13,6 +13,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { TeamLogoUploader } from "@/components/equipo/TeamLogoUploader";
 import { AgregarParticipanteModal } from "@/components/equipo/AgregarParticipanteModal";
+import { AgregarParticipanteSimpleDialog } from "@/components/equipo/AgregarParticipanteSimpleDialog";
 import { EditarEquipoDialog } from "@/components/equipo/EditarEquipoDialog";
 import { EditarParticipanteDialog } from "@/components/equipo/EditarParticipanteDialog";
 import {
@@ -96,6 +97,7 @@ const MiEquipo = () => {
   const [showPermisoDialog, setShowPermisoDialog] = useState(false);
   const [showMejorarModal, setShowMejorarModal] = useState(false);
   const [showAgregarModal, setShowAgregarModal] = useState(false);
+  const [showAgregarSimple, setShowAgregarSimple] = useState(false);
   const [showEditarEquipo, setShowEditarEquipo] = useState(false);
   const [participanteEditando, setParticipanteEditando] = useState<Participante | null>(null);
   const [participanteAEliminar, setParticipanteAEliminar] = useState<Participante | null>(null);
@@ -526,6 +528,21 @@ const MiEquipo = () => {
                       Agregar participante
                     </Button>
                   )}
+                {inscripcion?.torneo.modalidad === 'MARLIN' && puedeEditar && (
+                  <div className="flex flex-col items-end gap-1">
+                    <Button
+                      size="sm"
+                      onClick={() => setShowAgregarSimple(true)}
+                      disabled={participantes.length >= 6}
+                    >
+                      <UserPlus className="mr-2 h-4 w-4" />
+                      Agregar participante
+                    </Button>
+                    {participantes.length >= 6 && (
+                      <span className="text-xs text-muted-foreground">Máximo 6 participantes</span>
+                    )}
+                  </div>
+                )}
               </div>
             </CardHeader>
             <CardContent>
@@ -774,6 +791,17 @@ const MiEquipo = () => {
               setShowAgregarModal(false);
               fetchMiEquipo();
             }}
+          />
+        )}
+
+        {/* Agregar participante sin costo (solo MARLIN, antes del inicio) */}
+        {inscripcion && inscripcion.torneo.modalidad === 'MARLIN' && (
+          <AgregarParticipanteSimpleDialog
+            open={showAgregarSimple}
+            onOpenChange={setShowAgregarSimple}
+            equipoId={equipo.id}
+            inscripcionId={inscripcion.id}
+            onSuccess={fetchMiEquipo}
           />
         )}
 
