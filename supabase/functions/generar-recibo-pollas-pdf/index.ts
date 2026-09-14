@@ -203,7 +203,7 @@ serve(async (req: Request) => {
     drawText("INFORMACION DE PAGO", leftMargin, y, 13, true);
     y -= 20;
 
-    drawText("Metodo de Pago: Tarjeta (Stripe)", leftMargin, y, 11);
+    drawText(`Metodo de Pago: ${pagado ? "Tarjeta (Stripe)" : "Por confirmar"}`, leftMargin, y, 11);
     y -= 16;
     drawText("Tipo: Upgrade de Pollas", leftMargin, y, 11);
     y -= 16;
@@ -215,7 +215,7 @@ serve(async (req: Request) => {
       hour: "2-digit",
       minute: "2-digit"
     });
-    drawText(`Fecha de Pago: ${fechaRegistro}`, leftMargin, y, 11);
+    drawText(`${pagado ? "Fecha de Pago" : "Fecha"}: ${fechaRegistro}`, leftMargin, y, 11);
     y -= 30;
 
     // Folio
