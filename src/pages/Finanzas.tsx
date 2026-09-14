@@ -436,6 +436,136 @@ const Finanzas = () => {
     });
   };
 
+  const renderIngresoRow = (ingreso: any) => {
+    const refundInfo = ingreso.referencia ? reembolsosMap[ingreso.referencia] : undefined;
+    const isRefunded = !!ingreso.reembolsado_at;
+    const refundStatus = refundInfo?.status;
+    const refundBadge = isRefunded ? (
+      refundStatus === "succeeded" ? (
+        <Badge variant="outline" className="ml-1 border-success text-success text-xs">
+          Reembolsado
+        </Badge>
+      ) : refundStatus === "failed" ? (
+        <Badge variant="destructive" className="ml-1 text-xs">
+          Reembolso falló
+        </Badge>
+      ) : (
+        <Badge variant="outline" className="ml-1 border-warning text-warning text-xs">
+          Reembolso pendiente
+        </Badge>
+      )
+    ) : null;
+    return (
+      <TableRow key={ingreso.id} className={isRefunded ? "opacity-70" : ""}>
+        <TableCell>{new Date(ingreso.fecha).toLocaleDateString('es-ES')}</TableCell>
+        <TableCell>
+          <Badge variant="outline">{ingreso.tipo}</Badge>
+          {refundBadge && (
+            <TooltipProvider>
+              <UITooltip>
+                <TooltipTrigger asChild><span>{refundBadge}</span></TooltipTrigger>
+                <TooltipContent>
+                  <p className="text-xs">
+                    Reembolsado el {new Date(ingreso.reembolsado_at).toLocaleString("es-MX")}
+                    {refundInfo?.refund_id && (<><br />Refund: <code>{refundInfo.refund_id}</code></>)}
+                  </p>
+                </TooltipContent>
+              </UITooltip>
+            </TooltipProvider>
+          )}
+        </TableCell>
+        <TableCell className="text-sm">
+          {resolveIngresoEquipo(ingreso) ?? <span className="text-muted-foreground">—</span>}
+        </TableCell>
+        <TableCell>{ingreso.origen}</TableCell>
+        <TableCell className="text-sm text-muted-foreground">{ingreso.referencia || "N/A"}</TableCell>
+        <TableCell>
+          {ingreso.comprobante_url ? (
+            <a href={ingreso.comprobante_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline text-sm">
+              Ver
+            </a>
+          ) : ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoComprobanteMap[ingreso.referencia] ? (
+            <Badge variant="secondary">Sí tiene comprobante</Badge>
+          ) : (
+            <span className="text-muted-foreground text-sm">N/A</span>
+          )}
+        </TableCell>
+        <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : "text-success"}`}>
+          {(() => {
+            const neto = ingreso.monto_neto ?? ingreso.monto;
+            const bruto = ingreso.monto_bruto;
+            const fee = ingreso.stripe_fee;
+            if (bruto != null && fee != null) {
+              return (
+                <TooltipProvider>
+                  <UITooltip>
+                    <TooltipTrigger asChild>
+                      <span>{formatCurrency(neto)}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p className="text-xs">
+                        Bruto: {formatCurrency(bruto)}<br />
+                        Comisión Stripe: −{formatCurrency(fee)}<br />
+                        Neto a cuenta: {formatCurrency(neto)}
+                      </p>
+                    </TooltipContent>
+                  </UITooltip>
+                </TooltipProvider>
+              );
+            }
+            return formatCurrency(neto);
+          })()}
+        </TableCell>
+        <TableCell className="text-center">
+          {(() => {
+            const isStripe = !!ingreso.stripe_payment_intent_id || !!ingreso.stripe_charge_id;
+            if (!isStripe) return <Badge variant="outline" className="text-muted-foreground text-xs">Manual</Badge>;
+            if (ingreso.stripe_verified) return <Badge variant="outline" className="border-success text-success text-xs">✓ Verificado</Badge>;
+            return <Badge variant="outline" className="border-warning text-warning text-xs">Sin verificar</Badge>;
+          })()}
+        </TableCell>
+        <TableCell className="text-center">
+          {(() => {
+            const isStripe = !!ingreso.stripe_payment_intent_id || !!ingreso.stripe_charge_id;
+            if (!isStripe) return <span className="text-muted-foreground text-xs">—</span>;
+            const st = ingreso.stripe_payout_status;
+            const arrival = ingreso.stripe_payout_arrival_date;
+            if (st === "paid") return (
+              <div className="flex flex-col items-center gap-0.5">
+                <Badge variant="outline" className="border-success text-success text-xs">Depositado</Badge>
+                {arrival && <span className="text-[10px] text-muted-foreground">{new Date(arrival).toLocaleDateString("es-MX")}</span>}
+              </div>
+            );
+            if (st === "in_transit") return <Badge variant="outline" className="border-primary text-primary text-xs">En tránsito</Badge>;
+            if (st === "failed" || st === "canceled") return <Badge variant="destructive" className="text-xs">{st === "failed" ? "Falló" : "Cancelado"}</Badge>;
+            return <Badge variant="outline" className="border-warning text-warning text-xs">Pendiente</Badge>;
+          })()}
+        </TableCell>
+        <TableCell className="text-right">
+          <div className="flex justify-end gap-1">
+            {ingreso.tipo === "inscripcion" && ingreso.referencia && isUuid(ingreso.referencia) && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => handleDownloadIndividual(ingreso.referencia)}
+                disabled={downloadingReciboId === ingreso.referencia}
+                title="Descargar recibo PDF"
+              >
+                <FileDown className="h-4 w-4 text-primary" />
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" onClick={() => handleEditIngreso(ingreso)}>
+              <Pencil className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "ingreso", id: ingreso.id })}>
+              <Trash2 className="h-4 w-4 text-destructive" />
+            </Button>
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  };
+
   const getTorneoNombre = (torneoId: string) => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
   };
