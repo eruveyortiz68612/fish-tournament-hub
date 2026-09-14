@@ -1029,7 +1029,6 @@ const Finanzas = () => {
                         <TableCell className="text-center">
                           {(() => {
                             const isStripe = !!ingreso.stripe_payment_intent_id || !!ingreso.stripe_charge_id;
-                            if (ingreso.tipo !== "inscripcion") return <span className="text-muted-foreground text-xs">—</span>;
                             if (!isStripe) return <Badge variant="outline" className="text-muted-foreground text-xs">Manual</Badge>;
                             if (ingreso.stripe_verified) return <Badge variant="outline" className="border-success text-success text-xs">✓ Verificado</Badge>;
                             return <Badge variant="outline" className="border-warning text-warning text-xs">Sin verificar</Badge>;
@@ -1038,7 +1037,7 @@ const Finanzas = () => {
                         <TableCell className="text-center">
                           {(() => {
                             const isStripe = !!ingreso.stripe_payment_intent_id || !!ingreso.stripe_charge_id;
-                            if (ingreso.tipo !== "inscripcion" || !isStripe) return <span className="text-muted-foreground text-xs">—</span>;
+                            if (!isStripe) return <span className="text-muted-foreground text-xs">—</span>;
                             const st = ingreso.stripe_payout_status;
                             const arrival = ingreso.stripe_payout_arrival_date;
                             if (st === "paid") return (

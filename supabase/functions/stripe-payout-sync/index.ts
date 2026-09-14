@@ -92,7 +92,7 @@ serve(async (req) => {
   const { data: ingresos, error: ingErr } = await supabase
     .from("ingresos")
     .select("id, referencia, stripe_payment_intent_id, monto, tipo")
-    .ilike("tipo", "inscripcion")
+    .in("tipo", ["inscripcion", "polla"])
     .order("fecha", { ascending: false })
     .limit(1000);
 
@@ -155,6 +155,10 @@ serve(async (req) => {
       let piId: string | null = ing.stripe_payment_intent_id ?? null;
       if (!piId && insc?.referencia?.startsWith("pi_")) {
         piId = insc.referencia;
+      }
+      // Ingresos de pollas guardan el pi_* directamente en referencia
+      if (!piId && typeof ing.referencia === "string" && ing.referencia.startsWith("pi_")) {
+        piId = ing.referencia;
       }
       if (!piId) {
         noPi++;
