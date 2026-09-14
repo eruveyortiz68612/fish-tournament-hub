@@ -74,8 +74,20 @@ serve(async (req: Request) => {
       return new Response("Error al obtener pollas", { status: 500, headers: corsHeaders });
     }
 
+    // Estado real de las pollas de esta compra
+    const { data: ipRows } = await supabase
+      .from("inscripcion_pollas")
+      .select("polla_id, estado")
+      .eq("inscripcion_id", inscripcionId)
+      .in("polla_id", pollaIds);
+
+    const estados = (ipRows || []).map((r: any) => r.estado);
+    const pagado = estados.length === pollaIds.length && estados.every((e: string) => e === "activa");
+    const estadoTexto = pagado ? "PAGADO" : "PENDIENTE DE CONFIRMACION";
+
     const equipo = inscripcion.equipos;
     const torneo = inscripcion.torneos;
+
 
     // Create PDF document
     const pdfDoc = await PDFDocument.create();
@@ -111,7 +123,7 @@ serve(async (req: Request) => {
     y -= 30;
 
     // Status badge
-    drawText("Estado: [PAGADO]", leftMargin, y, 14, true);
+    drawText(`Estado: [${estadoTexto}]`, leftMargin, y, 14, true);
     y -= 35;
 
     // Separator line
@@ -174,7 +186,7 @@ serve(async (req: Request) => {
     // Use calculated total if param not provided
     const finalTotal = totalCentavos > 0 ? totalCentavos : calculatedTotal;
     const totalMXN = finalTotal / 100;
-    drawText("TOTAL PAGADO:", leftMargin, y, 14, true);
+    drawText(pagado ? "TOTAL PAGADO:" : "TOTAL:", leftMargin, y, 14, true);
     drawText(`$${totalMXN.toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN`, 380, y, 14, true);
     y -= 35;
 
@@ -191,7 +203,7 @@ serve(async (req: Request) => {
     drawText("INFORMACION DE PAGO", leftMargin, y, 13, true);
     y -= 20;
 
-    drawText("Metodo de Pago: Tarjeta (Stripe)", leftMargin, y, 11);
+    drawText(`Metodo de Pago: ${pagado ? "Tarjeta (Stripe)" : "Por confirmar"}`, leftMargin, y, 11);
     y -= 16;
     drawText("Tipo: Upgrade de Pollas", leftMargin, y, 11);
     y -= 16;
@@ -203,7 +215,7 @@ serve(async (req: Request) => {
       hour: "2-digit",
       minute: "2-digit"
     });
-    drawText(`Fecha de Pago: ${fechaRegistro}`, leftMargin, y, 11);
+    drawText(`${pagado ? "Fecha de Pago" : "Fecha"}: ${fechaRegistro}`, leftMargin, y, 11);
     y -= 30;
 
     // Folio
@@ -214,7 +226,14 @@ serve(async (req: Request) => {
     y -= 40;
 
     // Footer
-    drawText("Conserve este recibo como comprobante de pago", 160, y, 9);
+    drawText(
+      pagado
+        ? "Conserve este recibo como comprobante de pago"
+        : "Este documento no es comprobante de pago: el cobro aun no esta confirmado",
+      pagado ? 160 : 90,
+      y,
+      9
+    );
 
     // Generate PDF bytes
     const pdfBytes = await pdfDoc.save();

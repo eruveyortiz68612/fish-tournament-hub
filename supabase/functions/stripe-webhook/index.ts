@@ -182,7 +182,72 @@ serve(async (req) => {
       amount_total: totalRealCobrado,
     });
 
+    // ── Compra de pollas adicionales (upgrade) ───────────────────────────────
+    // No toca el estado ni el total de la inscripción: solo registra su propio
+    // ingreso, con referencia única = payment_intent para que dos compras del
+    // mismo equipo no se sobreescriban entre sí.
+    if (session.metadata?.type === "polla_upgrade") {
+      const pollaIds: string[] = (() => {
+        try {
+          return JSON.parse(session.metadata?.polla_ids || "[]");
+        } catch {
+          return [];
+        }
+      })();
+
+      const { data: inscUp } = await supabase
+        .from("inscripciones")
+        .select("torneo_id, equipo:equipos(nombre)")
+        .eq("id", inscripcionId)
+        .maybeSingle();
+
+      const { data: pollasUp } = await supabase
+        .from("pollas")
+        .select("nombre")
+        .in("id", pollaIds.length ? pollaIds : ["00000000-0000-0000-0000-000000000000"]);
+
+      const equipoNombreUp = (inscUp?.equipo as any)?.nombre || "";
+      const nombresUp = (pollasUp || []).map((p: any) => p.nombre).join(", ");
+      const brutoUp = totalRealCobrado ?? 0;
+      const netoUp = netAmount ?? brutoUp;
+
+      if (inscUp?.torneo_id && paymentIntentId) {
+        const { error: ingUpError } = await supabase.from("ingresos").upsert(
+          {
+            torneo_id: inscUp.torneo_id,
+            tipo: "polla",
+            origen: `Pollas: ${nombresUp || "adicionales"}${equipoNombreUp ? ` - ${equipoNombreUp}` : ""}`,
+            monto: netoUp,
+            monto_bruto: brutoUp,
+            stripe_fee: stripeFee,
+            monto_neto: netoUp,
+            stripe_charge_id: chargeId,
+            stripe_balance_transaction_id: balanceTxId,
+            stripe_payment_intent_id: paymentIntentId,
+            stripe_verified: chargeStatus === "succeeded",
+            stripe_verified_at: chargeStatus === "succeeded" ? new Date().toISOString() : null,
+            stripe_payout_status: "pending",
+            stripe_last_synced_at: new Date().toISOString(),
+            referencia: paymentIntentId,
+            fecha: new Date().toISOString(),
+          },
+          { onConflict: "referencia,tipo" }
+        );
+        if (ingUpError) {
+          log("error_upsert_ingreso_upgrade", { msg: ingUpError.message, inscripcion_id: inscripcionId });
+        } else {
+          log("ingreso_upgrade_upserted", { inscripcion_id: inscripcionId, bruto: brutoUp, neto: netoUp });
+        }
+      }
+
+      return new Response(
+        JSON.stringify({ received: true, processed: "polla_upgrade", event_id: event.id }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     // Update idempotente robusto: leer estado actual y actualizar solo si hace falta.
+
     // Evitamos .or() con valores que pueden romper el parser de PostgREST (mismo bug
     // que tenía verificar-pago con "column inscripciones.estado_pago does not exist").
     const { data: current, error: readError } = await supabase
