@@ -1021,7 +1021,7 @@ const Finanzas = () => {
                           )}
                         </TableCell>
                         <TableCell className="text-sm">
-                          {ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
+                          {ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
                             ? ingresoEquipoMap[ingreso.referencia]
                             : ingreso.tipo === "inscripcion" && ingreso.origen && ingreso.origen !== "Stripe"
                               ? ingreso.origen.replace("Inscripción - ", "")
