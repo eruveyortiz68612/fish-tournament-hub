@@ -186,7 +186,7 @@ serve(async (req: Request) => {
     // Use calculated total if param not provided
     const finalTotal = totalCentavos > 0 ? totalCentavos : calculatedTotal;
     const totalMXN = finalTotal / 100;
-    drawText("TOTAL PAGADO:", leftMargin, y, 14, true);
+    drawText(pagado ? "TOTAL PAGADO:" : "TOTAL:", leftMargin, y, 14, true);
     drawText(`$${totalMXN.toLocaleString('en-US', { minimumFractionDigits: 2 })} MXN`, 380, y, 14, true);
     y -= 35;
 
