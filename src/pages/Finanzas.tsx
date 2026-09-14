@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo, Fragment } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer, RotateCcw, FileSpreadsheet } from "lucide-react";
+import { DollarSign, TrendingUp, TrendingDown, PieChart, Calendar, Plus, Pencil, Trash2, FileDown, Printer, RotateCcw, FileSpreadsheet, ChevronDown, ChevronRight } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Tooltip as UITooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, PieChart as RePieChart, Pie, Cell } from "recharts";
@@ -47,6 +47,7 @@ const Finanzas = () => {
   const [loading, setLoading] = useState(true);
   const [ingresosPage, setIngresosPage] = useState(1);
   const INGRESOS_PER_PAGE = 20;
+  const [expandedEquipos, setExpandedEquipos] = useState<Set<string>>(new Set());
   const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   
   // Dialog states
@@ -391,6 +392,179 @@ const Finanzas = () => {
 
   const selectedModalidad = getSelectedTorneoModalidad();
   const equipoLabel = selectedModalidad === 'JUNIOR' ? 'Participante' : 'Equipo';
+
+  const OTROS_KEY = "__otros__";
+
+  const resolveIngresoEquipo = (ingreso: any): string | null => {
+    if (ingreso.referencia && ingresoEquipoMap[ingreso.referencia]) return ingresoEquipoMap[ingreso.referencia];
+    if (ingreso.tipo === "inscripcion" && ingreso.origen && ingreso.origen !== "Stripe") {
+      return ingreso.origen.replace("Inscripción - ", "");
+    }
+    return null;
+  };
+
+  const gruposIngresos = useMemo(() => {
+    const grupos: Record<string, { key: string; nombre: string; items: any[]; ultimaFecha: number; totalNeto: number }> = {};
+    ingresos.forEach((ingreso: any) => {
+      const nombre = resolveIngresoEquipo(ingreso);
+      const key = nombre ?? OTROS_KEY;
+      if (!grupos[key]) {
+        grupos[key] = { key, nombre: nombre ?? "Otros ingresos", items: [], ultimaFecha: 0, totalNeto: 0 };
+      }
+      grupos[key].items.push(ingreso);
+      const t = new Date(ingreso.fecha).getTime();
+      if (t > grupos[key].ultimaFecha) grupos[key].ultimaFecha = t;
+      grupos[key].totalNeto += Number(ingreso.monto_neto ?? ingreso.monto ?? 0);
+    });
+    return Object.values(grupos)
+      .map((g) => ({
+        ...g,
+        items: [...g.items].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()),
+      }))
+      .sort((a, b) => {
+        if (a.key === OTROS_KEY) return 1;
+        if (b.key === OTROS_KEY) return -1;
+        return b.ultimaFecha - a.ultimaFecha;
+      });
+  }, [ingresos, ingresoEquipoMap]);
+
+  const toggleEquipo = (key: string) => {
+    setExpandedEquipos((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
+
+  const renderIngresoRow = (ingreso: any) => {
+    const refundInfo = ingreso.referencia ? reembolsosMap[ingreso.referencia] : undefined;
+    const isRefunded = !!ingreso.reembolsado_at;
+    const refundStatus = refundInfo?.status;
+    const refundBadge = isRefunded ? (
+      refundStatus === "succeeded" ? (
+        <Badge variant="outline" className="ml-1 border-success text-success text-xs">
+          Reembolsado
+        </Badge>
+      ) : refundStatus === "failed" ? (
+        <Badge variant="destructive" className="ml-1 text-xs">
+          Reembolso falló
+        </Badge>
+      ) : (
+        <Badge variant="outline" className="ml-1 border-warning text-warning text-xs">
+          Reembolso pendiente
+        </Badge>
+      )
+    ) : null;
+    return (
+      <TableRow key={ingreso.id} className={isRefunded ? "opacity-70" : ""}>
+        <TableCell>{new Date(ingreso.fecha).toLocaleDateString('es-ES')}</TableCell>
+        <TableCell>
+          <Badge variant="outline">{ingreso.tipo}</Badge>
+          {refundBadge && (
+            <TooltipProvider>
+              <UITooltip>
+                <TooltipTrigger asChild><span>{refundBadge}</span></TooltipTrigger>
+                <TooltipContent>
+                  <p className="text-xs">
+                    Reembolsado el {new Date(ingreso.reembolsado_at).toLocaleString("es-MX")}
+                    {refundInfo?.refund_id && (<><br />Refund: <code>{refundInfo.refund_id}</code></>)}
+                  </p>
+                </TooltipContent>
+              </UITooltip>
+            </TooltipProvider>
+          )}
+        </TableCell>
+        <TableCell className="text-sm">
+          {resolveIngresoEquipo(ingreso) ?? <span className="text-muted-foreground">—</span>}
+        </TableCell>
+        <TableCell>{ingreso.origen}</TableCell>
+        <TableCell className="text-sm text-muted-foreground">{ingreso.referencia || "N/A"}</TableCell>
+        <TableCell>
+          {ingreso.comprobante_url ? (
+            <a href={ingreso.comprobante_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline text-sm">
+              Ver
+            </a>
+          ) : ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoComprobanteMap[ingreso.referencia] ? (
+            <Badge variant="secondary">Sí tiene comprobante</Badge>
+          ) : (
+            <span className="text-muted-foreground text-sm">N/A</span>
+          )}
+        </TableCell>
+        <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : "text-success"}`}>
+          {(() => {
+            const neto = ingreso.monto_neto ?? ingreso.monto;
+            const bruto = ingreso.monto_bruto;
+            const fee = ingreso.stripe_fee;
+            if (bruto != null && fee != null) {
+              return (
+                <TooltipProvider>
+                  <UITooltip>
+                    <TooltipTrigger asChild>
+                      <span>{formatCurrency(neto)}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p className="text-xs">
+                        Bruto: {formatCurrency(bruto)}<br />
+                        Comisión Stripe: −{formatCurrency(fee)}<br />
+                        Neto a cuenta: {formatCurrency(neto)}
+                      </p>
+                    </TooltipContent>
+                  </UITooltip>
+                </TooltipProvider>
+              );
+            }
+            return formatCurrency(neto);
+          })()}
+        </TableCell>
+        <TableCell className="text-center">
+          {(() => {
+            const isStripe = !!ingreso.stripe_payment_intent_id || !!ingreso.stripe_charge_id;
+            if (!isStripe) return <Badge variant="outline" className="text-muted-foreground text-xs">Manual</Badge>;
+            if (ingreso.stripe_verified) return <Badge variant="outline" className="border-success text-success text-xs">✓ Verificado</Badge>;
+            return <Badge variant="outline" className="border-warning text-warning text-xs">Sin verificar</Badge>;
+          })()}
+        </TableCell>
+        <TableCell className="text-center">
+          {(() => {
+            const isStripe = !!ingreso.stripe_payment_intent_id || !!ingreso.stripe_charge_id;
+            if (!isStripe) return <span className="text-muted-foreground text-xs">—</span>;
+            const st = ingreso.stripe_payout_status;
+            const arrival = ingreso.stripe_payout_arrival_date;
+            if (st === "paid") return (
+              <div className="flex flex-col items-center gap-0.5">
+                <Badge variant="outline" className="border-success text-success text-xs">Depositado</Badge>
+                {arrival && <span className="text-[10px] text-muted-foreground">{new Date(arrival).toLocaleDateString("es-MX")}</span>}
+              </div>
+            );
+            if (st === "in_transit") return <Badge variant="outline" className="border-primary text-primary text-xs">En tránsito</Badge>;
+            if (st === "failed" || st === "canceled") return <Badge variant="destructive" className="text-xs">{st === "failed" ? "Falló" : "Cancelado"}</Badge>;
+            return <Badge variant="outline" className="border-warning text-warning text-xs">Pendiente</Badge>;
+          })()}
+        </TableCell>
+        <TableCell className="text-right">
+          <div className="flex justify-end gap-1">
+            {ingreso.tipo === "inscripcion" && ingreso.referencia && isUuid(ingreso.referencia) && (
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => handleDownloadIndividual(ingreso.referencia)}
+                disabled={downloadingReciboId === ingreso.referencia}
+                title="Descargar recibo PDF"
+              >
+                <FileDown className="h-4 w-4 text-primary" />
+              </Button>
+            )}
+            <Button variant="ghost" size="icon" onClick={() => handleEditIngreso(ingreso)}>
+              <Pencil className="h-4 w-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "ingreso", id: ingreso.id })}>
+              <Trash2 className="h-4 w-4 text-destructive" />
+            </Button>
+          </div>
+        </TableCell>
+      </TableRow>
+    );
+  };
 
   const getTorneoNombre = (torneoId: string) => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
@@ -982,149 +1156,46 @@ const Finanzas = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {ingresos.slice((ingresosPage - 1) * INGRESOS_PER_PAGE, ingresosPage * INGRESOS_PER_PAGE).map((ingreso) => {
-                      const refundInfo = ingreso.referencia ? reembolsosMap[ingreso.referencia] : undefined;
-                      const isRefunded = !!ingreso.reembolsado_at;
-                      const refundStatus = refundInfo?.status;
-                      const refundBadge = isRefunded ? (
-                        refundStatus === "succeeded" ? (
-                          <Badge variant="outline" className="ml-1 border-success text-success text-xs">
-                            Reembolsado
-                          </Badge>
-                        ) : refundStatus === "failed" ? (
-                          <Badge variant="destructive" className="ml-1 text-xs">
-                            Reembolso falló
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="ml-1 border-warning text-warning text-xs">
-                            Reembolso pendiente
-                          </Badge>
-                        )
-                      ) : null;
+                    {gruposIngresos.slice((ingresosPage - 1) * INGRESOS_PER_PAGE, ingresosPage * INGRESOS_PER_PAGE).map((grupo) => {
+                      const expanded = expandedEquipos.has(grupo.key);
                       return (
-                      <TableRow key={ingreso.id} className={isRefunded ? "opacity-70" : ""}>
-                        <TableCell>{new Date(ingreso.fecha).toLocaleDateString('es-ES')}</TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{ingreso.tipo}</Badge>
-                          {refundBadge && (
-                            <TooltipProvider>
-                              <UITooltip>
-                                <TooltipTrigger asChild><span>{refundBadge}</span></TooltipTrigger>
-                                <TooltipContent>
-                                  <p className="text-xs">
-                                    Reembolsado el {new Date(ingreso.reembolsado_at).toLocaleString("es-MX")}
-                                    {refundInfo?.refund_id && (<><br />Refund: <code>{refundInfo.refund_id}</code></>)}
-                                  </p>
-                                </TooltipContent>
-                              </UITooltip>
-                            </TooltipProvider>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
-                            ? ingresoEquipoMap[ingreso.referencia]
-                            : ingreso.tipo === "inscripcion" && ingreso.origen && ingreso.origen !== "Stripe"
-                              ? ingreso.origen.replace("Inscripción - ", "")
-                              : <span className="text-muted-foreground">—</span>}
-                        </TableCell>
-                        <TableCell>{ingreso.origen}</TableCell>
-                        <TableCell className="text-sm text-muted-foreground">{ingreso.referencia || "N/A"}</TableCell>
-                        <TableCell>
-                          {ingreso.comprobante_url ? (
-                            <a href={ingreso.comprobante_url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline text-sm">
-                              Ver
-                            </a>
-                          ) : ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoComprobanteMap[ingreso.referencia] ? (
-                            <Badge variant="secondary">Sí tiene comprobante</Badge>
-                          ) : (
-                            <span className="text-muted-foreground text-sm">N/A</span>
-                          )}
-                        </TableCell>
-                        <TableCell className={`text-right font-medium ${isRefunded ? "text-muted-foreground line-through" : "text-success"}`}>
-                          {(() => {
-                            const neto = ingreso.monto_neto ?? ingreso.monto;
-                            const bruto = ingreso.monto_bruto;
-                            const fee = ingreso.stripe_fee;
-                            if (bruto != null && fee != null) {
-                              return (
-                                <TooltipProvider>
-                                  <UITooltip>
-                                    <TooltipTrigger asChild>
-                                      <span>{formatCurrency(neto)}</span>
-                                    </TooltipTrigger>
-                                    <TooltipContent>
-                                      <p className="text-xs">
-                                        Bruto: {formatCurrency(bruto)}<br />
-                                        Comisión Stripe: −{formatCurrency(fee)}<br />
-                                        Neto a cuenta: {formatCurrency(neto)}
-                                      </p>
-                                    </TooltipContent>
-                                  </UITooltip>
-                                </TooltipProvider>
-                              );
-                            }
-                            return formatCurrency(neto);
-                          })()}
-                        </TableCell>
-                        <TableCell className="text-center">
-                          {(() => {
-                            const isStripe = !!ingreso.stripe_payment_intent_id || !!ingreso.stripe_charge_id;
-                            if (!isStripe) return <Badge variant="outline" className="text-muted-foreground text-xs">Manual</Badge>;
-                            if (ingreso.stripe_verified) return <Badge variant="outline" className="border-success text-success text-xs">✓ Verificado</Badge>;
-                            return <Badge variant="outline" className="border-warning text-warning text-xs">Sin verificar</Badge>;
-                          })()}
-                        </TableCell>
-                        <TableCell className="text-center">
-                          {(() => {
-                            const isStripe = !!ingreso.stripe_payment_intent_id || !!ingreso.stripe_charge_id;
-                            if (!isStripe) return <span className="text-muted-foreground text-xs">—</span>;
-                            const st = ingreso.stripe_payout_status;
-                            const arrival = ingreso.stripe_payout_arrival_date;
-                            if (st === "paid") return (
-                              <div className="flex flex-col items-center gap-0.5">
-                                <Badge variant="outline" className="border-success text-success text-xs">Depositado</Badge>
-                                {arrival && <span className="text-[10px] text-muted-foreground">{new Date(arrival).toLocaleDateString("es-MX")}</span>}
-                              </div>
-                            );
-                            if (st === "in_transit") return <Badge variant="outline" className="border-primary text-primary text-xs">En tránsito</Badge>;
-                            if (st === "failed" || st === "canceled") return <Badge variant="destructive" className="text-xs">{st === "failed" ? "Falló" : "Cancelado"}</Badge>;
-                            return <Badge variant="outline" className="border-warning text-warning text-xs">Pendiente</Badge>;
-                          })()}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1">
-                            {ingreso.tipo === "inscripcion" && ingreso.referencia && isUuid(ingreso.referencia) && (
-                              <Button 
-                                variant="ghost" 
-                                size="icon" 
-                                onClick={() => handleDownloadIndividual(ingreso.referencia)}
-                                disabled={downloadingReciboId === ingreso.referencia}
-                                title="Descargar recibo PDF"
-                              >
-                                <FileDown className="h-4 w-4 text-primary" />
-                              </Button>
-                            )}
-                            <Button variant="ghost" size="icon" onClick={() => handleEditIngreso(ingreso)}>
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            <Button variant="ghost" size="icon" onClick={() => setDeleteDialog({ open: true, type: "ingreso", id: ingreso.id })}>
-                              <Trash2 className="h-4 w-4 text-destructive" />
-                            </Button>
-                          </div>
-                        </TableCell>
-                      </TableRow>
+                        <Fragment key={grupo.key}>
+                          <TableRow
+                            className="bg-muted/40 hover:bg-muted/60 cursor-pointer"
+                            onClick={() => toggleEquipo(grupo.key)}
+                          >
+                            <TableCell>{new Date(grupo.ultimaFecha).toLocaleDateString('es-ES')}</TableCell>
+                            <TableCell>
+                              <Badge variant="secondary">{grupo.items.length} {grupo.items.length === 1 ? "pago" : "pagos"}</Badge>
+                            </TableCell>
+                            <TableCell className="font-medium">
+                              <span className="inline-flex items-center gap-2">
+                                {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                {grupo.nombre}
+                              </span>
+                            </TableCell>
+                            <TableCell colSpan={3} className="text-sm text-muted-foreground">
+                              {expanded ? "Ocultar detalle" : "Clic para ver el detalle"}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold text-success">
+                              {formatCurrency(grupo.totalNeto)}
+                            </TableCell>
+                            <TableCell colSpan={3} />
+                          </TableRow>
+                          {expanded && grupo.items.map((ingreso) => renderIngresoRow(ingreso))}
+                        </Fragment>
                       );
                     })}
                   </TableBody>
                 </Table>
-                {ingresos.length > INGRESOS_PER_PAGE && (() => {
-                  const totalPages = Math.ceil(ingresos.length / INGRESOS_PER_PAGE);
+                {gruposIngresos.length > INGRESOS_PER_PAGE && (() => {
+                  const totalPages = Math.ceil(gruposIngresos.length / INGRESOS_PER_PAGE);
                   const start = (ingresosPage - 1) * INGRESOS_PER_PAGE + 1;
-                  const end = Math.min(ingresosPage * INGRESOS_PER_PAGE, ingresos.length);
+                  const end = Math.min(ingresosPage * INGRESOS_PER_PAGE, gruposIngresos.length);
                   return (
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4">
                       <p className="text-sm text-muted-foreground">
-                        Mostrando {start}–{end} de {ingresos.length} ingresos
+                        Mostrando {start}–{end} de {gruposIngresos.length} {equipoLabel === 'Participante' ? 'participantes' : 'equipos'}
                       </p>
                       <div className="flex items-center gap-2">
                         <Button
