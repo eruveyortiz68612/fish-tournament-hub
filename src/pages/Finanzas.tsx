@@ -393,6 +393,49 @@ const Finanzas = () => {
   const selectedModalidad = getSelectedTorneoModalidad();
   const equipoLabel = selectedModalidad === 'JUNIOR' ? 'Participante' : 'Equipo';
 
+  const OTROS_KEY = "__otros__";
+
+  const resolveIngresoEquipo = (ingreso: any): string | null => {
+    if (ingreso.referencia && ingresoEquipoMap[ingreso.referencia]) return ingresoEquipoMap[ingreso.referencia];
+    if (ingreso.tipo === "inscripcion" && ingreso.origen && ingreso.origen !== "Stripe") {
+      return ingreso.origen.replace("Inscripción - ", "");
+    }
+    return null;
+  };
+
+  const gruposIngresos = useMemo(() => {
+    const grupos: Record<string, { key: string; nombre: string; items: any[]; ultimaFecha: number; totalNeto: number }> = {};
+    ingresos.forEach((ingreso: any) => {
+      const nombre = resolveIngresoEquipo(ingreso);
+      const key = nombre ?? OTROS_KEY;
+      if (!grupos[key]) {
+        grupos[key] = { key, nombre: nombre ?? "Otros ingresos", items: [], ultimaFecha: 0, totalNeto: 0 };
+      }
+      grupos[key].items.push(ingreso);
+      const t = new Date(ingreso.fecha).getTime();
+      if (t > grupos[key].ultimaFecha) grupos[key].ultimaFecha = t;
+      grupos[key].totalNeto += Number(ingreso.monto_neto ?? ingreso.monto ?? 0);
+    });
+    return Object.values(grupos)
+      .map((g) => ({
+        ...g,
+        items: [...g.items].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()),
+      }))
+      .sort((a, b) => {
+        if (a.key === OTROS_KEY) return 1;
+        if (b.key === OTROS_KEY) return -1;
+        return b.ultimaFecha - a.ultimaFecha;
+      });
+  }, [ingresos, ingresoEquipoMap]);
+
+  const toggleEquipo = (key: string) => {
+    setExpandedEquipos((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
+
   const getTorneoNombre = (torneoId: string) => {
     return torneos.find(t => t.id === torneoId)?.nombre || "Torneo";
   };
