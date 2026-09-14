@@ -74,8 +74,20 @@ serve(async (req: Request) => {
       return new Response("Error al obtener pollas", { status: 500, headers: corsHeaders });
     }
 
+    // Estado real de las pollas de esta compra
+    const { data: ipRows } = await supabase
+      .from("inscripcion_pollas")
+      .select("polla_id, estado")
+      .eq("inscripcion_id", inscripcionId)
+      .in("polla_id", pollaIds);
+
+    const estados = (ipRows || []).map((r: any) => r.estado);
+    const pagado = estados.length === pollaIds.length && estados.every((e: string) => e === "activa");
+    const estadoTexto = pagado ? "PAGADO" : "PENDIENTE DE CONFIRMACION";
+
     const equipo = inscripcion.equipos;
     const torneo = inscripcion.torneos;
+
 
     // Create PDF document
     const pdfDoc = await PDFDocument.create();
