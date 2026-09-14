@@ -123,7 +123,7 @@ serve(async (req: Request) => {
     y -= 30;
 
     // Status badge
-    drawText("Estado: [PAGADO]", leftMargin, y, 14, true);
+    drawText(`Estado: [${estadoTexto}]`, leftMargin, y, 14, true);
     y -= 35;
 
     // Separator line
