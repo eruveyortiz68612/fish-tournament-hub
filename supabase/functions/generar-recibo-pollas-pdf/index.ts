@@ -226,7 +226,14 @@ serve(async (req: Request) => {
     y -= 40;
 
     // Footer
-    drawText("Conserve este recibo como comprobante de pago", 160, y, 9);
+    drawText(
+      pagado
+        ? "Conserve este recibo como comprobante de pago"
+        : "Este documento no es comprobante de pago: el cobro aun no esta confirmado",
+      pagado ? 160 : 90,
+      y,
+      9
+    );
 
     // Generate PDF bytes
     const pdfBytes = await pdfDoc.save();
