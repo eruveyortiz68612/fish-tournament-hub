@@ -11,6 +11,7 @@ import { Loader2, TrendingUp, Plus, CreditCard, Building2, Upload, ArrowLeft, Cl
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { fetchTorneoVigente, isTestMode } from "@/lib/testMode";
+import { DatosTransferencia } from "@/components/DatosTransferencia";
 
 interface Polla {
   id: string;
@@ -647,9 +648,7 @@ export function MejorarPollasModal({
               <div className="space-y-4">
                 <div className="bg-muted/50 rounded-lg p-4">
                   <p className="text-sm font-medium mb-2">Datos para transferencia:</p>
-                  <p className="text-sm text-muted-foreground">Banco: BBVA</p>
-                  <p className="text-sm text-muted-foreground">CLABE: 012180001234567890</p>
-                  <p className="text-sm text-muted-foreground">Beneficiario: Torneos de Pesca SA</p>
+                  <DatosTransferencia concepto="Pollas Torneo" />
                   <Separator className="my-3" />
                   <p className="text-sm font-medium">
                     Monto a depositar: <span className="text-primary">${(totalAPagar / 100).toLocaleString('es-MX')} MXN</span>

@@ -7,6 +7,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { CreditCard, Building2, Upload, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { isTestMode } from "@/lib/testMode";
+import { DatosTransferencia } from "@/components/DatosTransferencia";
 
 interface MetodoPagoSelectionProps {
   onSubmit: (metodo: "stripe" | "transferencia", comprobanteFile?: File) => void;
@@ -186,23 +187,7 @@ export function MetodoPagoSelection({
 
             <div className="space-y-3">
               <Label className="font-semibold">Datos para transferencia:</Label>
-              <div className="bg-background p-4 rounded-lg border space-y-4 text-sm">
-                <div className="space-y-1">
-                  <p className="font-semibold text-primary">Opción 1</p>
-                  <p><span className="text-muted-foreground">Banco:</span> <strong>Santander</strong></p>
-                  <p><span className="text-muted-foreground">Cuenta:</span> <strong>65505535145</strong></p>
-                  <p><span className="text-muted-foreground">CLABE:</span> <strong>014905655055351457</strong></p>
-                </div>
-                <hr className="border-border" />
-                <div className="space-y-1">
-                  <p className="font-semibold text-primary">Opción 2</p>
-                  <p><span className="text-muted-foreground">Banco:</span> <strong>Banorte</strong></p>
-                  <p><span className="text-muted-foreground">Cuenta:</span> <strong>1153291639</strong></p>
-                  <p><span className="text-muted-foreground">CLABE:</span> <strong>072905011532916399</strong></p>
-                </div>
-                <hr className="border-border" />
-                <p><span className="text-muted-foreground">Concepto:</span> <strong>Inscripción Torneo</strong></p>
-              </div>
+              <DatosTransferencia concepto="Inscripción Torneo" />
             </div>
 
             <div className="space-y-2">
