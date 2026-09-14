@@ -11,6 +11,7 @@ import { Loader2, TrendingUp, Plus, CreditCard, Building2, Upload, ArrowLeft, Cl
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { fetchTorneoVigente, isTestMode } from "@/lib/testMode";
+import { DatosTransferencia } from "@/components/DatosTransferencia";
 
 interface Polla {
   id: string;
