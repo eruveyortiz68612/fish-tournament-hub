@@ -1026,7 +1026,42 @@ const Finanzas = () => {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {ingresos.slice((ingresosPage - 1) * INGRESOS_PER_PAGE, ingresosPage * INGRESOS_PER_PAGE).map((ingreso) => {
+                    {gruposIngresos.slice((ingresosPage - 1) * INGRESOS_PER_PAGE, ingresosPage * INGRESOS_PER_PAGE).map((grupo) => {
+                      const expanded = expandedEquipos.has(grupo.key);
+                      return (
+                        <Fragment key={grupo.key}>
+                          <TableRow
+                            className="bg-muted/40 hover:bg-muted/60 cursor-pointer"
+                            onClick={() => toggleEquipo(grupo.key)}
+                          >
+                            <TableCell>{new Date(grupo.ultimaFecha).toLocaleDateString('es-ES')}</TableCell>
+                            <TableCell>
+                              <Badge variant="secondary">{grupo.items.length} {grupo.items.length === 1 ? "pago" : "pagos"}</Badge>
+                            </TableCell>
+                            <TableCell className="font-medium">
+                              <span className="inline-flex items-center gap-2">
+                                {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                                {grupo.nombre}
+                              </span>
+                            </TableCell>
+                            <TableCell colSpan={3} className="text-sm text-muted-foreground">
+                              {expanded ? "Ocultar detalle" : "Clic para ver el detalle"}
+                            </TableCell>
+                            <TableCell className="text-right font-semibold text-success">
+                              {formatCurrency(grupo.totalNeto)}
+                            </TableCell>
+                            <TableCell colSpan={3} />
+                          </TableRow>
+                          {expanded && grupo.items.map((ingreso) => renderIngresoRow(ingreso))}
+                        </Fragment>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                {false && (
+                <Table>
+                  <TableBody>
+                    {([] as any[]).map((ingreso) => {
                       const refundInfo = ingreso.referencia ? reembolsosMap[ingreso.referencia] : undefined;
                       const isRefunded = !!ingreso.reembolsado_at;
                       const refundStatus = refundInfo?.status;
