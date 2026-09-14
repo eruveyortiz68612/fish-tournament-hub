@@ -235,15 +235,33 @@ const Finanzas = () => {
       }
 
       const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
-      const inscripcionIngresos = (ingresosData.data || []).filter((i: any) => i.tipo === "inscripcion" && i.referencia);
-      const inscripcionIds = inscripcionIngresos
-        .map((i: any) => i.referencia)
-        .filter((ref: string) => isUuid(ref));
+      const ingresosConRef = (ingresosData.data || []).filter((i: any) => typeof i.referencia === "string" && i.referencia);
+      const uuidRefs = [...new Set(ingresosConRef.map((i: any) => i.referencia).filter((r: string) => isUuid(r)))] as string[];
+
+      // Referencias de pollas que apuntan a una participación en polla -> inscripción
+      let pollaRefToInscripcion: Record<string, string> = {};
+      if (uuidRefs.length > 0) {
+        const { data: ipData } = await supabase
+          .from("inscripcion_pollas")
+          .select("id, inscripcion_id")
+          .in("id", uuidRefs);
+        (ipData || []).forEach((ip: any) => {
+          if (ip.inscripcion_id) pollaRefToInscripcion[ip.id] = ip.inscripcion_id;
+        });
+      }
+
+      const inscripcionIds = [...new Set([
+        ...uuidRefs,
+        ...Object.values(pollaRefToInscripcion),
+      ])] as string[];
+
+      const map: Record<string, string> = {};
+      const comprobanteMap: Record<string, boolean> = {};
 
       if (inscripcionIds.length > 0) {
         const { data: inscData, error: inscError } = await supabase
           .from("inscripciones")
-          .select("id, equipo_id, ficha_url, equipo:equipos(nombre), torneo:torneos(modalidad)")
+          .select("id, equipo_id, ficha_url, referencia, equipo:equipos(nombre), torneo:torneos(modalidad)")
           .in("id", inscripcionIds);
 
         if (inscError) throw inscError;
@@ -270,8 +288,8 @@ const Finanzas = () => {
           }, {});
         }
 
-        const map: Record<string, string> = {};
-        const comprobanteMap: Record<string, boolean> = {};
+        const nombrePorInscripcion: Record<string, string> = {};
+        const inscripcionPorPaymentIntent: Record<string, string> = {};
 
         inscData?.forEach((insc: any) => {
           const participantePrincipal = participantesPorEquipo[insc.equipo_id]?.find(
@@ -279,19 +297,41 @@ const Finanzas = () => {
           )?.nombre;
 
           if (insc.id) {
-            map[insc.id] = insc.torneo?.modalidad === "JUNIOR"
+            nombrePorInscripcion[insc.id] = insc.torneo?.modalidad === "JUNIOR"
               ? participantePrincipal || insc.equipo?.nombre || "—"
               : insc.equipo?.nombre || "—";
             comprobanteMap[insc.id] = Boolean(insc.ficha_url);
+            if (typeof insc.referencia === "string" && insc.referencia.startsWith("pi_")) {
+              inscripcionPorPaymentIntent[insc.referencia] = insc.id;
+            }
           }
         });
 
-        setIngresoEquipoMap(map);
-        setIngresoComprobanteMap(comprobanteMap);
-      } else {
-        setIngresoEquipoMap({});
-        setIngresoComprobanteMap({});
+        ingresosConRef.forEach((ingreso: any) => {
+          const ref = ingreso.referencia as string;
+          const inscripcionId =
+            nombrePorInscripcion[ref] ? ref
+            : pollaRefToInscripcion[ref]
+            || inscripcionPorPaymentIntent[ref];
+
+          const nombre = inscripcionId ? nombrePorInscripcion[inscripcionId] : undefined;
+          if (nombre && nombre !== "—") {
+            map[ref] = nombre;
+            return;
+          }
+          // Respaldo: el nombre del equipo suele venir al final del texto de origen
+          const origen = typeof ingreso.origen === "string" ? ingreso.origen : "";
+          const idx = origen.lastIndexOf(" - ");
+          if (idx > -1) {
+            const fallback = origen.slice(idx + 3).trim();
+            if (fallback) map[ref] = fallback;
+          }
+        });
       }
+
+      setIngresoEquipoMap(map);
+      setIngresoComprobanteMap(comprobanteMap);
+
     } catch (error) {
       toast.error("Error al cargar datos financieros");
     } finally {
@@ -981,7 +1021,7 @@ const Finanzas = () => {
                           )}
                         </TableCell>
                         <TableCell className="text-sm">
-                          {ingreso.tipo === "inscripcion" && ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
+                          {ingreso.referencia && ingresoEquipoMap[ingreso.referencia]
                             ? ingresoEquipoMap[ingreso.referencia]
                             : ingreso.tipo === "inscripcion" && ingreso.origen && ingreso.origen !== "Stripe"
                               ? ingreso.origen.replace("Inscripción - ", "")
