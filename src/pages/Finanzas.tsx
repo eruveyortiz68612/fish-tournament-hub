@@ -1189,13 +1189,13 @@ const Finanzas = () => {
                   </TableBody>
                 </Table>
                 {gruposIngresos.length > INGRESOS_PER_PAGE && (() => {
-                  const totalPages = Math.ceil(ingresos.length / INGRESOS_PER_PAGE);
+                  const totalPages = Math.ceil(gruposIngresos.length / INGRESOS_PER_PAGE);
                   const start = (ingresosPage - 1) * INGRESOS_PER_PAGE + 1;
-                  const end = Math.min(ingresosPage * INGRESOS_PER_PAGE, ingresos.length);
+                  const end = Math.min(ingresosPage * INGRESOS_PER_PAGE, gruposIngresos.length);
                   return (
                     <div className="flex flex-col sm:flex-row items-center justify-between gap-3 mt-4">
                       <p className="text-sm text-muted-foreground">
-                        Mostrando {start}–{end} de {ingresos.length} ingresos
+                        Mostrando {start}–{end} de {gruposIngresos.length} {equipoLabel === 'Participante' ? 'participantes' : 'equipos'}
                       </p>
                       <div className="flex items-center gap-2">
                         <Button
