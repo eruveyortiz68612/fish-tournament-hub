@@ -589,25 +589,43 @@ const Jueceo = () => {
                       <Weight className="h-4 w-4 text-muted-foreground" />
                       <div>
                         <p className="text-xs text-muted-foreground">Peso</p>
-                        <p className="font-semibold">{selectedCaptura.peso_lb} lb</p>
+                        <p className="font-semibold">
+                          {selectedCaptura.peso_kg != null
+                            ? `${Number(selectedCaptura.peso_kg).toFixed(1)} kg`
+                            : selectedCaptura.peso_lb != null
+                              ? `${(Number(selectedCaptura.peso_lb) / 2.20462).toFixed(1)} kg`
+                              : "-"}
+                        </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <Ruler className="h-4 w-4 text-muted-foreground" />
                       <div>
                         <p className="text-xs text-muted-foreground">Longitud</p>
-                        <p className="font-semibold">{selectedCaptura.longitud_in}"</p>
+                        <p className="font-semibold">{selectedCaptura.longitud_in ?? "-"}"</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Ruler className="h-4 w-4 text-muted-foreground" />
+                      <div>
+                        <p className="text-xs text-muted-foreground">Largo / Ancho</p>
+                        <p className="font-semibold">
+                          {selectedCaptura.largo_cm ?? "-"} cm / {selectedCaptura.contorno_cm ?? "-"} cm
+                        </p>
                       </div>
                     </div>
                   </>
                 )}
-                <div className="flex items-center gap-2">
-                  <Award className="h-4 w-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">Puntos</p>
-                    <p className="font-semibold text-primary">{formatPuntos(selectedCaptura.puntos, torneoSel?.modalidad)} pts</p>
+                {!(selectedCaptura.tipo === "PESAJE" && !isSabaloSel) && (
+                  <div className="flex items-center gap-2">
+                    <Award className="h-4 w-4 text-muted-foreground" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Puntos</p>
+                      <p className="font-semibold text-primary">{formatPuntos(selectedCaptura.puntos, torneoSel?.modalidad)} pts</p>
+                    </div>
                   </div>
-                </div>
+                )}
+
                 {selectedCaptura.tag && (
                   <div>
                     <Badge className="bg-success">TAG</Badge>
