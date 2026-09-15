@@ -446,6 +446,12 @@ const Leaderboard = () => {
   const filteredEquipos = (isJuniorTorneo && modalidadFilter !== 'todos')
     ? equipos.filter(eq => inscripcionesMap.get(eq.equipo_id || eq.id) === modalidadFilter.toLowerCase())
     : equipos;
+  const esMarlinTorneo = (currentTorneoObj?.modalidad || '').toUpperCase() === 'MARLIN';
+  const formatValor = (valor: number | null | undefined) =>
+    esMarlinTorneo
+      ? (Number(valor) || 0).toFixed(1)
+      : formatPuntos(valor, currentTorneoObj?.modalidad);
+
 
   return (
     <Layout>
@@ -765,13 +771,14 @@ const Leaderboard = () => {
                           <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
                         </div>
 
-                        {/* Stats - solo puntos */}
+                        {/* Stats */}
                         <div className="text-right">
                           <p className={`text-2xl font-bold ${sinPuntos ? "text-muted-foreground" : "text-primary"}`}>
-                            {formatPuntos(equipo.puntos, currentTorneoObj?.modalidad)}
+                            {formatValor(equipo.puntos)}
                           </p>
-                          <p className="text-xs text-muted-foreground">puntos</p>
+                          <p className="text-xs text-muted-foreground">{esMarlinTorneo ? "kg" : "puntos"}</p>
                         </div>
+
                       </div>
                     );
                   })}
