@@ -160,21 +160,19 @@ function StandardLeaderboardPreview({ torneoId, isJuez }: Omit<Props, "modalidad
         detalles_json: { captura_ids: ids, total: ids.length, torneo_id: torneoId },
       });
 
-      // Notificar a los equipos afectados
+      // Notificar a los equipos afectados (campanita + push)
       const equiposNotif = new Set<string>();
       capturas.forEach(c => { if (ids.includes(c.id) && c.equipo) equiposNotif.add(c.equipo.id); });
-      if (equiposNotif.size > 0) {
-        await supabase.from("notificaciones").insert(
-          Array.from(equiposNotif).map(eid => ({
-            equipo_id: eid,
-            tipo: "exito_captura",
-            titulo: "¡Capturas publicadas en el leaderboard!",
-            mensaje: "El juez autorizó la actualización del leaderboard. Revisa tu posición.",
-          }))
-        );
-      }
+      const fallidos = await notificarEquipos(Array.from(equiposNotif).map(equipoId => ({
+        equipoId,
+        tipo: "exito_captura",
+        titulo: "¡Capturas publicadas en el leaderboard!",
+        mensaje: "El juez autorizó la actualización del leaderboard. Revisa tu posición.",
+      })));
+      if (fallidos > 0) toast.error(`No se pudo avisar a ${fallidos} equipo(s)`);
 
       toast.success(`${ids.length} captura(s) publicada(s) en el leaderboard`);
+
       await fetchData();
     } catch (e: any) {
       toast.error(e.message || "Error al autorizar publicación");
