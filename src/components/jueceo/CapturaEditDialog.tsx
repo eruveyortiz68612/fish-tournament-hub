@@ -88,7 +88,7 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
       const { error } = await supabase.from("capturas").update(update).eq("id", captura.id);
       if (error) throw error;
 
-      await supabase.from("audit_log").insert({
+      await supabase.from("audit_log").insert([{
         accion: "AJUSTAR_CAPTURA_PUBLICADA",
         entidad: "capturas",
         entidad_id: captura.id,
