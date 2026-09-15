@@ -11,15 +11,14 @@ Hoy el leaderboard de Marlín suma puntos de todas las capturas (pesadas y liber
 
 ## Cambios
 
-### 1. Leaderboard de Marlín (por kilos)
-- Solo cuentan capturas de tipo pesaje en báscula, de Marlín Azul, publicadas.
-- Cada equipo se ordena por el **peso en kg de su mejor ejemplar**; la columna deja de decir "puntos" y pasa a decir **kg** (con decimal).
-- Se mantienen visibles todos los equipos inscritos con 0 kg hasta que pesen.
+### 1. Leaderboard de Marlín (por kilos, un renglón por ejemplar)
+- Solo cuentan capturas de pesaje en báscula, de Marlín Azul, publicadas.
+- Cada marlín pesado ocupa su propio lugar, ordenado por **kg** (con decimal). Un mismo equipo puede aparecer varias veces y llevarse más de un lugar.
+- Cada renglón muestra equipo, peso en kg y hora de pesaje; la columna deja de decir "puntos".
+- Los equipos inscritos que aún no pesan aparecen al final con 0 kg, una sola vez.
 - Empate en kg: gana el que pesó primero.
-- El podio muestra kilos en lugar de puntos.
+- El podio muestra los tres ejemplares más pesados, con kilos en lugar de puntos.
 
-### 2. Sección "Otros marlines pesados"
-- Debajo de la tabla principal, una lista con los ejemplares adicionales (2º, 3º… de cada equipo) ordenados por peso, indicando equipo, peso y hora. Sirve como referencia para los premios alternos.
 
 ### 3. Catch & release fuera del leaderboard
 - Las capturas liberadas dejan de aparecer y de sumar en el leaderboard principal.
