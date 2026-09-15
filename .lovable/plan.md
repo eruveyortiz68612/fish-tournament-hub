@@ -3,7 +3,7 @@
 Hoy el leaderboard de Marlín suma puntos de todas las capturas (pesadas y liberadas) en una sola tabla. Así lo entendí de tu mecánica:
 
 - El leaderboard principal es **solo de marlines pesados en báscula** y se ordena por **kilos**, no por puntos.
-- Cada equipo compite con su **marlín más pesado**. Si presenta más de uno, el segundo (y siguientes) aparecen **debajo de la tabla principal**, y pueden ganar premios adicionales.
+- Cada **marlín pesado** es un renglón del leaderboard: un equipo puede presentar varios y ocupar, por ejemplo, 1º y 2º lugar.
 - El peso lo captura el **juez manualmente** en báscula, junto con largo y ancho.
 - **Especies varias** también es por mayor peso en kg, capturado por el juez en báscula.
 - Los **puntos son solo de catch & release** y no se suman en el leaderboard: se usan únicamente dentro de la sección de pollas de C&R, con su propio ranking por polla.
