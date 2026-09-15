@@ -762,7 +762,13 @@ const Leaderboard = () => {
                               {equipo.nombre}
                             </p>
                             {!sinPuntos && getRankBadge(index)}
+                            {esMarlinTorneo && !sinPuntos && equipo.primera_hora && (
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                Pesado {new Date(equipo.primera_hora).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                              </Badge>
+                            )}
                             {sinPuntos && (
+
                               <Badge variant="outline" className="text-[10px] text-muted-foreground">
                                 Sin capturas aún
                               </Badge>
