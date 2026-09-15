@@ -23,8 +23,8 @@
 ## 4. Hora y fecha de captura manual
 
 - Hoy la app no guarda la hora de captura cuando el equipo registra desde el celular; solo se toma de los datos del archivo cuando existen.
-- Nuevo comportamiento: la app intenta tomar la hora del video o la foto; si no la encuentra, usa la hora del momento del envío y muestra un campo de fecha y hora que el equipo puede ajustar.
-- El juez puede corregir esa hora al validar (importante porque los empates se deciden por hora).
+- Nuevo comportamiento: la app toma la hora del video o la foto; si no la encuentra, usa automáticamente la hora del reloj del teléfono al momento de registrar. El equipo nunca puede escribir ni cambiar esa hora; solo la ve.
+- Únicamente el juez puede corregir la hora al validar (importante porque los empates se deciden por hora), dejando motivo en la bitácora.
 
 ## 5. Que sí lleguen los avisos del juez
 
@@ -37,7 +37,7 @@
 
 - `MarlinLeaderboardPreview.tsx`: agregar diálogo de despublicar (mismo patrón que `LeaderboardPreview.tsx`), edición en línea de capturas publicadas y registro en `audit_log`.
 - `CapturaReview.tsx`: modo edición para capturas en estado `PUBLICADO`; campo de `hora_captura`; motivo obligatorio guardado en `comentario_juez` + `audit_log`.
-- `RegistrarCaptura.tsx`: setear `hora_captura` (EXIF del primer archivo o `now()`), con control de fecha/hora editable en el formulario.
+- `RegistrarCaptura.tsx`: setear `hora_captura` automáticamente (EXIF del primer archivo o el reloj del dispositivo al enviar), mostrado solo como texto, sin campo editable.
 - Nueva utilidad compartida `src/lib/notificarEquipo.ts`: inserta en `notificaciones` para el equipo y llama a la función `enviar-aviso-push` para los `push_subscriptions` de los integrantes; se usa en aprobación, autorización, rechazo, despublicación y ajuste.
 - `enviar-aviso-push`: aceptar envío dirigido a un equipo (lista de `user_id`) además del flujo actual de avisos.
 - Subida posterior de archivos: reutilizar `MultiMediaUploader` dentro de `CapturaMediaGallery`, insertando en `captura_media` (ya permite varios archivos por captura).
