@@ -305,7 +305,11 @@ export function CapturaManualDialog({
 
       if (isMarlinPesaje) {
         insertPayload.peso_kg = pesoMarlinKg;
+        insertPayload.puntos = 0; // el leaderboard de Marlín es por kg, no por puntos
+        insertPayload.largo_cm = parseFloat(formData.largo_cm) || null;
+        insertPayload.contorno_cm = parseFloat(formData.contorno_cm) || null;
       }
+
 
       if (isSabalo && formData.tipo === "PESAJE") {
         const largo = parseFloat(formData.largo_cm) || 0;
@@ -617,9 +621,36 @@ export function CapturaManualDialog({
                   />
                 </div>
               </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Largo (cm)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={formData.largo_cm}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, largo_cm: e.target.value }))
+                    }
+                    placeholder="cm"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Ancho (cm)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={formData.contorno_cm}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, contorno_cm: e.target.value }))
+                    }
+                    placeholder="cm"
+                  />
+                </div>
+              </div>
               <p className="text-xs text-muted-foreground">
-                Categoría Marlín Azul: gana por mayor peso (kg). Talla mínima 99".
+                Categoría Marlín Azul: gana por mayor peso (kg), sin puntos. Talla mínima 99".
               </p>
+
             </>
           )}
 
@@ -637,20 +668,23 @@ export function CapturaManualDialog({
             </div>
           )}
 
-          {/* Puntos */}
-          <div className="space-y-2">
-            <Label>Puntos *</Label>
-            <Input
-              type="number"
-              value={formData.puntos}
-              onChange={(e) =>
-                setFormData((p) => ({ ...p, puntos: e.target.value }))
-              }
-            />
-            <p className="text-xs text-muted-foreground">
-              Calculado automáticamente. Puedes ajustarlo si es necesario.
-            </p>
-          </div>
+          {/* Puntos — no aplican en pesaje de Marlín (ranking por kg) */}
+          {!(formData.tipo === "PESAJE" && !isJunior && !isSabalo) && (
+            <div className="space-y-2">
+              <Label>Puntos *</Label>
+              <Input
+                type="number"
+                value={formData.puntos}
+                onChange={(e) =>
+                  setFormData((p) => ({ ...p, puntos: e.target.value }))
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                Calculado automáticamente. Puedes ajustarlo si es necesario.
+              </p>
+            </div>
+          )}
+
 
           {/* Media opcional */}
           <div className="space-y-2">

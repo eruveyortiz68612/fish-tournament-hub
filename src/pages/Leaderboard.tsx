@@ -228,7 +228,68 @@ const Leaderboard = () => {
     }
     
     if (data) {
-      if (isJunior) {
+      const modalidadTorneo = (currentTorneo?.modalidad || '').toUpperCase();
+      const esMarlinAzul = (especie: string | null | undefined) => {
+        const e = (especie || '').toLowerCase();
+        return e.includes('marlin azul') || e.includes('marlín azul') || e.includes('blue marlin');
+      };
+
+      if (modalidadTorneo === 'MARLIN') {
+        // Marlín 2026: el leaderboard es POR EJEMPLAR pesado en báscula (kg).
+        // Un equipo puede presentar varios marlines y ocupar varios lugares.
+        // Las liberaciones (C&R) NO aparecen aquí: solo cuentan para su polla.
+        const pesados = (data as any[])
+          .filter((c: any) => c.equipo && c.tipo === 'PESAJE' && esMarlinAzul(c.especie))
+          .map((c: any) => {
+            const kg = c.peso_kg != null
+              ? Number(c.peso_kg)
+              : (c.peso_lb != null ? Number(c.peso_lb) / 2.20462 : 0);
+            return {
+              id: c.id,
+              equipo_id: c.equipo.id,
+              nombre: c.equipo.nombre,
+              capitan: c.equipo.capitan,
+              logo_url: c.equipo.logo_url,
+              peso_kg: Number.isFinite(kg) ? kg : 0,
+              puntos: Number.isFinite(kg) ? kg : 0, // usado por la UI como valor de ranking
+              capturas: 1,
+              es_ejemplar: true,
+              primera_hora: (c.hora_captura || c.created_at) as string | null,
+            };
+          })
+          .filter((r: any) => r.peso_kg > 0)
+          .sort((a: any, b: any) => {
+            if (b.peso_kg !== a.peso_kg) return b.peso_kg - a.peso_kg;
+            if (!a.primera_hora) return 1;
+            if (!b.primera_hora) return -1;
+            return a.primera_hora.localeCompare(b.primera_hora);
+          });
+
+        // Equipos inscritos sin marlín pesado: aparecen una sola vez al final con 0 kg
+        const conPesaje = new Set(pesados.map((r: any) => r.equipo_id));
+        const { data: inscritos } = await supabase
+          .rpc("get_torneo_equipos_inscritos", { p_torneo_id: selectedTorneo });
+        const sinPesaje = (inscritos || [])
+          .filter((eq: any) => eq && !conPesaje.has(eq.id))
+          .map((eq: any) => ({
+            id: `equipo:${eq.id}`,
+            equipo_id: eq.id,
+            nombre: eq.nombre,
+            capitan: eq.capitan,
+            logo_url: eq.logo_url,
+            peso_kg: 0,
+            puntos: 0,
+            capturas: 0,
+            es_ejemplar: false,
+            primera_hora: null as string | null,
+          }))
+          .sort((a: any, b: any) => a.nombre.localeCompare(b.nombre));
+
+        const marlinArray = [...pesados, ...sinPesaje];
+        setEquipos(marlinArray);
+        await cacheLeaderboardData(selectedTorneo, marlinArray);
+      } else if (isJunior) {
+
         // Group by participante_id (fallback: by equipo if no participante_id)
         const partGroups = new Map<string, any>();
 
@@ -275,7 +336,7 @@ const Leaderboard = () => {
         // Agrupar por equipo y sumar puntos
         const equiposMap = new Map();
         const modalidadActual = (currentTorneo?.modalidad || '').toUpperCase();
-        const preSeedInscritos = modalidadActual === 'SABALO' || modalidadActual === 'MARLIN';
+        const preSeedInscritos = modalidadActual === 'SABALO';
 
         // Pre-seed con TODOS los equipos inscritos (incluso sin capturas)
         if (preSeedInscritos) {
@@ -360,7 +421,7 @@ const Leaderboard = () => {
     const { data } = await supabase
       .from("capturas")
       .select("*")
-      .eq("equipo_id", equipo.id)
+      .eq("equipo_id", equipo.equipo_id || equipo.id)
       .eq("torneo_id", selectedTorneo)
       .eq("estado", "PUBLICADO")
       .order("created_at", { ascending: false });
@@ -385,6 +446,12 @@ const Leaderboard = () => {
   const filteredEquipos = (isJuniorTorneo && modalidadFilter !== 'todos')
     ? equipos.filter(eq => inscripcionesMap.get(eq.equipo_id || eq.id) === modalidadFilter.toLowerCase())
     : equipos;
+  const esMarlinTorneo = (currentTorneoObj?.modalidad || '').toUpperCase() === 'MARLIN';
+  const formatValor = (valor: number | null | undefined) =>
+    esMarlinTorneo
+      ? (Number(valor) || 0).toFixed(1)
+      : formatPuntos(valor, currentTorneoObj?.modalidad);
+
 
   return (
     <Layout>
@@ -551,7 +618,7 @@ const Leaderboard = () => {
                           {eq.nombre}
                         </p>
                         <p className={`${isFirst ? 'text-sm' : 'text-xs'} text-muted-foreground`}>{eq.capitan}</p>
-                        <p className={`${isFirst ? 'text-3xl' : 'text-2xl'} font-bold text-primary mt-1`}>{formatPuntos(eq.puntos, currentTorneoObj?.modalidad)}</p>
+                        <p className={`${isFirst ? 'text-3xl' : 'text-2xl'} font-bold text-primary mt-1`}>{formatValor(eq.puntos)}{esMarlinTorneo ? ' kg' : ''}</p>
                         {rank === 1 && <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>}
                         {rank === 2 && <Badge variant="secondary" className="mt-1">2º Lugar</Badge>}
                         {rank === 3 && <Badge variant="outline" className="mt-1">3º Lugar</Badge>}
@@ -586,7 +653,7 @@ const Leaderboard = () => {
                 <div className="mt-4 text-center">
                   <p className="font-semibold text-sm truncate max-w-[120px]">{filteredEquipos[1]?.nombre}</p>
                   <p className="text-xs text-muted-foreground">{filteredEquipos[1]?.capitan}</p>
-                  <p className="text-2xl font-bold text-primary mt-1">{formatPuntos(filteredEquipos[1]?.puntos, currentTorneoObj?.modalidad)}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{formatValor(filteredEquipos[1]?.puntos)}{esMarlinTorneo ? ' kg' : ''}</p>
                   <Badge variant="secondary" className="mt-1">2º Lugar</Badge>
                 </div>
               </div>
@@ -611,7 +678,7 @@ const Leaderboard = () => {
                 <div className="mt-4 text-center">
                   <p className="font-bold text-base truncate max-w-[140px]">{filteredEquipos[0]?.nombre}</p>
                   <p className="text-sm text-muted-foreground">{filteredEquipos[0]?.capitan}</p>
-                  <p className="text-3xl font-bold text-primary mt-1">{formatPuntos(filteredEquipos[0]?.puntos, currentTorneoObj?.modalidad)}</p>
+                  <p className="text-3xl font-bold text-primary mt-1">{formatValor(filteredEquipos[0]?.puntos)}{esMarlinTorneo ? ' kg' : ''}</p>
                   <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>
                 </div>
               </div>
@@ -636,7 +703,7 @@ const Leaderboard = () => {
                 <div className="mt-4 text-center">
                   <p className="font-semibold text-sm truncate max-w-[120px]">{filteredEquipos[2]?.nombre}</p>
                   <p className="text-xs text-muted-foreground">{filteredEquipos[2]?.capitan}</p>
-                  <p className="text-2xl font-bold text-primary mt-1">{formatPuntos(filteredEquipos[2]?.puntos, currentTorneoObj?.modalidad)}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{formatValor(filteredEquipos[2]?.puntos)}{esMarlinTorneo ? ' kg' : ''}</p>
                   <Badge variant="outline" className="mt-1">3º Lugar</Badge>
                 </div>
               </div>
@@ -651,7 +718,10 @@ const Leaderboard = () => {
                 Clasificación General
               </CardTitle>
               <CardDescription>
-                Puntos totales por equipo
+                {esMarlinTorneo
+                  ? 'Marlines azules pesados en báscula, ordenados por kilos'
+                  : 'Puntos totales por equipo'}
+
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -692,7 +762,13 @@ const Leaderboard = () => {
                               {equipo.nombre}
                             </p>
                             {!sinPuntos && getRankBadge(index)}
+                            {esMarlinTorneo && !sinPuntos && equipo.primera_hora && (
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                Pesado {new Date(equipo.primera_hora).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                              </Badge>
+                            )}
                             {sinPuntos && (
+
                               <Badge variant="outline" className="text-[10px] text-muted-foreground">
                                 Sin capturas aún
                               </Badge>
@@ -701,13 +777,14 @@ const Leaderboard = () => {
                           <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
                         </div>
 
-                        {/* Stats - solo puntos */}
+                        {/* Stats */}
                         <div className="text-right">
                           <p className={`text-2xl font-bold ${sinPuntos ? "text-muted-foreground" : "text-primary"}`}>
-                            {formatPuntos(equipo.puntos, currentTorneoObj?.modalidad)}
+                            {formatValor(equipo.puntos)}
                           </p>
-                          <p className="text-xs text-muted-foreground">puntos</p>
+                          <p className="text-xs text-muted-foreground">{esMarlinTorneo ? "kg" : "puntos"}</p>
                         </div>
+
                       </div>
                     );
                   })}

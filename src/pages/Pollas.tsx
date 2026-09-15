@@ -308,7 +308,7 @@ const Pollas = () => {
   ) => {
     const { data: capturas } = await supabase
       .from("capturas")
-      .select("equipo_id, especie, puntos, peso_kg, peso_lb, hora_captura, updated_at, estado")
+      .select("equipo_id, especie, tipo, puntos, peso_kg, peso_lb, hora_captura, updated_at, estado")
       .eq("torneo_id", torneo.id)
       .eq("estado", "PUBLICADO");
 
@@ -339,8 +339,13 @@ const Pollas = () => {
         }
         if (equiposMap.has(equipo.id)) return;
         const capturasEquipo = (capturas || []).filter(c =>
-          c.equipo_id === equipo.id && speciesFilter(c.especie)
+          c.equipo_id === equipo.id &&
+          speciesFilter(c.especie) &&
+          // Pollas por peso: solo ejemplares pesados en báscula.
+          // Pollas por puntos (C&R): solo liberaciones.
+          (pesoRanking ? c.tipo === "PESAJE" : c.tipo === "LIBERACION")
         );
+
 
         let puntos = 0;
         let primeraHora: string | null = null;
