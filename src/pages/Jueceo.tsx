@@ -545,7 +545,9 @@ const Jueceo = () => {
               <CapturaMediaGallery
                 capturaId={selectedCaptura.id}
                 primaryMediaUrl={selectedCaptura.media_url}
+                allowUpload
               />
+
 
               <div className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4 bg-muted/50 rounded-lg">
                 <div>

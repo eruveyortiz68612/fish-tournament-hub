@@ -235,7 +235,9 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       <CapturaMediaGallery 
         capturaId={captura.id} 
         primaryMediaUrl={captura.media_url} 
+        allowUpload
       />
+
 
       {/* Información del equipo */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4 bg-muted/50 rounded-lg">
