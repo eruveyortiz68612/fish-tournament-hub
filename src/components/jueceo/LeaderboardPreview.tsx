@@ -11,6 +11,7 @@ import {
   Trophy, RefreshCw, CheckCircle2, ChevronUp, ChevronDown, Minus, Sparkles, AlertTriangle, Undo2,
 } from "lucide-react";
 import { MarlinLeaderboardPreview } from "@/components/jueceo/MarlinLeaderboardPreview";
+import { notificarEquipos } from "@/lib/notificarEquipo";
 
 interface Props {
   torneoId: string;
