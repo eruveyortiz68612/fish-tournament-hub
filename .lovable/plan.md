@@ -19,8 +19,8 @@ Hoy el leaderboard de Marlín suma puntos de todas las capturas (pesadas y liber
 - Empate en kg: gana el que pesó primero.
 - El podio muestra los tres ejemplares más pesados, con kilos en lugar de puntos.
 
+### 2. Catch & release fuera del leaderboard
 
-### 3. Catch & release fuera del leaderboard
 - Las capturas liberadas dejan de aparecer y de sumar en el leaderboard principal.
 - Su ranking por puntos se mantiene únicamente dentro de la polla de catch & release, como ya está diseñada.
 
