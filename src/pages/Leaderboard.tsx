@@ -228,7 +228,68 @@ const Leaderboard = () => {
     }
     
     if (data) {
-      if (isJunior) {
+      const modalidadTorneo = (currentTorneo?.modalidad || '').toUpperCase();
+      const esMarlinAzul = (especie: string | null | undefined) => {
+        const e = (especie || '').toLowerCase();
+        return e.includes('marlin azul') || e.includes('marlín azul') || e.includes('blue marlin');
+      };
+
+      if (modalidadTorneo === 'MARLIN') {
+        // Marlín 2026: el leaderboard es POR EJEMPLAR pesado en báscula (kg).
+        // Un equipo puede presentar varios marlines y ocupar varios lugares.
+        // Las liberaciones (C&R) NO aparecen aquí: solo cuentan para su polla.
+        const pesados = (data as any[])
+          .filter((c: any) => c.equipo && c.tipo === 'PESAJE' && esMarlinAzul(c.especie))
+          .map((c: any) => {
+            const kg = c.peso_kg != null
+              ? Number(c.peso_kg)
+              : (c.peso_lb != null ? Number(c.peso_lb) / 2.20462 : 0);
+            return {
+              id: c.id,
+              equipo_id: c.equipo.id,
+              nombre: c.equipo.nombre,
+              capitan: c.equipo.capitan,
+              logo_url: c.equipo.logo_url,
+              peso_kg: Number.isFinite(kg) ? kg : 0,
+              puntos: Number.isFinite(kg) ? kg : 0, // usado por la UI como valor de ranking
+              capturas: 1,
+              es_ejemplar: true,
+              primera_hora: (c.hora_captura || c.created_at) as string | null,
+            };
+          })
+          .filter((r: any) => r.peso_kg > 0)
+          .sort((a: any, b: any) => {
+            if (b.peso_kg !== a.peso_kg) return b.peso_kg - a.peso_kg;
+            if (!a.primera_hora) return 1;
+            if (!b.primera_hora) return -1;
+            return a.primera_hora.localeCompare(b.primera_hora);
+          });
+
+        // Equipos inscritos sin marlín pesado: aparecen una sola vez al final con 0 kg
+        const conPesaje = new Set(pesados.map((r: any) => r.equipo_id));
+        const { data: inscritos } = await supabase
+          .rpc("get_torneo_equipos_inscritos", { p_torneo_id: selectedTorneo });
+        const sinPesaje = (inscritos || [])
+          .filter((eq: any) => eq && !conPesaje.has(eq.id))
+          .map((eq: any) => ({
+            id: `equipo:${eq.id}`,
+            equipo_id: eq.id,
+            nombre: eq.nombre,
+            capitan: eq.capitan,
+            logo_url: eq.logo_url,
+            peso_kg: 0,
+            puntos: 0,
+            capturas: 0,
+            es_ejemplar: false,
+            primera_hora: null as string | null,
+          }))
+          .sort((a: any, b: any) => a.nombre.localeCompare(b.nombre));
+
+        const marlinArray = [...pesados, ...sinPesaje];
+        setEquipos(marlinArray);
+        await cacheLeaderboardData(selectedTorneo, marlinArray);
+      } else if (isJunior) {
+
         // Group by participante_id (fallback: by equipo if no participante_id)
         const partGroups = new Map<string, any>();
 
