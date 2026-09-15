@@ -104,8 +104,8 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
             hora_captura: captura.hora_captura,
           },
           despues: update,
-        },
-      });
+        } as any,
+      }]);
 
       const detalle = isPesaje
         ? `Nuevo peso registrado: ${numberOrNull(pesoKg) ?? 0} kg.`
