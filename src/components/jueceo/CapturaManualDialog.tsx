@@ -617,9 +617,36 @@ export function CapturaManualDialog({
                   />
                 </div>
               </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Largo (cm)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={formData.largo_cm}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, largo_cm: e.target.value }))
+                    }
+                    placeholder="cm"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Ancho (cm)</Label>
+                  <Input
+                    type="number"
+                    step="0.1"
+                    value={formData.contorno_cm}
+                    onChange={(e) =>
+                      setFormData((p) => ({ ...p, contorno_cm: e.target.value }))
+                    }
+                    placeholder="cm"
+                  />
+                </div>
+              </div>
               <p className="text-xs text-muted-foreground">
-                Categoría Marlín Azul: gana por mayor peso (kg). Talla mínima 99".
+                Categoría Marlín Azul: gana por mayor peso (kg), sin puntos. Talla mínima 99".
               </p>
+
             </>
           )}
 
