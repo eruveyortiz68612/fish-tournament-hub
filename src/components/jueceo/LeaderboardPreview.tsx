@@ -10,10 +10,12 @@ import { toast } from "sonner";
 import {
   Trophy, RefreshCw, CheckCircle2, ChevronUp, ChevronDown, Minus, Sparkles, AlertTriangle, Undo2,
 } from "lucide-react";
+import { MarlinLeaderboardPreview } from "@/components/jueceo/MarlinLeaderboardPreview";
 
 interface Props {
   torneoId: string;
   isJuez: boolean;
+  modalidad?: string;
 }
 
 type CapturaRow = {
@@ -57,7 +59,8 @@ function buildRanking(capturas: CapturaRow[]): RankRow[] {
         pendientes_ids: [],
       });
     }
-    const row = map.get(id)!;
+    const row = map.get(id);
+    if (!row) continue;
     row.puntos += c.puntos || 0;
     row.capturas += 1;
     row.capturas_ids.push(c.id);
@@ -73,7 +76,14 @@ function buildRanking(capturas: CapturaRow[]): RankRow[] {
   });
 }
 
-export function LeaderboardPreview({ torneoId, isJuez }: Props) {
+export function LeaderboardPreview({ torneoId, isJuez, modalidad }: Props) {
+  if (modalidad === "MARLIN") {
+    return <MarlinLeaderboardPreview torneoId={torneoId} isJuez={isJuez} />;
+  }
+  return <StandardLeaderboardPreview torneoId={torneoId} isJuez={isJuez} />;
+}
+
+function StandardLeaderboardPreview({ torneoId, isJuez }: Omit<Props, "modalidad">) {
   const [capturas, setCapturas] = useState<CapturaRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
