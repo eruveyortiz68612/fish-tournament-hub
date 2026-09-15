@@ -11,6 +11,7 @@ import { TeamAvatar } from "@/components/leaderboard/TeamAvatar";
 import { Button } from "@/components/ui/button";
 import { MejorarPollasModal } from "@/components/equipo/MejorarPollasModal";
 import { fetchTorneoVigente } from "@/lib/testMode";
+import { isEspecieVarias, isMarlinAzul } from "@/lib/marlinRanking";
 
 // ===== Tipos =====
 
@@ -83,15 +84,6 @@ interface SabaloPollaLeaderboard {
 
 // ===== Filtros de especies para Marlín 2026 =====
 
-// Marlín Azul: única especie válida para categoría por peso (pollas Mini/Media/Master/Mamastrosa).
-const MARLIN_AZUL_SPECIES = ["marlin azul", "marlín azul", "blue marlin"];
-// Especies Varias: Atún, Dorado, Wahoo — mayor peso, no acumulable.
-const ESPECIES_VARIAS_SPECIES = [
-  "atun", "atún", "tuna", "yellowfin", "aleta amarilla", "aleta azul",
-  "dorado", "mahi", "mahi-mahi",
-  "wahoo", "peto",
-];
-
 const getSpeciesFilter = (pollaNombre: string): (especie: string) => boolean => {
   const nombreLower = pollaNombre.toLowerCase();
   // Pollas Marlín Azul (Mini / Media / Master / Mamastrosa) o legacy "Billfish"
@@ -104,17 +96,11 @@ const getSpeciesFilter = (pollaNombre: string): (especie: string) => boolean => 
     nombreLower.includes("marlín azul") ||
     nombreLower.includes("marlin azul")
   ) {
-    return (especie: string) => {
-      const e = especie.toLowerCase();
-      return MARLIN_AZUL_SPECIES.some(m => e.includes(m));
-    };
+    return isMarlinAzul;
   }
   // Especies Varias (Atún, Dorado, Wahoo)
   if (nombreLower.includes("especies") || nombreLower.includes("varias")) {
-    return (especie: string) => {
-      const e = especie.toLowerCase();
-      return ESPECIES_VARIAS_SPECIES.some(s => e.includes(s));
-    };
+    return isEspecieVarias;
   }
   return () => true;
 };

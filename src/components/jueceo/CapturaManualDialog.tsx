@@ -30,6 +30,7 @@ import {
   medidasSabaloFueraDeRango,
   KG_TO_LB,
 } from "@/lib/sabaloWeight";
+import { getMarlinReleasePoints, normalizeMarlinSpecies } from "@/lib/marlinRanking";
 
 interface CapturaManualDialogProps {
   open: boolean;
@@ -61,12 +62,7 @@ const calcularPuntosManual = (
   }
   // MARLIN 2026
   if (tipo === "LIBERACION") {
-    let puntos = 0;
-    const e = especie.toLowerCase();
-    if (e.includes("marlin azul") || e.includes("marlín azul")) puntos = 300;
-    else if (e.includes("pez vela") || e.includes("sailfish")) puntos = 100;
-    if (tag) puntos += 10;
-    return puntos;
+    return getMarlinReleasePoints(especie, tag);
   }
   // PESAJE MARLIN: sin puntos, ranking por peso
   return 0;
@@ -286,7 +282,7 @@ export function CapturaManualDialog({
       const insertPayload: any = {
         equipo_id: equipoIdFinal,
         torneo_id: torneo.id,
-        especie: formData.especie,
+        especie: !isJunior && !isSabalo ? normalizeMarlinSpecies(formData.especie) : formData.especie,
         tipo: formData.tipo,
         // MARLIN pesaje 2026: el input "peso_lb" del form contiene kg → NO
         // guardar peso_lb; usar peso_kg abajo. Para JUNIOR / LIBERACION queda null.
@@ -485,13 +481,21 @@ export function CapturaManualDialog({
             ) : isSabalo ? (
               <Input value="Sábalo" disabled />
             ) : (
-              <Input
+              <Select
                 value={formData.especie}
-                onChange={(e) =>
-                  setFormData((p) => ({ ...p, especie: e.target.value }))
+                onValueChange={(value) =>
+                  setFormData((p) => ({ ...p, especie: value }))
                 }
-                placeholder="Ej. Marlin azul"
-              />
+              >
+                <SelectTrigger><SelectValue placeholder="Seleccionar especie" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Marlín Azul">Marlín Azul</SelectItem>
+                  <SelectItem value="Pez Vela">Pez Vela</SelectItem>
+                  <SelectItem value="Atún Aleta Amarilla">Atún Aleta Amarilla</SelectItem>
+                  <SelectItem value="Dorado">Dorado</SelectItem>
+                  <SelectItem value="Wahoo">Wahoo</SelectItem>
+                </SelectContent>
+              </Select>
             )}
           </div>
 

@@ -438,7 +438,11 @@ const Jueceo = () => {
 
           <TabsContent value="preview">
             {selectedTorneoId && selectedTorneoId !== "todos" ? (
-              <LeaderboardPreview torneoId={selectedTorneoId} isJuez={isJuez} />
+              <LeaderboardPreview
+                torneoId={selectedTorneoId}
+                modalidad={getTorneo(selectedTorneoId)?.modalidad}
+                isJuez={isJuez}
+              />
             ) : (
               <Card><CardContent className="py-12 text-center text-muted-foreground">Selecciona un torneo activo.</CardContent></Card>
             )}
