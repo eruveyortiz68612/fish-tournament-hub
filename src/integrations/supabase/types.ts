@@ -2005,6 +2005,10 @@ export type Database = {
         }
         Returns: number
       }
+      participa_en_torneo: {
+        Args: { _torneo_id: string; _user_id: string }
+        Returns: boolean
+      }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {
@@ -2013,6 +2017,7 @@ export type Database = {
           read_ct: number
         }[]
       }
+      torneo_acepta_capturas: { Args: { _torneo_id: string }; Returns: boolean }
     }
     Enums: {
       app_role:
