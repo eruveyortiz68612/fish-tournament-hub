@@ -362,6 +362,10 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
         </div>
       )}
 
+      {uploadControl}
+
+
+
       {/* Fullscreen dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-4xl">
