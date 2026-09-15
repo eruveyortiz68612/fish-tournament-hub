@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Trophy, CheckCircle, XCircle, Clock, ChevronRight, Award, Weight, Ruler, User, Plus, Eye } from "lucide-react";
 import { formatPuntos } from "@/lib/sabaloWeight";
 import { isTestMode, getTestTorneoId } from "@/lib/testMode";
+import { getMarlinPesoKg } from "@/lib/marlinRanking";
 
 
 const Jueceo = () => {
@@ -191,7 +192,8 @@ const Jueceo = () => {
           capturas: [],
         });
       }
-      grupos.get(key)!.capturas.push(c);
+      const grupo = grupos.get(key);
+      if (grupo) grupo.capturas.push(c);
     });
 
     let gruposArr = Array.from(grupos.entries()).map(([key, g]) => {
@@ -211,6 +213,7 @@ const Jueceo = () => {
           {gruposArr.map((g) => {
             const equipoNombre = getEquipo(g.equipoId)?.nombre || "—";
             const participanteData = getParticipante(g.participanteId);
+            const isMarlinGroup = getTorneo(g.capturas[0]?.torneo_id)?.modalidad === "MARLIN";
             const tituloPrincipal = participanteData?.nombre || equipoNombre;
             const subtitulo = participanteData?.nombre ? equipoNombre : "Sin participante asignado";
             return (
@@ -226,7 +229,7 @@ const Jueceo = () => {
                       <Badge variant="secondary">
                         {g.capturas.length} {g.capturas.length === 1 ? "captura" : "capturas"}
                       </Badge>
-                      {tab === "aprobadas" && (
+                      {tab === "aprobadas" && !isMarlinGroup && (
                         <Badge className="bg-primary text-primary-foreground">
                           {formatPuntos(g.totalPuntos, getTorneo(g.capturas[0]?.torneo_id)?.modalidad)} pts
                         </Badge>
@@ -241,7 +244,7 @@ const Jueceo = () => {
                         <TableHead>Especie</TableHead>
                         <TableHead>Tipo</TableHead>
                         <TableHead className="hidden md:table-cell">Fecha y hora</TableHead>
-                        <TableHead className="text-right">Puntos</TableHead>
+                        <TableHead className="text-right">Resultado</TableHead>
                         <TableHead className="w-8"></TableHead>
                       </TableRow>
                     </TableHeader>
@@ -260,7 +263,11 @@ const Jueceo = () => {
                             {formatFecha(captura.created_at)}
                           </TableCell>
                           <TableCell className="text-right">
-                            <span className="font-semibold text-primary">{formatPuntos(captura.puntos, getTorneo(captura.torneo_id)?.modalidad)} pts</span>
+                            <span className="font-semibold text-primary">
+                              {isMarlinGroup && captura.tipo === "PESAJE"
+                                ? `${getMarlinPesoKg(captura).toFixed(1)} kg`
+                                : `${formatPuntos(captura.puntos, getTorneo(captura.torneo_id)?.modalidad)} pts`}
+                            </span>
                           </TableCell>
                           <TableCell>
                             <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -301,7 +308,7 @@ const Jueceo = () => {
               <TableHead className="hidden lg:table-cell">Participante</TableHead>
               <TableHead className="hidden md:table-cell">Fecha y hora</TableHead>
               <TableHead className="text-right">
-                {tab === "rechazadas" ? "Motivo" : "Puntos"}
+                {tab === "rechazadas" ? "Motivo" : "Resultado"}
               </TableHead>
               <TableHead className="w-8"></TableHead>
             </TableRow>
@@ -333,7 +340,11 @@ const Jueceo = () => {
                       {captura.motivo_rechazo && captura.motivo_rechazo.length > 30 ? "…" : ""}
                     </span>
                   ) : (
-                    <span className="font-semibold text-primary">{formatPuntos(captura.puntos, getTorneo(captura.torneo_id)?.modalidad)} pts</span>
+                    <span className="font-semibold text-primary">
+                      {getTorneo(captura.torneo_id)?.modalidad === "MARLIN" && captura.tipo === "PESAJE"
+                        ? `${getMarlinPesoKg(captura).toFixed(1)} kg`
+                        : `${formatPuntos(captura.puntos, getTorneo(captura.torneo_id)?.modalidad)} pts`}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>

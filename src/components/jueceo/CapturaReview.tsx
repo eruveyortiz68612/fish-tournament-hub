@@ -281,6 +281,13 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
             <div className="flex items-center gap-2">
               <Ruler className="h-4 w-4 text-muted-foreground" />
               <div>
+                <p className="text-xs text-muted-foreground">Largo / Ancho</p>
+                <p className="font-semibold">{captura.largo_cm ?? "-"} cm / {captura.contorno_cm ?? "-"} cm</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Ruler className="h-4 w-4 text-muted-foreground" />
+              <div>
                 <p className="text-xs text-muted-foreground">Longitud</p>
                 <p className="font-semibold">{captura.longitud_in ? `${captura.longitud_in}"` : "-"}</p>
               </div>
@@ -380,7 +387,9 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
             </DialogTitle>
             <DialogDescription>
               {action === "PUBLICADO" 
-                ? "Confirma los puntos y publica la captura en el leaderboard."
+                ? captura.tipo === "PESAJE" && !isSabalo
+                  ? "Confirma las medidas y envía la captura a autorización."
+                  : "Confirma los puntos y envía la captura a autorización."
                 : "Indica el motivo del rechazo de esta captura."
               }
             </DialogDescription>
@@ -517,7 +526,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={loading} variant={action === "PUBLICADO" ? "default" : "destructive"}>
-                  {action === "PUBLICADO" ? "Aprobar y Publicar" : "Rechazar"}
+                  {action === "PUBLICADO" ? "Aprobar para autorización" : "Rechazar"}
                 </Button>
               </DialogFooter>
             </form>
