@@ -20,6 +20,7 @@ import {
   KG_TO_LB,
 } from "@/lib/sabaloWeight";
 import { getMarlinReleasePoints } from "@/lib/marlinRanking";
+import { notificarEquipo } from "@/lib/notificarEquipo";
 
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
