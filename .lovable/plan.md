@@ -23,8 +23,8 @@
 ## 4. Hora y fecha de captura manual
 
 - Hoy la app no guarda la hora de captura cuando el equipo registra desde el celular; solo se toma de los datos del archivo cuando existen.
-- Nuevo comportamiento: la app intenta tomar la hora del video o la foto; si no la encuentra, usa la hora del momento del envío y muestra un campo de fecha y hora que el equipo puede ajustar.
-- El juez puede corregir esa hora al validar (importante porque los empates se deciden por hora).
+- Nuevo comportamiento: la app toma la hora del video o la foto; si no la encuentra, usa automáticamente la hora del reloj del teléfono al momento de registrar. El equipo nunca puede escribir ni cambiar esa hora; solo la ve.
+- Únicamente el juez puede corregir la hora al validar (importante porque los empates se deciden por hora), dejando motivo en la bitácora.
 
 ## 5. Que sí lleguen los avisos del juez
 
