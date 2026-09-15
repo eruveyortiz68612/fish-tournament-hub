@@ -664,20 +664,23 @@ export function CapturaManualDialog({
             </div>
           )}
 
-          {/* Puntos */}
-          <div className="space-y-2">
-            <Label>Puntos *</Label>
-            <Input
-              type="number"
-              value={formData.puntos}
-              onChange={(e) =>
-                setFormData((p) => ({ ...p, puntos: e.target.value }))
-              }
-            />
-            <p className="text-xs text-muted-foreground">
-              Calculado automáticamente. Puedes ajustarlo si es necesario.
-            </p>
-          </div>
+          {/* Puntos — no aplican en pesaje de Marlín (ranking por kg) */}
+          {!(formData.tipo === "PESAJE" && !isJunior && !isSabalo) && (
+            <div className="space-y-2">
+              <Label>Puntos *</Label>
+              <Input
+                type="number"
+                value={formData.puntos}
+                onChange={(e) =>
+                  setFormData((p) => ({ ...p, puntos: e.target.value }))
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                Calculado automáticamente. Puedes ajustarlo si es necesario.
+              </p>
+            </div>
+          )}
+
 
           {/* Media opcional */}
           <div className="space-y-2">
