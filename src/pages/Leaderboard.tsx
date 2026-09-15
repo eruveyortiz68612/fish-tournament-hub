@@ -653,7 +653,7 @@ const Leaderboard = () => {
                 <div className="mt-4 text-center">
                   <p className="font-semibold text-sm truncate max-w-[120px]">{filteredEquipos[1]?.nombre}</p>
                   <p className="text-xs text-muted-foreground">{filteredEquipos[1]?.capitan}</p>
-                  <p className="text-2xl font-bold text-primary mt-1">{formatPuntos(filteredEquipos[1]?.puntos, currentTorneoObj?.modalidad)}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{formatValor(filteredEquipos[1]?.puntos)}{esMarlinTorneo ? ' kg' : ''}</p>
                   <Badge variant="secondary" className="mt-1">2º Lugar</Badge>
                 </div>
               </div>
@@ -678,7 +678,7 @@ const Leaderboard = () => {
                 <div className="mt-4 text-center">
                   <p className="font-bold text-base truncate max-w-[140px]">{filteredEquipos[0]?.nombre}</p>
                   <p className="text-sm text-muted-foreground">{filteredEquipos[0]?.capitan}</p>
-                  <p className="text-3xl font-bold text-primary mt-1">{formatPuntos(filteredEquipos[0]?.puntos, currentTorneoObj?.modalidad)}</p>
+                  <p className="text-3xl font-bold text-primary mt-1">{formatValor(filteredEquipos[0]?.puntos)}{esMarlinTorneo ? ' kg' : ''}</p>
                   <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>
                 </div>
               </div>
@@ -703,7 +703,7 @@ const Leaderboard = () => {
                 <div className="mt-4 text-center">
                   <p className="font-semibold text-sm truncate max-w-[120px]">{filteredEquipos[2]?.nombre}</p>
                   <p className="text-xs text-muted-foreground">{filteredEquipos[2]?.capitan}</p>
-                  <p className="text-2xl font-bold text-primary mt-1">{formatPuntos(filteredEquipos[2]?.puntos, currentTorneoObj?.modalidad)}</p>
+                  <p className="text-2xl font-bold text-primary mt-1">{formatValor(filteredEquipos[2]?.puntos)}{esMarlinTorneo ? ' kg' : ''}</p>
                   <Badge variant="outline" className="mt-1">3º Lugar</Badge>
                 </div>
               </div>
