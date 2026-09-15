@@ -43,11 +43,13 @@ serve(async (req) => {
       return json(401, { error: "Usuario no autenticado" });
     }
 
-    const { inscripcionId, pollaIds, line_items } = await req.json();
-    
+    const body = await req.json();
+    const { inscripcionId, line_items } = body;
+    const pollaIds: string[] = Array.from(new Set<string>(body.pollaIds ?? []));
+
     console.log("Upgrade pollas request:", { inscripcionId, pollaIds, line_items });
 
-    if (!inscripcionId || !pollaIds || pollaIds.length === 0 || !line_items || line_items.length === 0) {
+    if (!inscripcionId || pollaIds.length === 0 || !line_items || line_items.length === 0) {
       return json(400, { error: "Datos de upgrade inválidos" });
     }
 
