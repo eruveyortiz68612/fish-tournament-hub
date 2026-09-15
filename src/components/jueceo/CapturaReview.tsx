@@ -20,12 +20,14 @@ import {
   KG_TO_LB,
 } from "@/lib/sabaloWeight";
 import { getMarlinReleasePoints } from "@/lib/marlinRanking";
+import { notificarEquipo } from "@/lib/notificarEquipo";
 
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
   motivo_rechazo: z.string().max(500, "Máximo 500 caracteres").optional().default(""),
   comentario_juez: z.string().max(500, "Máximo 500 caracteres").optional().default(""),
   puntos: z.number().min(0, "Los puntos no pueden ser negativos").max(10000, "Puntos máximo excedido"),
+  hora_captura: z.string().optional().default(""),
   peso_lb: z.number().min(0, "El peso no puede ser negativo").optional().nullable(),
   longitud_in: z.number().min(0, "La longitud no puede ser negativa").optional().nullable(),
 }).refine((data) => {
@@ -90,6 +92,14 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
     return 0;
   };
 
+  const toLocalInput = (iso: string | null | undefined) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
   const form = useForm<ReviewFormData>({
     resolver: zodResolver(reviewSchema),
     defaultValues: {
@@ -97,6 +107,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       motivo_rechazo: "",
       comentario_juez: "",
       puntos: calcularPuntos(captura.peso_lb, captura.longitud_in),
+      hora_captura: toLocalInput(captura.hora_captura || captura.created_at),
       // Para MARLIN pesaje el usuario captura kg; precargamos peso_kg si existe.
       peso_lb: captura.peso_kg != null ? Number(captura.peso_kg) : captura.peso_lb,
       longitud_in: captura.longitud_in,
@@ -117,11 +128,13 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       motivo_rechazo: "",
       comentario_juez: "",
       puntos: puntosCalculados,
+      hora_captura: toLocalInput(captura.hora_captura || captura.created_at),
       peso_lb: captura.peso_kg != null ? Number(captura.peso_kg) : captura.peso_lb,
       longitud_in: captura.longitud_in,
     });
     setDialogOpen(true);
   };
+
 
   const handleCloseDialog = () => {
     setDialogOpen(false);
@@ -160,6 +173,12 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
         updateData.longitud_in = data.longitud_in;
       }
 
+      // El juez puede corregir la hora de captura (define los desempates)
+      if (data.hora_captura) {
+        const d = new Date(data.hora_captura);
+        if (!Number.isNaN(d.getTime())) updateData.hora_captura = d.toISOString();
+      }
+
       const { error } = await supabase
         .from("capturas")
         .update(updateData)
@@ -167,24 +186,28 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
       if (error) throw error;
 
-      // Si fue aprobada, NO se publica todavía: queda en cola pendiente de autorización del juez.
-      // Notificación al equipo: enviada hasta autorización.
-
-      // Si fue rechazada, crear notificación in-app
-      if (data.estado === "RECHAZADO" && data.motivo_rechazo && equipo) {
-        await supabase.from("notificaciones").insert({
-          equipo_id: equipo.id,
-          tipo: "rechazo_captura",
-          titulo: "Captura Rechazada",
-          mensaje: `Tu captura de ${captura.especie} (${captura.tipo}) ha sido rechazada. Motivo: ${data.motivo_rechazo}`,
-        });
-      }
+      // Aviso al equipo (campanita + push): aprobación en cola o rechazo.
+      const errorAviso = data.estado === "RECHAZADO"
+        ? await notificarEquipo({
+            equipoId: equipo?.id,
+            tipo: "rechazo_captura",
+            titulo: "Captura rechazada",
+            mensaje: `Tu captura de ${captura.especie} (${captura.tipo}) fue rechazada. Motivo: ${data.motivo_rechazo}`,
+          })
+        : await notificarEquipo({
+            equipoId: equipo?.id,
+            tipo: "revision_captura",
+            titulo: "Tu captura fue aprobada por el juez",
+            mensaje: `${captura.especie}: el juez la aprobó y quedó en espera de publicarse en el leaderboard.`,
+          });
+      if (errorAviso) toast.error(`No se pudo avisar al equipo: ${errorAviso}`);
 
       toast.success(
         data.estado === "PUBLICADO"
           ? "Captura enviada a la cola de publicación del leaderboard"
           : "Captura rechazada exitosamente"
       );
+
       handleCloseDialog();
       onSuccess();
 
@@ -212,7 +235,9 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       <CapturaMediaGallery 
         capturaId={captura.id} 
         primaryMediaUrl={captura.media_url} 
+        allowUpload
       />
+
 
       {/* Información del equipo */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 p-4 bg-muted/50 rounded-lg">
@@ -480,6 +505,22 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                       </FormItem>
                     )}
                   />}
+                  <FormField
+                    control={form.control}
+                    name="hora_captura"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Fecha y hora de captura</FormLabel>
+                        <FormControl>
+                          <Input type="datetime-local" {...field} value={field.value || ""} />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          La registra la app automáticamente; corrígela solo si es necesario (define los desempates).
+                        </p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
                   <FormField
                     control={form.control}
                     name="comentario_juez"

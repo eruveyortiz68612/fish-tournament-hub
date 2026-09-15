@@ -4,3 +4,10 @@
 - [x] Separar kilos y C&R en jueceo y vista previa.
 - [x] Normalizar datos del torneo de prueba e inscribir tres equipos en pollas.
 - [x] Ejecutar y documentar la prueba interna completa.
+
+## Control del juez y avisos (2026-09-15)
+- [x] Juez puede ajustar capturas ya publicadas (peso, medidas, puntos, hora) con motivo en bitácora
+- [x] Botón "Despublicar" de vuelta en la vista de leaderboard del juez (Marlín y demás modalidades)
+- [x] Avisos al equipo (campanita + push) al aprobar, autorizar, rechazar, despublicar y ajustar
+- [x] Hora de captura automática (archivo o reloj del teléfono); el equipo no puede editarla
+- [x] Equipo y juez pueden agregar fotos/videos adicionales a una captura
