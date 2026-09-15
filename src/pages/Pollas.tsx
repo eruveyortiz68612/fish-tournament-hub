@@ -311,6 +311,8 @@ const Pollas = () => {
       const pesoRanking = isPesoPolla(polla.nombre);
       const equiposMap = new Map<string, TeamRanking & { primeraHora?: string | null }>();
       const inscritosMap = new Map<string, EquipoInscrito>();
+      // Pollas por peso: una fila por ejemplar pesado (igual que el leaderboard general)
+      const filasPeso: (TeamRanking & { primeraHora?: string | null })[] = [];
 
       inscripcionesPolla.forEach(ip => {
         const equipo = ip.inscripcion?.equipo;
@@ -323,7 +325,11 @@ const Pollas = () => {
             logo_url: equipo.logo_url || null,
           });
         }
-        if (equiposMap.has(equipo.id)) return;
+        if (pesoRanking) {
+          if (filasPeso.some(f => f.equipoId === equipo.id)) return;
+        } else if (equiposMap.has(equipo.id)) {
+          return;
+        }
         const capturasEquipo = (capturas || []).filter(c =>
           c.equipo_id === equipo.id &&
           speciesFilter(c.especie) &&
@@ -332,31 +338,27 @@ const Pollas = () => {
           (pesoRanking ? c.tipo === "PESAJE" : c.tipo === "LIBERACION")
         );
 
-
-        let puntos = 0;
-        let primeraHora: string | null = null;
-
         if (pesoRanking) {
-          // Máximo peso_kg del equipo (fallback: peso_lb / 2.20462)
-          let maxKg = 0;
-          capturasEquipo.forEach(c => {
+          // Cada ejemplar pesado es su propia fila
+          capturasEquipo.forEach((c, i) => {
             const kg = c.peso_kg != null
               ? Number(c.peso_kg)
               : c.peso_lb != null
                 ? Number(c.peso_lb) / 2.20462
                 : 0;
-            if (kg > maxKg) {
-              maxKg = kg;
-              primeraHora = c.hora_captura || c.updated_at || null;
-            } else if (kg === maxKg) {
-              const h = c.hora_captura || c.updated_at || null;
-              if (h && (!primeraHora || h < primeraHora)) primeraHora = h;
-            }
+            if (kg <= 0) return;
+            filasPeso.push({
+              rowId: `${equipo.id}-${c.hora_captura || c.updated_at || i}-${kg}`,
+              equipoId: equipo.id,
+              nombre: equipo.nombre || "Equipo",
+              capitan: equipo.capitan || "Sin capitán",
+              logo_url: equipo.logo_url || null,
+              puntos: Math.floor(kg * 10) / 10,
+              capturas: 1,
+              primeraHora: c.hora_captura || c.updated_at || null,
+            });
           });
-          // Mostrar peso con 1 decimal (truncado)
-          puntos = Math.floor(maxKg * 10) / 10;
-        } else {
-          puntos = capturasEquipo.reduce((s, c) => s + (c.puntos || 0), 0);
+          return;
         }
 
         equiposMap.set(equipo.id, {
@@ -364,13 +366,13 @@ const Pollas = () => {
           nombre: equipo.nombre || "Equipo",
           capitan: equipo.capitan || "Sin capitán",
           logo_url: equipo.logo_url || null,
-          puntos,
+          puntos: capturasEquipo.reduce((s, c) => s + (c.puntos || 0), 0),
           capturas: capturasEquipo.length,
-          primeraHora,
+          primeraHora: null,
         });
       });
 
-      const rankings = Array.from(equiposMap.values()).sort((a, b) => {
+      const rankings = (pesoRanking ? filasPeso : Array.from(equiposMap.values())).sort((a, b) => {
         if (b.puntos !== a.puntos) return b.puntos - a.puntos;
         // Desempate: quien presentó primero el ejemplar (menor hora gana)
         if (!a.primeraHora && !b.primeraHora) return 0;
