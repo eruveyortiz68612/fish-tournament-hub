@@ -24,19 +24,20 @@ Hoy el leaderboard de Marlín suma puntos de todas las capturas (pesadas y liber
 - Las capturas liberadas dejan de aparecer y de sumar en el leaderboard principal.
 - Su ranking por puntos se mantiene únicamente dentro de la polla de catch & release, como ya está diseñada.
 
-### 4. Pollas por peso
+### 3. Pollas por peso
 - Mini, Media, Master, Mamastrosa y Especies Varias siguen adjudicándose por mayor peso en báscula (ya funciona así); se verifica que ignoren por completo las liberaciones.
 
-### 5. Captura del juez
+### 4. Captura del juez
 - En el registro manual de pesaje de Marlín el juez ingresa: peso en kg, largo y ancho; en pesaje **no se calculan ni se piden puntos**.
 - En catch & release se conservan los puntos actuales (Marlín Azul 300, Pez Vela 100, bono TAG +10).
 
-### 6. Datos ya registrados
+### 5. Datos ya registrados
 - Las capturas de pesaje existentes conservan su peso; sus puntos dejan de usarse para el leaderboard, así que no se altera ningún dato histórico.
 
 ## Alcance técnico
 
-- `src/pages/Leaderboard.tsx`: para modalidad MARLIN, filtrar `tipo = 'PESAJE'` y especie Marlín Azul, agrupar por equipo tomando `MAX(peso_kg)` en lugar de sumar `puntos`, ordenar por kg y hora, y renderizar la unidad como kg en podio y tabla. Añadir bloque de ejemplares adicionales por equipo.
+- `src/pages/Leaderboard.tsx`: para modalidad MARLIN, filtrar `tipo = 'PESAJE'` y especie Marlín Azul, construir la lista con **un renglón por captura** (no agrupada por equipo), ordenar por `peso_kg` desc y hora asc, y renderizar kg en podio y tabla. Los equipos inscritos sin pesaje se agregan una sola vez al final con 0 kg.
+
 - `src/components/jueceo/CapturaManualDialog.tsx` y la revisión en `src/pages/Jueceo.tsx`: en pesaje Marlín ocultar el campo de puntos (guardar 0) y mostrar peso/largo/ancho.
 - `src/pages/Pollas.tsx`: confirmar que las pollas por peso excluyen capturas liberadas y que la de C&R sigue por puntos.
 - Sin cambios en la base de datos ni en Sábalo/Junior.
