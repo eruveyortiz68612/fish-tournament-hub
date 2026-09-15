@@ -188,10 +188,33 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
     );
   }
 
+  const uploadControl = allowUpload ? (
+    <div className="mt-2">
+      <input
+        ref={uploadInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        accept="image/jpeg,image/jpg,image/png,image/webp,video/mp4,video/quicktime,video/x-m4v,video/webm"
+        onChange={handleExtraUpload}
+      />
+      <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => uploadInputRef.current?.click()}>
+        {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
+        Agregar fotos o videos
+      </Button>
+      <p className="text-xs text-muted-foreground mt-1">
+        Puedes sumar material adicional mientras el torneo siga abierto.
+      </p>
+    </div>
+  ) : null;
+
   if (mediaItems.length === 0) {
     return (
-      <div className="aspect-video bg-muted rounded-lg flex items-center justify-center text-muted-foreground">
-        <p>No hay medios disponibles</p>
+      <div>
+        <div className="aspect-video bg-muted rounded-lg flex items-center justify-center text-muted-foreground">
+          <p>No hay medios disponibles</p>
+        </div>
+        {uploadControl}
       </div>
     );
   }
@@ -200,6 +223,7 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
 
   return (
     <>
+
       <div className="relative aspect-video bg-muted rounded-lg overflow-hidden group">
         {/* Current media */}
         {currentItem.signedUrl ? (
