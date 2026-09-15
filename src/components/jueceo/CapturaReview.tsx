@@ -172,6 +172,12 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
         updateData.longitud_in = data.longitud_in;
       }
 
+      // El juez puede corregir la hora de captura (define los desempates)
+      if (data.hora_captura) {
+        const d = new Date(data.hora_captura);
+        if (!Number.isNaN(d.getTime())) updateData.hora_captura = d.toISOString();
+      }
+
       const { error } = await supabase
         .from("capturas")
         .update(updateData)
@@ -179,24 +185,28 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
       if (error) throw error;
 
-      // Si fue aprobada, NO se publica todavía: queda en cola pendiente de autorización del juez.
-      // Notificación al equipo: enviada hasta autorización.
-
-      // Si fue rechazada, crear notificación in-app
-      if (data.estado === "RECHAZADO" && data.motivo_rechazo && equipo) {
-        await supabase.from("notificaciones").insert({
-          equipo_id: equipo.id,
-          tipo: "rechazo_captura",
-          titulo: "Captura Rechazada",
-          mensaje: `Tu captura de ${captura.especie} (${captura.tipo}) ha sido rechazada. Motivo: ${data.motivo_rechazo}`,
-        });
-      }
+      // Aviso al equipo (campanita + push): aprobación en cola o rechazo.
+      const errorAviso = data.estado === "RECHAZADO"
+        ? await notificarEquipo({
+            equipoId: equipo?.id,
+            tipo: "rechazo_captura",
+            titulo: "Captura rechazada",
+            mensaje: `Tu captura de ${captura.especie} (${captura.tipo}) fue rechazada. Motivo: ${data.motivo_rechazo}`,
+          })
+        : await notificarEquipo({
+            equipoId: equipo?.id,
+            tipo: "revision_captura",
+            titulo: "Tu captura fue aprobada por el juez",
+            mensaje: `${captura.especie}: el juez la aprobó y quedó en espera de publicarse en el leaderboard.`,
+          });
+      if (errorAviso) toast.error(`No se pudo avisar al equipo: ${errorAviso}`);
 
       toast.success(
         data.estado === "PUBLICADO"
           ? "Captura enviada a la cola de publicación del leaderboard"
           : "Captura rechazada exitosamente"
       );
+
       handleCloseDialog();
       onSuccess();
 
