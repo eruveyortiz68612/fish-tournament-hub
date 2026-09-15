@@ -134,11 +134,6 @@ export function MultiMediaUploader({
     onFilesChange(newFiles);
   };
 
-  const updateFileDate = (index: number, date: Date) => {
-    const newFiles = [...files];
-    newFiles[index] = { ...newFiles[index], originalDate: date };
-    onFilesChange(newFiles);
-  };
 
   return (
     <div className="space-y-4">
