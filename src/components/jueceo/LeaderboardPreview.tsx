@@ -203,6 +203,14 @@ function StandardLeaderboardPreview({ torneoId, isJuez }: Omit<Props, "modalidad
         actor_id: user?.id,
         detalles_json: { motivo: motivoDespublicar.trim(), torneo_id: torneoId },
       });
+      const cap = capturas.find(c => c.id === despublicarId);
+      const fallidos = await notificarEquipos([{
+        equipoId: cap?.equipo?.id,
+        tipo: "despublicacion_captura",
+        titulo: "Una captura salió del leaderboard",
+        mensaje: `Tu captura${cap ? ` de ${cap.especie}` : ""} volvió a revisión. Motivo: ${motivoDespublicar.trim()}`,
+      }]);
+      if (fallidos > 0) toast.error("No se pudo avisar al equipo");
       toast.success("Captura devuelta a Pendientes para nueva revisión");
       setDespublicarId(null);
       setMotivoDespublicar("");
