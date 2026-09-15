@@ -91,6 +91,14 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
     return 0;
   };
 
+  const toLocalInput = (iso: string | null | undefined) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
   const form = useForm<ReviewFormData>({
     resolver: zodResolver(reviewSchema),
     defaultValues: {
@@ -98,6 +106,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       motivo_rechazo: "",
       comentario_juez: "",
       puntos: calcularPuntos(captura.peso_lb, captura.longitud_in),
+      hora_captura: toLocalInput(captura.hora_captura || captura.created_at),
       // Para MARLIN pesaje el usuario captura kg; precargamos peso_kg si existe.
       peso_lb: captura.peso_kg != null ? Number(captura.peso_kg) : captura.peso_lb,
       longitud_in: captura.longitud_in,
@@ -118,11 +127,13 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
       motivo_rechazo: "",
       comentario_juez: "",
       puntos: puntosCalculados,
+      hora_captura: toLocalInput(captura.hora_captura || captura.created_at),
       peso_lb: captura.peso_kg != null ? Number(captura.peso_kg) : captura.peso_lb,
       longitud_in: captura.longitud_in,
     });
     setDialogOpen(true);
   };
+
 
   const handleCloseDialog = () => {
     setDialogOpen(false);
