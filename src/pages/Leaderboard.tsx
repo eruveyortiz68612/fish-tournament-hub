@@ -16,6 +16,7 @@ import { PrimerSabaloPanel } from "@/components/leaderboard/PrimerSabaloPanel";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { formatPuntos } from "@/lib/sabaloWeight";
 import { isTestMode, fetchTorneoVigente } from "@/lib/testMode";
+import { getMarlinPesoKg, isMarlinAzul } from "@/lib/marlinRanking";
 
 const Leaderboard = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
@@ -229,21 +230,14 @@ const Leaderboard = () => {
     
     if (data) {
       const modalidadTorneo = (currentTorneo?.modalidad || '').toUpperCase();
-      const esMarlinAzul = (especie: string | null | undefined) => {
-        const e = (especie || '').toLowerCase();
-        return e.includes('marlin azul') || e.includes('marlín azul') || e.includes('blue marlin');
-      };
-
       if (modalidadTorneo === 'MARLIN') {
         // Marlín 2026: el leaderboard es POR EJEMPLAR pesado en báscula (kg).
         // Un equipo puede presentar varios marlines y ocupar varios lugares.
         // Las liberaciones (C&R) NO aparecen aquí: solo cuentan para su polla.
         const pesados = (data as any[])
-          .filter((c: any) => c.equipo && c.tipo === 'PESAJE' && esMarlinAzul(c.especie))
+          .filter((c: any) => c.equipo && c.tipo === 'PESAJE' && isMarlinAzul(c.especie))
           .map((c: any) => {
-            const kg = c.peso_kg != null
-              ? Number(c.peso_kg)
-              : (c.peso_lb != null ? Number(c.peso_lb) / 2.20462 : 0);
+            const kg = getMarlinPesoKg(c);
             return {
               id: c.id,
               equipo_id: c.equipo.id,

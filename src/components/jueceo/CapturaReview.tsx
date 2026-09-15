@@ -19,6 +19,7 @@ import {
   calcPuntosSabalo,
   KG_TO_LB,
 } from "@/lib/sabaloWeight";
+import { getMarlinReleasePoints } from "@/lib/marlinRanking";
 
 const reviewSchema = z.object({
   estado: z.enum(["PUBLICADO", "RECHAZADO"]),
@@ -76,15 +77,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
 
     // LIBERACIÓN (MARLIN 2026): Azul 300 · Pez Vela 100 · TAG +10
     if (captura.tipo === "LIBERACION") {
-      let puntos = 0;
-      const e = captura.especie.toLowerCase();
-      if (e.includes("marlin azul") || e.includes("marlín azul")) {
-        puntos = 300;
-      } else if (e.includes("pez vela") || e.includes("sailfish")) {
-        puntos = 100;
-      }
-      if (captura.tag) puntos += 10;
-      return puntos;
+      return getMarlinReleasePoints(captura.especie, !!captura.tag);
     }
 
     // PESAJE (MARLIN 2026): sin puntos — la categoría Marlín Azul se decide
@@ -288,6 +281,13 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
             <div className="flex items-center gap-2">
               <Ruler className="h-4 w-4 text-muted-foreground" />
               <div>
+                <p className="text-xs text-muted-foreground">Largo / Ancho</p>
+                <p className="font-semibold">{captura.largo_cm ?? "-"} cm / {captura.contorno_cm ?? "-"} cm</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Ruler className="h-4 w-4 text-muted-foreground" />
+              <div>
                 <p className="text-xs text-muted-foreground">Longitud</p>
                 <p className="font-semibold">{captura.longitud_in ? `${captura.longitud_in}"` : "-"}</p>
               </div>
@@ -310,13 +310,15 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
             </div>
           </div>
         )}
-        <div className="flex items-center gap-2">
-          <Award className="h-4 w-4 text-muted-foreground" />
-          <div>
-            <p className="text-xs text-muted-foreground">Puntos calculados</p>
-            <p className="font-semibold text-primary">{isSabalo ? calcularPuntos(captura.peso_lb, captura.longitud_in).toFixed(1) : calcularPuntos(captura.peso_lb, captura.longitud_in)} pts</p>
+        {!(captura.tipo === "PESAJE" && !isSabalo) && (
+          <div className="flex items-center gap-2">
+            <Award className="h-4 w-4 text-muted-foreground" />
+            <div>
+              <p className="text-xs text-muted-foreground">Puntos calculados</p>
+              <p className="font-semibold text-primary">{isSabalo ? calcularPuntos(captura.peso_lb, captura.longitud_in).toFixed(1) : calcularPuntos(captura.peso_lb, captura.longitud_in)} pts</p>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Botones de acción */}
@@ -385,7 +387,9 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
             </DialogTitle>
             <DialogDescription>
               {action === "PUBLICADO" 
-                ? "Confirma los puntos y publica la captura en el leaderboard."
+                ? captura.tipo === "PESAJE" && !isSabalo
+                  ? "Confirma las medidas y envía la captura a autorización."
+                  : "Confirma los puntos y envía la captura a autorización."
                 : "Indica el motivo del rechazo de esta captura."
               }
             </DialogDescription>
@@ -449,7 +453,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                       </p>
                     </>
                   )}
-                  <FormField
+                  {!(captura.tipo === "PESAJE" && !isSabalo) && <FormField
                     control={form.control}
                     name="puntos"
                     render={({ field }) => (
@@ -468,14 +472,14 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                             ? "Junior: puntos fijos por especie según tabla"
                             : isSabalo
                               ? "Sábalo H&M: 1pt/kg (precisión a 1 decimal) | C&R: 100pts | +100 liberado tras pesaje | +20 por TAG"
-                              : captura.tipo === "LIBERACION" 
-                                ? "Marlín Azul: 300pts | Marlín Blanco: 100pts | +20 por TAG"
-                                : "1pt/lb + Bonus: ≥350lb=+800pts | <350lb y ≥99\"=+500pts | <99\"=-100pts"}
+                            : captura.tipo === "LIBERACION" 
+                                ? "Marlín Azul: 300 pts | Pez Vela: 100 pts | +10 por TAG"
+                                : ""}
                         </p>
                         <FormMessage />
                       </FormItem>
                     )}
-                  />
+                  />}
                   <FormField
                     control={form.control}
                     name="comentario_juez"
@@ -522,7 +526,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={loading} variant={action === "PUBLICADO" ? "default" : "destructive"}>
-                  {action === "PUBLICADO" ? "Aprobar y Publicar" : "Rechazar"}
+                  {action === "PUBLICADO" ? "Aprobar para autorización" : "Rechazar"}
                 </Button>
               </DialogFooter>
             </form>
