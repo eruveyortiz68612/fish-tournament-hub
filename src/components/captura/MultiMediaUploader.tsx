@@ -104,9 +104,9 @@ export function MultiMediaUploader({
 
       const type = file.type.startsWith('video/') ? 'video' : 'image';
       const preview = URL.createObjectURL(file);
-      
-      // Extract original date
-      const originalDate = await extractVideoDate(file);
+
+      // Fecha del archivo; si no se detecta, se usa el reloj del dispositivo.
+      const originalDate = (await extractVideoDate(file)) ?? new Date();
 
       newFiles.push({
         file,
