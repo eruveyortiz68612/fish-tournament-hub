@@ -209,33 +209,14 @@ export function MultiMediaUploader({
                   {mediaFile.file.name}
                 </div>
 
-                {/* Date/time info */}
+                {/* Date/time info (automática, no editable por el equipo) */}
                 <div className="flex items-center gap-2 text-xs">
                   <Calendar className="h-3 w-3 text-muted-foreground" />
-                  {mediaFile.originalDate ? (
-                    <span className="text-foreground">
-                      {format(mediaFile.originalDate, "dd MMM yyyy HH:mm", { locale: es })}
-                    </span>
-                  ) : (
-                    <span className="text-amber-600">
-                      Fecha no detectada
-                    </span>
-                  )}
+                  <span className="text-foreground">
+                    {format(mediaFile.originalDate ?? new Date(), "dd MMM yyyy HH:mm", { locale: es })}
+                  </span>
                 </div>
 
-                {/* Manual date input if not detected */}
-                {!mediaFile.originalDate && (
-                  <Input
-                    type="datetime-local"
-                    className="text-xs h-8"
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        updateFileDate(index, new Date(e.target.value));
-                      }
-                    }}
-                    disabled={disabled}
-                  />
-                )}
               </div>
             </Card>
           ))}
