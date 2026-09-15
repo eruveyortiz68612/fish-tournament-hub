@@ -505,6 +505,22 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
                   />}
                   <FormField
                     control={form.control}
+                    name="hora_captura"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Fecha y hora de captura</FormLabel>
+                        <FormControl>
+                          <Input type="datetime-local" {...field} value={field.value || ""} />
+                        </FormControl>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          La registra la app automáticamente; corrígela solo si es necesario (define los desempates).
+                        </p>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
                     name="comentario_juez"
                     render={({ field }) => (
                       <FormItem>
