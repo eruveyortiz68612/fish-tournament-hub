@@ -37,7 +37,7 @@
 
 - `MarlinLeaderboardPreview.tsx`: agregar diálogo de despublicar (mismo patrón que `LeaderboardPreview.tsx`), edición en línea de capturas publicadas y registro en `audit_log`.
 - `CapturaReview.tsx`: modo edición para capturas en estado `PUBLICADO`; campo de `hora_captura`; motivo obligatorio guardado en `comentario_juez` + `audit_log`.
-- `RegistrarCaptura.tsx`: setear `hora_captura` (EXIF del primer archivo o `now()`), con control de fecha/hora editable en el formulario.
+- `RegistrarCaptura.tsx`: setear `hora_captura` automáticamente (EXIF del primer archivo o el reloj del dispositivo al enviar), mostrado solo como texto, sin campo editable.
 - Nueva utilidad compartida `src/lib/notificarEquipo.ts`: inserta en `notificaciones` para el equipo y llama a la función `enviar-aviso-push` para los `push_subscriptions` de los integrantes; se usa en aprobación, autorización, rechazo, despublicación y ajuste.
 - `enviar-aviso-push`: aceptar envío dirigido a un equipo (lista de `user_id`) además del flujo actual de avisos.
 - Subida posterior de archivos: reutilizar `MultiMediaUploader` dentro de `CapturaMediaGallery`, insertando en `captura_media` (ya permite varios archivos por captura).
