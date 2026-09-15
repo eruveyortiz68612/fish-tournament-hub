@@ -305,7 +305,11 @@ export function CapturaManualDialog({
 
       if (isMarlinPesaje) {
         insertPayload.peso_kg = pesoMarlinKg;
+        insertPayload.puntos = 0; // el leaderboard de Marlín es por kg, no por puntos
+        insertPayload.largo_cm = parseFloat(formData.largo_cm) || null;
+        insertPayload.contorno_cm = parseFloat(formData.contorno_cm) || null;
       }
+
 
       if (isSabalo && formData.tipo === "PESAJE") {
         const largo = parseFloat(formData.largo_cm) || 0;
