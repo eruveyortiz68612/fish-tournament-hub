@@ -925,7 +925,7 @@ const Pollas = () => {
                       <div className="max-h-80 overflow-y-auto space-y-2">
                         {polla.rankings.filter(r => r.capturas > 0).map((team, idx) => (
                           <div
-                            key={team.equipoId}
+                            key={team.rowId || team.equipoId}
                             className={`flex items-center gap-3 p-2 rounded-lg transition-colors ${
                               idx < 3
                                 ? "bg-gradient-to-r from-muted/80 to-muted/30 border border-muted-foreground/10"
