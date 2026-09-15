@@ -1,11 +1,12 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { ChevronLeft, ChevronRight, Video, Image as ImageIcon, Calendar, Loader2, Eye } from "lucide-react";
+import { ChevronLeft, ChevronRight, Video, Image as ImageIcon, Calendar, Loader2, Eye, Upload } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
+import { toast } from "sonner";
 
 interface MediaItem {
   id: string;
@@ -19,17 +20,68 @@ interface MediaItem {
 interface CapturaMediaGalleryProps {
   capturaId: string;
   primaryMediaUrl?: string | null;
+  /** Permite agregar fotos o videos adicionales a esta captura */
+  allowUpload?: boolean;
 }
 
-export function CapturaMediaGallery({ capturaId, primaryMediaUrl }: CapturaMediaGalleryProps) {
+export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = false }: CapturaMediaGalleryProps) {
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadMedia();
   }, [capturaId]);
+
+  const handleExtraUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setUploading(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error("Debes iniciar sesión");
+      let ok = 0;
+      for (const [i, file] of files.entries()) {
+        if (file.size > 1024 * 1024 * 1024) {
+          toast.error(`Archivo muy grande: ${file.name} (máx. 1GB)`);
+          continue;
+        }
+        const ext = file.name.split('.').pop() || 'bin';
+        const fileName = `${user.id}/${Date.now()}_extra_${i}.${ext}`;
+        const { error: upErr } = await supabase.storage.from('capturas').upload(fileName, file);
+        if (upErr) { toast.error(`No se pudo subir ${file.name}`); continue; }
+        const original = new Date(file.lastModified);
+        const fecha = original.getFullYear() > 2000 && original < new Date() ? original : new Date();
+        const { error: insErr } = await supabase.from('captura_media').insert({
+          captura_id: capturaId,
+          media_url: fileName,
+          media_type: file.type.startsWith('video/') ? 'video' : 'image',
+          original_filename: file.name,
+          file_size_bytes: file.size,
+          original_date: fecha.toISOString(),
+        });
+        if (insErr) {
+          await supabase.storage.from('capturas').remove([fileName]).catch(() => null);
+          toast.error(`No se pudo registrar ${file.name}`);
+          continue;
+        }
+        ok++;
+      }
+      if (ok > 0) {
+        toast.success(`${ok} archivo(s) agregados a la captura`);
+        await loadMedia();
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Error al subir archivos");
+    } finally {
+      setUploading(false);
+      if (uploadInputRef.current) uploadInputRef.current.value = '';
+    }
+  };
+
 
   const loadMedia = async () => {
     setLoading(true);
