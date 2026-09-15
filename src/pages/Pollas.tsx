@@ -16,6 +16,7 @@ import { isEspecieVarias, isMarlinAzul } from "@/lib/marlinRanking";
 // ===== Tipos =====
 
 interface TeamRanking {
+  rowId?: string;
   equipoId: string;
   nombre: string;
   capitan: string;
