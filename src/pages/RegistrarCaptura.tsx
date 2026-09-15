@@ -291,6 +291,12 @@ export default function RegistrarCaptura() {
         return;
       }
 
+      // Hora de captura: fecha del archivo si existe; si no, reloj del dispositivo.
+      const horaCaptura = successfulUploads
+        .map(r => r.mediaFile.originalDate)
+        .filter((d): d is Date => !!d)
+        .sort((a, b) => a.getTime() - b.getTime())[0] ?? new Date();
+
       // STEP 2: Now insert the captura, since at least one file uploaded
       const { data: captura, error: capturaError } = await supabase
         .from("capturas")
@@ -305,9 +311,11 @@ export default function RegistrarCaptura() {
           estado: "REPORTADO",
           media_url: null,
           participante_id: participanteIdFinal,
+          hora_captura: horaCaptura.toISOString(),
         } as any)
         .select()
         .single();
+
 
       if (capturaError) {
         // Roll back uploaded files so we don't leave orphans in storage
