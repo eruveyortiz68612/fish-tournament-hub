@@ -336,7 +336,7 @@ const Leaderboard = () => {
         // Agrupar por equipo y sumar puntos
         const equiposMap = new Map();
         const modalidadActual = (currentTorneo?.modalidad || '').toUpperCase();
-        const preSeedInscritos = modalidadActual === 'SABALO' || modalidadActual === 'MARLIN';
+        const preSeedInscritos = modalidadActual === 'SABALO';
 
         // Pre-seed con TODOS los equipos inscritos (incluso sin capturas)
         if (preSeedInscritos) {
@@ -421,7 +421,7 @@ const Leaderboard = () => {
     const { data } = await supabase
       .from("capturas")
       .select("*")
-      .eq("equipo_id", equipo.id)
+      .eq("equipo_id", equipo.equipo_id || equipo.id)
       .eq("torneo_id", selectedTorneo)
       .eq("estado", "PUBLICADO")
       .order("created_at", { ascending: false });
@@ -612,7 +612,7 @@ const Leaderboard = () => {
                           {eq.nombre}
                         </p>
                         <p className={`${isFirst ? 'text-sm' : 'text-xs'} text-muted-foreground`}>{eq.capitan}</p>
-                        <p className={`${isFirst ? 'text-3xl' : 'text-2xl'} font-bold text-primary mt-1`}>{formatPuntos(eq.puntos, currentTorneoObj?.modalidad)}</p>
+                        <p className={`${isFirst ? 'text-3xl' : 'text-2xl'} font-bold text-primary mt-1`}>{formatValor(eq.puntos)}{esMarlinTorneo ? ' kg' : ''}</p>
                         {rank === 1 && <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>}
                         {rank === 2 && <Badge variant="secondary" className="mt-1">2º Lugar</Badge>}
                         {rank === 3 && <Badge variant="outline" className="mt-1">3º Lugar</Badge>}
@@ -712,7 +712,10 @@ const Leaderboard = () => {
                 Clasificación General
               </CardTitle>
               <CardDescription>
-                Puntos totales por equipo
+                {esMarlinTorneo
+                  ? 'Marlines azules pesados en báscula, ordenados por kilos'
+                  : 'Puntos totales por equipo'}
+
               </CardDescription>
             </CardHeader>
             <CardContent>
