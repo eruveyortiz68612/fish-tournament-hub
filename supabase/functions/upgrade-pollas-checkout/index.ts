@@ -43,11 +43,13 @@ serve(async (req) => {
       return json(401, { error: "Usuario no autenticado" });
     }
 
-    const { inscripcionId, pollaIds, line_items } = await req.json();
-    
+    const body = await req.json();
+    const { inscripcionId, line_items } = body;
+    const pollaIds: string[] = Array.from(new Set<string>(body.pollaIds ?? []));
+
     console.log("Upgrade pollas request:", { inscripcionId, pollaIds, line_items });
 
-    if (!inscripcionId || !pollaIds || pollaIds.length === 0 || !line_items || line_items.length === 0) {
+    if (!inscripcionId || pollaIds.length === 0 || !line_items || line_items.length === 0) {
       return json(400, { error: "Datos de upgrade inválidos" });
     }
 
@@ -96,8 +98,18 @@ serve(async (req) => {
       .select("id, nombre, monto, stripe_price_id")
       .in("id", pollaIds);
 
-    if (pollasError || !pollas || pollas.length !== pollaIds.length) {
-      return json(400, { error: "Pollas no encontradas o inválidas" });
+    if (pollasError || !pollas) {
+      console.error("Error fetching pollas:", pollasError);
+      return json(400, { error: "No se pudieron cargar las pollas. Intenta de nuevo." });
+    }
+
+    const foundIds = new Set(pollas.map((p) => p.id));
+    const missingIds = pollaIds.filter((id) => !foundIds.has(id));
+    if (missingIds.length > 0) {
+      return json(400, {
+        error: "Algunas pollas ya no están disponibles. Actualiza la página e intenta de nuevo.",
+        missingPollaIds: missingIds,
+      });
     }
 
     // Check that none of these pollas are already purchased for this inscription

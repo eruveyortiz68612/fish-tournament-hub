@@ -84,7 +84,7 @@ export function MejorarPollasModal({
       setSelectedPollas(prev =>
         prev.includes(pollaPreseleccionadaId)
           ? prev
-          : [...prerequisitosFaltantes(pollaPreseleccionadaId), pollaPreseleccionadaId]
+          : Array.from(new Set([...prev, ...prerequisitosFaltantes(pollaPreseleccionadaId), pollaPreseleccionadaId]))
       );
     } else if (open && !pollaPreseleccionadaId) {
       setSelectedPollas([]);
@@ -201,7 +201,7 @@ export function MejorarPollasModal({
           .join(", ");
         toast.info(`Se agregó también: ${nombres} (requisito de "${polla.nombre}")`);
       }
-      setSelectedPollas(prev => [...prev, ...faltantes.filter(id => !prev.includes(id)), pollaId]);
+      setSelectedPollas(prev => Array.from(new Set([...prev, ...faltantes, pollaId])));
       return;
     }
 
@@ -319,7 +319,7 @@ export function MejorarPollasModal({
       const { data, error } = await supabase.functions.invoke("upgrade-pollas-checkout", {
         body: {
           inscripcionId,
-          pollaIds: selectedPollas,
+          pollaIds: Array.from(new Set(selectedPollas)),
           line_items,
         },
       });
