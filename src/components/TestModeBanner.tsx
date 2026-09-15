@@ -23,8 +23,12 @@ export function TestModeBanner() {
   const [torneos, setTorneos] = useState<TorneoPrueba[]>([]);
   const [open, setOpen] = useState(false);
 
+  const [loaded, setLoaded] = useState(false);
+
+  // Las reglas de la base de datos ya filtran: staff ve todos los torneos de
+  // prueba y un participante solo ve aquel en el que su equipo está inscrito.
   useEffect(() => {
-    if (!isStaff || !user) return;
+    if (!user) return;
     let cancelled = false;
     (async () => {
       const { data } = await supabase
@@ -32,19 +36,24 @@ export function TestModeBanner() {
         .select("id, nombre, modalidad")
         .eq("es_prueba", true)
         .order("modalidad");
-      if (!cancelled) setTorneos((data as any) || []);
+      if (!cancelled) {
+        setTorneos((data as any) || []);
+        setLoaded(true);
+      }
     })();
     return () => {
       cancelled = true;
     };
-  }, [isStaff, user, active]);
+  }, [user, active]);
 
-  // Si deja de ser staff, apagar el modo.
+  // Si no es staff ni participa en ningún torneo de prueba, apagar el modo.
   useEffect(() => {
-    if (!isStaff && isTestMode()) setTestMode(false);
-  }, [isStaff]);
+    if (!loaded) return;
+    if (!isStaff && torneos.length === 0 && isTestMode()) setTestMode(false);
+  }, [isStaff, loaded, torneos.length]);
 
-  if (!isStaff || !user) return null;
+  if (!user) return null;
+  if (!isStaff && torneos.length === 0) return null;
   if (!active && torneos.length === 0) return null;
 
   const actual = torneos.find((t) => t.id === (torneoId ?? getTestTorneoId()));
