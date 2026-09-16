@@ -132,8 +132,9 @@ export function AgregarParticipanteModal({
         });
         if (chkErr) throw new Error(chkErr.message || "Error al crear pago");
         if (!chk?.url) throw new Error("No se recibió URL de pago");
-        window.open(chk.url, '_blank');
-        toast.success("Página de pago abierta. El participante se activará al confirmar el pago.");
+        toast.success("Abriendo página de pago. El participante se activará al confirmar el pago.");
+        window.location.assign(chk.url);
+        return;
       } else {
         toast.success("Participante registrado. Tu comprobante está en revisión.");
       }
