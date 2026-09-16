@@ -445,7 +445,7 @@ export function MejorarPollasModal({
       setPaymentMethod(null);
     } else if (step === "transferencia-upload") {
       setStep("payment-method");
-      setComprobanteFile(null);
+      setComprobanteFiles([]);
     }
   };
 
