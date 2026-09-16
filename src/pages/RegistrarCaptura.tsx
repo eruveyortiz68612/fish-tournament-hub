@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -601,7 +601,12 @@ export default function RegistrarCaptura() {
                         <Select
                           value={formData.tipo}
                           onValueChange={(value: "PESAJE" | "LIBERACION") =>
-                            setFormData({ ...formData, tipo: value })
+                            setFormData({
+                              ...formData,
+                              tipo: value,
+                              especie: "",
+                              tag: value === "LIBERACION" ? formData.tag : false,
+                            })
                           }
                         >
                           <SelectTrigger id="tipo">
@@ -616,30 +621,33 @@ export default function RegistrarCaptura() {
 
                       <div className="space-y-2">
                         <Label htmlFor="especie">Especie *</Label>
-                        {formData.tipo === "LIBERACION" ? (
-                          <Select
-                            value={formData.especie}
-                            onValueChange={(v) => setFormData({ ...formData, especie: v })}
-                          >
-                            <SelectTrigger id="especie">
-                              <SelectValue placeholder="Selecciona la especie" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="Marlín Azul">Marlín Azul (300 pts)</SelectItem>
-                              <SelectItem value="Pez Vela">Pez Vela (100 pts)</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <Input
-                            id="especie"
-                            placeholder="Ej: Marlín Azul, Atún, Dorado, Wahoo"
-                            value={formData.especie}
-                            onChange={(e) =>
-                              setFormData({ ...formData, especie: e.target.value })
-                            }
-                            required
-                          />
-                        )}
+                        <Select
+                          value={formData.especie}
+                          onValueChange={(v) => setFormData({ ...formData, especie: v })}
+                        >
+                          <SelectTrigger id="especie">
+                            <SelectValue placeholder="Selecciona la especie" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {formData.tipo === "LIBERACION" ? (
+                              <>
+                                <SelectItem value="Marlín Azul">Marlín Azul (300 pts)</SelectItem>
+                                <SelectItem value="Pez Vela">Pez Vela (100 pts)</SelectItem>
+                              </>
+                            ) : (
+                              <>
+                                <SelectItem value="Marlín Azul">
+                                  Marlín Azul — concurso principal (báscula, mínimo 99")
+                                </SelectItem>
+                                <SelectItem value="Atún Aleta Amarilla">
+                                  Atún Aleta Amarilla — especies varias
+                                </SelectItem>
+                                <SelectItem value="Dorado">Dorado — especies varias</SelectItem>
+                                <SelectItem value="Wahoo">Wahoo — especies varias</SelectItem>
+                              </>
+                            )}
+                          </SelectContent>
+                        </Select>
                       </div>
 
                       <div className="p-3 bg-muted rounded-lg">
@@ -650,17 +658,28 @@ export default function RegistrarCaptura() {
                         </p>
                       </div>
 
-                      <div className="flex items-center space-x-2">
-                        <Checkbox
-                          id="tag"
-                          checked={formData.tag}
-                          onCheckedChange={(checked) =>
-                            setFormData({ ...formData, tag: checked as boolean })
-                          }
-                        />
-                        <Label htmlFor="tag" className="cursor-pointer">
-                          ¿Tiene TAG?
-                        </Label>
+                      <div className="space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <Checkbox
+                            id="tag"
+                            checked={formData.tag}
+                            disabled={formData.tipo === "PESAJE"}
+                            onCheckedChange={(checked) =>
+                              setFormData({ ...formData, tag: checked as boolean })
+                            }
+                          />
+                          <Label
+                            htmlFor="tag"
+                            className={formData.tipo === "PESAJE" ? "text-muted-foreground" : "cursor-pointer"}
+                          >
+                            ¿Tiene TAG?
+                          </Label>
+                        </div>
+                        {formData.tipo === "PESAJE" && (
+                          <p className="text-xs text-muted-foreground pl-6">
+                            El TAG solo aplica a liberaciones (C&R).
+                          </p>
+                        )}
                       </div>
                     </>
                   );
