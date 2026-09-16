@@ -341,9 +341,9 @@ export function MejorarPollasModal({
       }
 
       if (data?.url) {
-        window.open(data.url, "_blank");
-        onOpenChange(false);
-        toast.success("Redirigiendo al pago...");
+        setCheckoutUrl(data.url);
+        toast.success("Abriendo página de pago...");
+        window.location.assign(data.url);
       } else {
         throw new Error("No se recibió URL de pago");
       }
