@@ -58,6 +58,7 @@ export function MejorarPollasModal({
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(null);
   const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [inscripcionesCerradas, setInscripcionesCerradas] = useState(false);
   const [torneoActivo, setTorneoActivo] = useState<{ id: string; nombre: string; modalidad: string; cierre_inscripciones: string | null } | null>(null);
 
@@ -340,9 +341,9 @@ export function MejorarPollasModal({
       }
 
       if (data?.url) {
-        window.open(data.url, "_blank");
-        onOpenChange(false);
-        toast.success("Redirigiendo al pago...");
+        setCheckoutUrl(data.url);
+        toast.success("Abriendo página de pago...");
+        window.location.assign(data.url);
       } else {
         throw new Error("No se recibió URL de pago");
       }
@@ -599,6 +600,16 @@ export function MejorarPollasModal({
             {/* Step 2: Payment Method */}
             {step === "payment-method" && (
               <div className="space-y-4">
+                {checkoutUrl && (
+                  <a
+                    href={checkoutUrl}
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center w-full px-6 py-3 rounded-md bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-colors"
+                  >
+                    <CreditCard className="h-4 w-4 mr-2" />
+                    Abrir página de pago
+                  </a>
+                )}
                 <div className="bg-muted/50 rounded-lg p-4 mb-4">
                   <p className="text-sm text-muted-foreground">Pollas seleccionadas: {selectedPollas.length}</p>
                   <p className="text-lg font-medium">
