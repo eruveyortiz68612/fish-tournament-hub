@@ -600,6 +600,16 @@ export function MejorarPollasModal({
             {/* Step 2: Payment Method */}
             {step === "payment-method" && (
               <div className="space-y-4">
+                {checkoutUrl && (
+                  <a
+                    href={checkoutUrl}
+                    rel="noopener noreferrer"
+                    className="flex items-center justify-center w-full px-6 py-3 rounded-md bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-colors"
+                  >
+                    <CreditCard className="h-4 w-4 mr-2" />
+                    Abrir página de pago
+                  </a>
+                )}
                 <div className="bg-muted/50 rounded-lg p-4 mb-4">
                   <p className="text-sm text-muted-foreground">Pollas seleccionadas: {selectedPollas.length}</p>
                   <p className="text-lg font-medium">
