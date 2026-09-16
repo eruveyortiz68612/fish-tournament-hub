@@ -92,17 +92,24 @@ export function CambiarATransferencia({
         rutas.push(path);
       }
 
-      const { error: updErr } = await supabase
-        .from("inscripciones")
-        .update({
-          metodo_pago: "transferencia",
-          estado_pago: "EN_REVISION",
-          total: nuevoTotal,
-          ficha_url: rutas.join(","),
-        })
-        .eq("id", inscripcionId);
+      const { data: cambioData, error: cambioError } = await supabase.functions.invoke(
+        "cambiar-inscripcion-transferencia",
+        { body: { inscripcionId, rutas } }
+      );
 
-      if (updErr) throw updErr;
+      if (cambioError) {
+        let message = "No se pudo actualizar el pago. Intenta de nuevo.";
+        try {
+          const body = await (cambioError as any)?.context?.json?.();
+          if (body?.error) message = body.error;
+        } catch {
+          // La respuesta no contenía un cuerpo JSON legible.
+        }
+        throw new Error(message);
+      }
+      if (!cambioData?.ok) {
+        throw new Error(cambioData?.error || "No se pudo actualizar el pago. Intenta de nuevo.");
+      }
 
       toast.success("Comprobante enviado. Tu inscripción quedó en revisión.");
       onSuccess();
