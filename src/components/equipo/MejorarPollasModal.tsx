@@ -685,42 +685,57 @@ export function MejorarPollasModal({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="comprobante">Foto del comprobante</Label>
-                  <div className="border-2 border-dashed rounded-lg p-6 text-center">
-                    {comprobanteFile ? (
-                      <div className="space-y-2">
-                        <p className="text-sm font-medium text-primary">{comprobanteFile.name}</p>
-                        <Button 
-                          variant="outline" 
-                          size="sm"
-                          onClick={() => setComprobanteFile(null)}
-                        >
-                          Cambiar archivo
-                        </Button>
+                  <Label htmlFor="comprobante">Comprobantes de pago</Label>
+                  <div className="border-2 border-dashed rounded-lg p-6 text-center space-y-3">
+                    {comprobanteFiles.length > 0 && (
+                      <div className="space-y-2 text-left">
+                        {comprobanteFiles.map((file, index) => (
+                          <div
+                            key={`${file.name}-${index}`}
+                            className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
+                          >
+                            <span className="text-sm font-medium text-primary truncate">{file.name}</span>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => removeComprobante(index)}
+                            >
+                              Quitar
+                            </Button>
+                          </div>
+                        ))}
                       </div>
-                    ) : (
-                      <label htmlFor="comprobante" className="cursor-pointer">
+                    )}
+
+                    {comprobanteFiles.length < MAX_COMPROBANTES && (
+                      <label htmlFor="comprobante" className="cursor-pointer block">
                         <Upload className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
                         <p className="text-sm text-muted-foreground">
-                          Haz clic o arrastra tu comprobante aquí
+                          {comprobanteFiles.length === 0
+                            ? "Haz clic o arrastra tus comprobantes aquí"
+                            : "Agregar otro comprobante"}
                         </p>
                         <Input
                           id="comprobante"
                           type="file"
                           accept="image/*,.pdf"
+                          multiple
                           className="hidden"
                           onChange={handleFileChange}
                         />
                       </label>
                     )}
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Puedes subir hasta {MAX_COMPROBANTES} archivos (imágenes o PDF), máximo 10MB cada uno.
+                  </p>
                 </div>
 
                 <Button 
                   className="w-full" 
                   size="lg"
                   onClick={handleTransferenciaSubmit}
-                  disabled={!comprobanteFile || uploading}
+                  disabled={comprobanteFiles.length === 0 || uploading}
                 >
                   {uploading ? (
                     <>
