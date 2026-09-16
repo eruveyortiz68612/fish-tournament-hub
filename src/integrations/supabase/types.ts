@@ -1928,6 +1928,13 @@ export type Database = {
       }
     }
     Functions: {
+      cambiar_inscripcion_a_transferencia: {
+        Args: { _ficha_url: string; _inscripcion_id: string }
+        Returns: {
+          estado_actualizado: Database["public"]["Enums"]["estado_pago"]
+          total_actualizado: number
+        }[]
+      }
       can_manage_avisos: { Args: { _user_id: string }; Returns: boolean }
       delete_email: {
         Args: { message_id: number; queue_name: string }
