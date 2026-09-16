@@ -56,7 +56,7 @@ export function MejorarPollasModal({
   const [selectedPollas, setSelectedPollas] = useState<string[]>([]);
   const [step, setStep] = useState<Step>("selection");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(null);
-  const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
+  const [comprobanteFiles, setComprobanteFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [inscripcionesCerradas, setInscripcionesCerradas] = useState(false);
