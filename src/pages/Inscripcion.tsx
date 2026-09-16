@@ -1022,8 +1022,6 @@ export default function Inscripcion() {
                   </div>
                 )}
               </CardContent>
-
-              </CardContent>
             </Card>
           </div>
         </div>
