@@ -12,6 +12,7 @@ import { PollasSelection } from "@/components/inscripcion/PollasSelection";
 import { ResumenInscripcion } from "@/components/inscripcion/ResumenInscripcion";
 import { MetodoPagoSelection } from "@/components/inscripcion/MetodoPagoSelection";
 import { PaymentProgressOverlay } from "@/components/inscripcion/PaymentProgressOverlay";
+import { CambiarATransferencia } from "@/components/inscripcion/CambiarATransferencia";
 import { ParticipantesJuniorForm, type JuniorFormData } from "@/components/inscripcion/ParticipantesJuniorForm";
 import { Badge } from "@/components/ui/badge";
 import { Card as ResumenCard, CardContent as ResumenCardContent, CardHeader as ResumenCardHeader, CardTitle as ResumenCardTitle } from "@/components/ui/card";
@@ -43,6 +44,8 @@ export default function Inscripcion() {
   const [torneoActivo, setTorneoActivo] = useState<any>(null);
   const [existingInscripcion, setExistingInscripcion] = useState<any>(null);
   const [pendingPaymentInscripcion, setPendingPaymentInscripcion] = useState<any>(null);
+  const [modoTransferencia, setModoTransferencia] = useState(false);
+  const [subtotalTransferencia, setSubtotalTransferencia] = useState<number | null>(null);
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
   const [precioVigente, setPrecioVigente] = useState<PrecioEscalonado | null>(null);
   const submittingRef = useRef(false);
@@ -924,6 +927,35 @@ export default function Inscripcion() {
       }
     };
 
+    const handleSwitchToTransferencia = async () => {
+      setLoading(true);
+      try {
+        const inscripcionId = pendingPaymentInscripcion.inscripcion.id;
+        const { data: inscData } = await supabase
+          .from("inscripciones")
+          .select("*, inscripcion_pollas(*, pollas(*))")
+          .eq("id", inscripcionId)
+          .single();
+
+        if (!inscData) throw new Error("No se encontró la inscripción");
+
+        const { monto: inscMonto } = getInscripcionPriceData();
+        if (!inscMonto) throw new Error("No se pudo determinar el precio de inscripción");
+
+        const subtotal = inscMonto + ((inscData as any).inscripcion_pollas || []).reduce(
+          (sum: number, ip: any) => sum + (ip?.pollas?.monto || 0),
+          0
+        );
+
+        setSubtotalTransferencia(subtotal);
+        setModoTransferencia(true);
+      } catch (error: any) {
+        toast.error("Error: " + (error.message || "Error desconocido"));
+      } finally {
+        setLoading(false);
+      }
+    };
+
     return (
       <Layout>
         <div className="container py-12">
@@ -948,29 +980,48 @@ export default function Inscripcion() {
                   </p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3">
-                  <Button 
-                    variant="outline" 
-                    className="flex-1"
-                    onClick={() => navigate("/")}
-                  >
-                    Volver al Inicio
-                  </Button>
-                  <Button 
-                    className="flex-1"
-                    onClick={handleRetryPayment}
-                    disabled={loading}
-                  >
-                    {loading ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Procesando...
-                      </>
-                    ) : (
-                      "Continuar al Pago"
-                    )}
-                  </Button>
-                </div>
+                {modoTransferencia && subtotalTransferencia !== null ? (
+                  <CambiarATransferencia
+                    inscripcionId={pendingPaymentInscripcion.inscripcion.id}
+                    nuevoTotal={subtotalTransferencia}
+                    onBack={() => setModoTransferencia(false)}
+                    onSuccess={() =>
+                      navigate(`/inscripcion/pendiente?inscripcion_id=${pendingPaymentInscripcion.inscripcion.id}`)
+                    }
+                  />
+                ) : (
+                  <div className="space-y-3">
+                    <Button
+                      className="w-full"
+                      onClick={handleRetryPayment}
+                      disabled={loading}
+                    >
+                      {loading ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Procesando...
+                        </>
+                      ) : (
+                        "Continuar al Pago con tarjeta"
+                      )}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      className="w-full"
+                      onClick={handleSwitchToTransferencia}
+                      disabled={loading}
+                    >
+                      Pagar por transferencia
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => navigate("/")}
+                    >
+                      Volver al Inicio
+                    </Button>
+                  </div>
+                )}
               </CardContent>
             </Card>
           </div>

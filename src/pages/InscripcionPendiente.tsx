@@ -3,9 +3,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Clock, Home, Users, CreditCard, Loader2, ExternalLink } from "lucide-react";
+import { Clock, Home, Users, CreditCard, Loader2, ExternalLink, Building2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { CambiarATransferencia } from "@/components/inscripcion/CambiarATransferencia";
 
 export default function InscripcionPendiente() {
   const navigate = useNavigate();
@@ -15,6 +16,12 @@ export default function InscripcionPendiente() {
   const [loading, setLoading] = useState(false);
   const [inscripcion, setInscripcion] = useState<any>(null);
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
+  const [modoTransferencia, setModoTransferencia] = useState(false);
+
+  // El total guardado incluye la comisión de tarjeta; la revertimos para transferencia
+  const subtotalSinComision = inscripcion
+    ? Math.max(0, Math.round(inscripcion.total * 0.95824 - 348))
+    : 0;
 
   useEffect(() => {
     if (inscripcionId) {
@@ -103,7 +110,7 @@ export default function InscripcionPendiente() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              {isStripePending && (
+              {isStripePending && !modoTransferencia && (
                 <div className="space-y-3">
                   <Button
                     className="w-full"
@@ -123,6 +130,16 @@ export default function InscripcionPendiente() {
                     )}
                   </Button>
 
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    onClick={() => setModoTransferencia(true)}
+                    disabled={loading || !inscripcion}
+                  >
+                    <Building2 className="h-4 w-4 mr-2" />
+                    Pagar por transferencia
+                  </Button>
+
                   {fallbackUrl && (
                     <a
                       href={fallbackUrl}
@@ -138,9 +155,18 @@ export default function InscripcionPendiente() {
                   )}
 
                   <p className="text-xs text-muted-foreground text-center">
-                    Si cerraste la ventana de Stripe sin pagar, usa el botón de arriba para volver a abrirla.
+                    Si cerraste la ventana de Stripe sin pagar, usa el botón de arriba para volver a abrirla, o cambia a transferencia.
                   </p>
                 </div>
+              )}
+
+              {modoTransferencia && inscripcion && (
+                <CambiarATransferencia
+                  inscripcionId={inscripcion.id}
+                  nuevoTotal={subtotalSinComision}
+                  onBack={() => setModoTransferencia(false)}
+                  onSuccess={() => navigate("/mi-equipo")}
+                />
               )}
 
               <div className="bg-muted/50 p-4 rounded-lg space-y-3">
