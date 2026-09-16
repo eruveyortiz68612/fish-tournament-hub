@@ -67,17 +67,28 @@ export function CambiarATransferencia({
     }
     setLoading(true);
     try {
+      const { data: userData } = await supabase.auth.getUser();
+      const userId = userData?.user?.id;
+      if (!userId) {
+        throw new Error("Tu sesión expiró. Vuelve a iniciar sesión e intenta de nuevo.");
+      }
+
       const ts = Date.now();
       const rutas: string[] = [];
 
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const ext = file.name.split(".").pop() || "jpg";
-        const path = `inscripcion_${inscripcionId}_${ts}_${i}.${ext}`;
+        const ext = (file.name.split(".").pop() || "jpg").toLowerCase();
+        const path = `${userId}-${ts}-${i}.${ext}`;
         const { error: upErr } = await supabase.storage
           .from("comprobantes")
           .upload(path, file);
-        if (upErr) throw new Error("Error subiendo comprobante: " + upErr.message);
+        if (upErr) {
+          console.error("Error subiendo comprobante:", upErr);
+          throw new Error(
+            "No se pudo guardar el comprobante. Verifica tu conexión e intenta de nuevo."
+          );
+        }
         rutas.push(path);
       }
 
