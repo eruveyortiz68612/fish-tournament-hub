@@ -37,6 +37,12 @@ serve(async (req) => {
 
   let rutas: string[] = [];
 
+  const removeUploadedFiles = async () => {
+    if (rutas.length === 0) return;
+    const { error } = await admin.storage.from("comprobantes").remove(rutas);
+    if (error) console.error("No se pudieron limpiar comprobantes:", error);
+  };
+
   try {
     const body = await req.json();
     const inscripcionId = typeof body.inscripcionId === "string" ? body.inscripcionId : "";
@@ -49,26 +55,42 @@ serve(async (req) => {
     }
 
     if (rutas.some((ruta) => !ruta.startsWith(`${user.id}-`))) {
+      await removeUploadedFiles();
       return json(403, { error: "No tienes permiso para usar estos comprobantes." });
     }
 
     const { data: inscripcion, error: inscripcionError } = await admin
       .from("inscripciones")
-      .select("id, equipo_id, estado_pago, metodo_pago, total, participantes:participantes!inner(user_id)")
+      .select("id, equipo_id, estado_pago, metodo_pago, total")
       .eq("id", inscripcionId)
-      .eq("participantes.user_id", user.id)
       .maybeSingle();
 
     if (inscripcionError) throw inscripcionError;
     if (!inscripcion) {
+      await removeUploadedFiles();
+      return json(404, { error: "Inscripción no encontrada." });
+    }
+
+    const { data: participante, error: participanteError } = await admin
+      .from("participantes")
+      .select("id")
+      .eq("equipo_id", inscripcion.equipo_id)
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle();
+
+    if (participanteError) throw participanteError;
+    if (!participante) {
+      await removeUploadedFiles();
       return json(403, { error: "No tienes permiso para modificar esta inscripción." });
     }
     if (inscripcion.estado_pago !== "PENDIENTE_PAGO" || inscripcion.metodo_pago !== "stripe") {
+      await removeUploadedFiles();
       return json(409, { error: "Esta inscripción ya no puede cambiarse a transferencia." });
     }
 
     const nuevoTotal = Math.max(0, Math.round(inscripcion.total * 0.95824 - 348));
-    const { error: updateError } = await admin
+    const { data: updated, error: updateError } = await admin
       .from("inscripciones")
       .update({
         metodo_pago: "transferencia",
@@ -78,16 +100,19 @@ serve(async (req) => {
       })
       .eq("id", inscripcionId)
       .eq("estado_pago", "PENDIENTE_PAGO")
-      .eq("metodo_pago", "stripe");
+      .eq("metodo_pago", "stripe")
+      .select("id")
+      .maybeSingle();
 
     if (updateError) throw updateError;
+    if (!updated) {
+      await removeUploadedFiles();
+      return json(409, { error: "El estado de la inscripción cambió. Actualiza la página." });
+    }
     return json(200, { ok: true, total: nuevoTotal });
   } catch (error) {
     console.error("Error cambiando inscripción a transferencia:", error);
-    if (rutas.length > 0) {
-      const { error: cleanupError } = await admin.storage.from("comprobantes").remove(rutas);
-      if (cleanupError) console.error("No se pudieron limpiar comprobantes:", cleanupError);
-    }
+    await removeUploadedFiles();
     return json(500, { error: "No se pudo actualizar el pago. Intenta de nuevo." });
   }
 });
