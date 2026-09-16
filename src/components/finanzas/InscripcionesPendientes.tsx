@@ -749,7 +749,10 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => setViewingComprobante(polla.comprobante_url)}
+                              onClick={() => {
+                                setComprobanteIndex(0);
+                                setViewingComprobante(polla.comprobante_url);
+                              }}
                             >
                               <Eye className="h-4 w-4 mr-1" />
                               Ver Comprobante
