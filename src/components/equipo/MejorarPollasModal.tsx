@@ -56,7 +56,7 @@ export function MejorarPollasModal({
   const [selectedPollas, setSelectedPollas] = useState<string[]>([]);
   const [step, setStep] = useState<Step>("selection");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(null);
-  const [comprobanteFile, setComprobanteFile] = useState<File | null>(null);
+  const [comprobanteFiles, setComprobanteFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [inscripcionesCerradas, setInscripcionesCerradas] = useState(false);
@@ -75,7 +75,7 @@ export function MejorarPollasModal({
       refreshPollasActualesIds();
       setStep("selection");
       setPaymentMethod(null);
-      setComprobanteFile(null);
+      setComprobanteFiles([]);
     }
   }, [open]);
 
@@ -355,41 +355,59 @@ export function MejorarPollasModal({
     }
   };
 
+  const MAX_COMPROBANTES = 5;
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 10 * 1024 * 1024) {
-        toast.error("El archivo es muy grande (máximo 10MB)");
-        return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const validos = files.filter((f) => {
+      if (f.size > 10 * 1024 * 1024) {
+        toast.error(`"${f.name}" es muy grande (máximo 10MB)`);
+        return false;
       }
-      setComprobanteFile(file);
-    }
+      return true;
+    });
+
+    setComprobanteFiles((prev) => {
+      const combinados = [...prev, ...validos];
+      if (combinados.length > MAX_COMPROBANTES) {
+        toast.error(`Puedes subir máximo ${MAX_COMPROBANTES} comprobantes`);
+      }
+      return combinados.slice(0, MAX_COMPROBANTES);
+    });
+
+    e.target.value = "";
+  };
+
+  const removeComprobante = (index: number) => {
+    setComprobanteFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleTransferenciaSubmit = async () => {
-    if (!comprobanteFile) {
+    if (comprobanteFiles.length === 0) {
       toast.error("Por favor sube el comprobante de pago");
       return;
     }
 
     setUploading(true);
     try {
-      // Upload comprobante
-      const fileExt = comprobanteFile.name.split(".").pop();
-      const fileName = `upgrade_${inscripcionId}_${Date.now()}.${fileExt}`;
-      
-      const { error: uploadError } = await supabase.storage
-        .from("comprobantes")
-        .upload(fileName, comprobanteFile);
+      // Upload comprobantes (uno o varios)
+      const baseTs = Date.now();
+      const fileNames: string[] = [];
 
-      if (uploadError) throw uploadError;
+      for (let i = 0; i < comprobanteFiles.length; i++) {
+        const file = comprobanteFiles[i];
+        const fileExt = file.name.split(".").pop();
+        const fileName = `upgrade_${inscripcionId}_${baseTs}_${i}.${fileExt}`;
 
-      // Get signed URL
-      const { data: urlData } = await supabase.storage
-        .from("comprobantes")
-        .createSignedUrl(fileName, 60 * 60 * 24 * 365); // 1 year
+        const { error: uploadError } = await supabase.storage
+          .from("comprobantes")
+          .upload(fileName, file);
 
-      const comprobanteUrl = urlData?.signedUrl || fileName;
+        if (uploadError) throw uploadError;
+        fileNames.push(fileName);
+      }
 
       // Insert inscripcion_pollas with estado "pendiente_revision" and comprobante_url
       const pollasToInsert = pollasSeleccionadas.map(polla => ({
@@ -397,7 +415,7 @@ export function MejorarPollasModal({
         polla_id: polla.id,
         aporte: polla.monto,
         estado: "pendiente_revision",
-        comprobante_url: fileName, // Save the file path for later retrieval
+        comprobante_url: fileNames.join(","), // rutas separadas por coma
       }));
 
       const { error: insertError } = await supabase
@@ -427,7 +445,7 @@ export function MejorarPollasModal({
       setPaymentMethod(null);
     } else if (step === "transferencia-upload") {
       setStep("payment-method");
-      setComprobanteFile(null);
+      setComprobanteFiles([]);
     }
   };
 
@@ -667,42 +685,57 @@ export function MejorarPollasModal({
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="comprobante">Foto del comprobante</Label>
-                  <div className="border-2 border-dashed rounded-lg p-6 text-center">
-                    {comprobanteFile ? (
-                      <div className="space-y-2">
-                        <p className="text-sm font-medium text-primary">{comprobanteFile.name}</p>
-                        <Button 
-                          variant="outline" 
-                          size="sm"
-                          onClick={() => setComprobanteFile(null)}
-                        >
-                          Cambiar archivo
-                        </Button>
+                  <Label htmlFor="comprobante">Comprobantes de pago</Label>
+                  <div className="border-2 border-dashed rounded-lg p-6 text-center space-y-3">
+                    {comprobanteFiles.length > 0 && (
+                      <div className="space-y-2 text-left">
+                        {comprobanteFiles.map((file, index) => (
+                          <div
+                            key={`${file.name}-${index}`}
+                            className="flex items-center justify-between gap-2 rounded-md border px-3 py-2"
+                          >
+                            <span className="text-sm font-medium text-primary truncate">{file.name}</span>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => removeComprobante(index)}
+                            >
+                              Quitar
+                            </Button>
+                          </div>
+                        ))}
                       </div>
-                    ) : (
-                      <label htmlFor="comprobante" className="cursor-pointer">
+                    )}
+
+                    {comprobanteFiles.length < MAX_COMPROBANTES && (
+                      <label htmlFor="comprobante" className="cursor-pointer block">
                         <Upload className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
                         <p className="text-sm text-muted-foreground">
-                          Haz clic o arrastra tu comprobante aquí
+                          {comprobanteFiles.length === 0
+                            ? "Haz clic o arrastra tus comprobantes aquí"
+                            : "Agregar otro comprobante"}
                         </p>
                         <Input
                           id="comprobante"
                           type="file"
                           accept="image/*,.pdf"
+                          multiple
                           className="hidden"
                           onChange={handleFileChange}
                         />
                       </label>
                     )}
                   </div>
+                  <p className="text-xs text-muted-foreground">
+                    Puedes subir hasta {MAX_COMPROBANTES} archivos (imágenes o PDF), máximo 10MB cada uno.
+                  </p>
                 </div>
 
                 <Button 
                   className="w-full" 
                   size="lg"
                   onClick={handleTransferenciaSubmit}
-                  disabled={!comprobanteFile || uploading}
+                  disabled={comprobanteFiles.length === 0 || uploading}
                 >
                   {uploading ? (
                     <>

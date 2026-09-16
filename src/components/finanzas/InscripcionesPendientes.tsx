@@ -88,6 +88,11 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
   const [loadingPollas, setLoadingPollas] = useState(true);
   const [processing, setProcessing] = useState<string | null>(null);
   const [viewingComprobante, setViewingComprobante] = useState<string | null>(null);
+  const [comprobanteIndex, setComprobanteIndex] = useState(0);
+  const comprobantePaths = (viewingComprobante || "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const [rejectDialog, setRejectDialog] = useState<{ open: boolean; inscripcionId: string }>({
     open: false,
@@ -744,7 +749,10 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => setViewingComprobante(polla.comprobante_url)}
+                              onClick={() => {
+                                setComprobanteIndex(0);
+                                setViewingComprobante(polla.comprobante_url);
+                              }}
                             >
                               <Eye className="h-4 w-4 mr-1" />
                               Ver Comprobante
@@ -788,20 +796,57 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
         </CardContent>
       </Card>
 
-      {/* Dialog para ver comprobante */}
-      <Dialog open={!!viewingComprobante} onOpenChange={() => setViewingComprobante(null)}>
+      {/* Dialog para ver comprobante(s) */}
+      <Dialog
+        open={!!viewingComprobante}
+        onOpenChange={() => {
+          setViewingComprobante(null);
+          setComprobanteIndex(0);
+        }}
+      >
         <DialogContent className="max-w-3xl">
           <DialogHeader>
-            <DialogTitle>Comprobante de Pago</DialogTitle>
+            <DialogTitle>
+              {comprobantePaths.length > 1
+                ? `Comprobantes de Pago (${comprobanteIndex + 1} de ${comprobantePaths.length})`
+                : "Comprobante de Pago"}
+            </DialogTitle>
           </DialogHeader>
-          {viewingComprobante && (
-            <div className="flex justify-center">
-              <SignedImage
-                bucket="comprobantes"
-                path={viewingComprobante}
-                alt="Comprobante de pago"
-                className="max-h-[70vh] object-contain rounded-lg"
-              />
+          {comprobantePaths.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex justify-center">
+                <SignedImage
+                  bucket="comprobantes"
+                  path={comprobantePaths[Math.min(comprobanteIndex, comprobantePaths.length - 1)]}
+                  alt="Comprobante de pago"
+                  className="max-h-[70vh] object-contain rounded-lg"
+                />
+              </div>
+              {comprobantePaths.length > 1 && (
+                <div className="flex items-center justify-center gap-3">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={comprobanteIndex === 0}
+                    onClick={() => setComprobanteIndex((i) => Math.max(0, i - 1))}
+                  >
+                    Anterior
+                  </Button>
+                  <span className="text-sm text-muted-foreground">
+                    {comprobanteIndex + 1} / {comprobantePaths.length}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={comprobanteIndex >= comprobantePaths.length - 1}
+                    onClick={() =>
+                      setComprobanteIndex((i) => Math.min(comprobantePaths.length - 1, i + 1))
+                    }
+                  >
+                    Siguiente
+                  </Button>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
