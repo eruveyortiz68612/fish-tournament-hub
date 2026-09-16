@@ -88,6 +88,11 @@ export function InscripcionesPendientes({ torneoId }: InscripcionesPendientesPro
   const [loadingPollas, setLoadingPollas] = useState(true);
   const [processing, setProcessing] = useState<string | null>(null);
   const [viewingComprobante, setViewingComprobante] = useState<string | null>(null);
+  const [comprobanteIndex, setComprobanteIndex] = useState(0);
+  const comprobantePaths = (viewingComprobante || "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter(Boolean);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
   const [rejectDialog, setRejectDialog] = useState<{ open: boolean; inscripcionId: string }>({
     open: false,
