@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS public.cambiar_inscripcion_a_transferencia(uuid, text);
