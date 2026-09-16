@@ -43,6 +43,8 @@ export default function Inscripcion() {
   const [torneoActivo, setTorneoActivo] = useState<any>(null);
   const [existingInscripcion, setExistingInscripcion] = useState<any>(null);
   const [pendingPaymentInscripcion, setPendingPaymentInscripcion] = useState<any>(null);
+  const [modoTransferencia, setModoTransferencia] = useState(false);
+  const [subtotalTransferencia, setSubtotalTransferencia] = useState<number | null>(null);
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
   const [precioVigente, setPrecioVigente] = useState<PrecioEscalonado | null>(null);
   const submittingRef = useRef(false);
