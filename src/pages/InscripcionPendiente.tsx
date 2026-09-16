@@ -3,9 +3,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Clock, Home, Users, CreditCard, Loader2, ExternalLink } from "lucide-react";
+import { Clock, Home, Users, CreditCard, Loader2, ExternalLink, Building2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { CambiarATransferencia } from "@/components/inscripcion/CambiarATransferencia";
 
 export default function InscripcionPendiente() {
   const navigate = useNavigate();
@@ -15,6 +16,12 @@ export default function InscripcionPendiente() {
   const [loading, setLoading] = useState(false);
   const [inscripcion, setInscripcion] = useState<any>(null);
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
+  const [modoTransferencia, setModoTransferencia] = useState(false);
+
+  // El total guardado incluye la comisión de tarjeta; la revertimos para transferencia
+  const subtotalSinComision = inscripcion
+    ? Math.max(0, Math.round(inscripcion.total * 0.95824 - 348))
+    : 0;
 
   useEffect(() => {
     if (inscripcionId) {
