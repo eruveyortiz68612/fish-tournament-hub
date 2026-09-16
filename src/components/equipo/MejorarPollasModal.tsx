@@ -75,7 +75,7 @@ export function MejorarPollasModal({
       refreshPollasActualesIds();
       setStep("selection");
       setPaymentMethod(null);
-      setComprobanteFile(null);
+      setComprobanteFiles([]);
     }
   }, [open]);
 
