@@ -103,7 +103,7 @@ export default function InscripcionPendiente() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              {isStripePending && (
+              {isStripePending && !modoTransferencia && (
                 <div className="space-y-3">
                   <Button
                     className="w-full"
@@ -123,6 +123,16 @@ export default function InscripcionPendiente() {
                     )}
                   </Button>
 
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    onClick={() => setModoTransferencia(true)}
+                    disabled={loading || !inscripcion}
+                  >
+                    <Building2 className="h-4 w-4 mr-2" />
+                    Pagar por transferencia
+                  </Button>
+
                   {fallbackUrl && (
                     <a
                       href={fallbackUrl}
@@ -138,9 +148,18 @@ export default function InscripcionPendiente() {
                   )}
 
                   <p className="text-xs text-muted-foreground text-center">
-                    Si cerraste la ventana de Stripe sin pagar, usa el botón de arriba para volver a abrirla.
+                    Si cerraste la ventana de Stripe sin pagar, usa el botón de arriba para volver a abrirla, o cambia a transferencia.
                   </p>
                 </div>
+              )}
+
+              {modoTransferencia && inscripcion && (
+                <CambiarATransferencia
+                  inscripcionId={inscripcion.id}
+                  nuevoTotal={subtotalSinComision}
+                  onBack={() => setModoTransferencia(false)}
+                  onSuccess={() => navigate("/mi-equipo")}
+                />
               )}
 
               <div className="bg-muted/50 p-4 rounded-lg space-y-3">

@@ -12,6 +12,7 @@ import { PollasSelection } from "@/components/inscripcion/PollasSelection";
 import { ResumenInscripcion } from "@/components/inscripcion/ResumenInscripcion";
 import { MetodoPagoSelection } from "@/components/inscripcion/MetodoPagoSelection";
 import { PaymentProgressOverlay } from "@/components/inscripcion/PaymentProgressOverlay";
+import { CambiarATransferencia } from "@/components/inscripcion/CambiarATransferencia";
 import { ParticipantesJuniorForm, type JuniorFormData } from "@/components/inscripcion/ParticipantesJuniorForm";
 import { Badge } from "@/components/ui/badge";
 import { Card as ResumenCard, CardContent as ResumenCardContent, CardHeader as ResumenCardHeader, CardTitle as ResumenCardTitle } from "@/components/ui/card";
