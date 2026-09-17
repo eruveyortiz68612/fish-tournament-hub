@@ -1211,10 +1211,7 @@ export default function Inscripcion() {
           ) : currentStep === "equipo" ? (
             <EquipoForm 
               initialData={equipoData} 
-              onSubmit={(data) => {
-                setEquipoData(data);
-                setCurrentStep((torneoActivo as any)?.modalidad === 'SABALO' ? "pollas" : "participantes");
-              }}
+              onSubmit={handleEquipoSubmit}
               modalidadTorneo={(torneoActivo as any)?.modalidad || 'MARLIN'}
             />
           ) : null}
