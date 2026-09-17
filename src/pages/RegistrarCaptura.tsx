@@ -498,6 +498,45 @@ export default function RegistrarCaptura() {
     );
   }
 
+  if (pagoPendiente) {
+    return (
+      <Layout>
+        <div className="container py-12">
+          <div className="max-w-2xl mx-auto">
+            <Card>
+              <CardHeader className="text-center">
+                <CardTitle className="text-2xl">
+                  {pagoPendiente === "RECHAZADO"
+                    ? "Tu pago fue rechazado"
+                    : "Tu pago está en revisión"}
+                </CardTitle>
+                <CardDescription className="text-base">
+                  {pagoPendiente === "EN_REVISION" &&
+                    "Ya recibimos tu comprobante. En cuanto finanzas lo valide podrás registrar capturas."}
+                  {pagoPendiente === "PENDIENTE_PAGO" &&
+                    "Tu inscripción está registrada pero el pago aún no se completa. Termínalo para poder registrar capturas."}
+                  {pagoPendiente === "RECHAZADO" &&
+                    "Comunícate con la organización para regularizar tu inscripción."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button className="w-full" onClick={() => navigate("/mi-equipo")}>
+                  Ver Mi Equipo
+                </Button>
+                <Button variant="outline" className="w-full" onClick={() => navigate("/leaderboard")}>
+                  Ver Leaderboard
+                </Button>
+                <Button variant="ghost" className="w-full" onClick={() => navigate("/")}>
+                  Volver al Inicio
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
       <div className="container mx-auto px-4 py-8">
