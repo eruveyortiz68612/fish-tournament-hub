@@ -1,24 +1,25 @@
-# Pollas de La bonita que no llegan a Finanzas
+# Pollas de La bonita por transferencia que no llegan a Finanzas
 
-## Qué encontré (verificado en la base y en Stripe)
+## Qué encontré (verificado en la base de datos)
 
-- La bonita tiene su inscripción **pagada** por transferencia ($20,000) y su ingreso registrado el 16 de septiembre.
-- **No existe ninguna polla registrada** para La bonita: ni activa, ni pendiente de revisión. Por eso Finanzas no ve nada; no es que Finanzas no las procese, es que nunca se guardaron.
-- No hay ningún cobro de pollas de La bonita en Stripe; sus únicos intentos con tarjeta son dos páginas de pago de la **inscripción** que quedaron sin pagar (luego pagó por transferencia).
-- Otros equipos del mismo día sí quedaron bien: TUNAMIGOS y La soberana (activas) y BORN2RUN y Martina (pendientes de revisión, visibles en Finanzas).
-- Riesgo de fondo confirmado en el código: cuando se pagan pollas **con tarjeta**, las pollas solo se dan de alta si el equipo regresa a la pantalla de confirmación. El aviso automático de Stripe registra el ingreso, pero no da de alta las pollas. Si el equipo cierra la app al terminar de pagar, el dinero entra y las pollas no aparecen.
+- La bonita tiene su inscripción **pagada** por transferencia ($20,000), con su ingreso registrado el 16 de septiembre.
+- **No existe ninguna polla suya en el sistema**: ni activa ni pendiente de revisión. Por eso Finanzas no ve nada; no es que Finanzas no las procese, es que el envío nunca se guardó.
+- Otros equipos que enviaron pollas por transferencia ese mismo día sí quedaron registrados y aparecen en la bandeja de Finanzas (BORN2RUN y Martina pendientes; TUNAMIGOS y La soberana ya aprobadas). Es decir, la ruta de transferencia funciona, pero falló para este caso y no dejó rastro.
+- Causa probable: al enviar el comprobante, si la subida del archivo o el guardado de las pollas falla, la pantalla muestra un único mensaje genérico ("Error al enviar el comprobante") y el equipo se queda creyendo que ya quedó. Además, si se suben los archivos y luego falla el guardado, los comprobantes quedan sueltos sin ninguna polla asociada.
 
 ## Qué haré
 
-1. **Cerrar el hueco del pago con tarjeta**: que el aviso automático de Stripe dé de alta las pollas compradas (activas) en el momento del cobro, sin depender de que el equipo regrese a la app. Se hará de forma que no se dupliquen si la pantalla de confirmación también las registra.
-2. **Rescatar compras ya cobradas sin pollas**: revisar todos los cobros de pollas con tarjeta y dar de alta las que falten, para que ningún equipo quede pagado pero sin pollas.
-3. **Mensajes claros en el pago por transferencia**: hoy, si algo falla al guardar, solo sale "Error al enviar el comprobante". Se separarán los mensajes (archivo, sesión, guardado) para saber exactamente dónde falla y que el equipo no crea que quedó registrado cuando no fue así.
-4. **Confirmar el caso de La bonita**: no tienen pollas ni cobro, así que hay que pedirles que vuelvan a entrar a "Mejorar o Agregar Pollas" y completen el pago. Si tienen un comprobante de transferencia por pollas que ya enviaron por WhatsApp, lo doy de alta yo mismo con el monto correcto y queda en Finanzas para su aprobación.
+1. **Dar de alta las pollas de La bonita**: con el comprobante que ya enviaron, registro sus pollas como pendientes de revisión con el monto correcto, para que Finanzas las apruebe normalmente. Necesito que me digas qué pollas compraron y por cuánto (o me pases el comprobante).
+2. **Que el envío por transferencia nunca falle en silencio**:
+   - Mensajes separados y claros para: sesión caducada, problema con el archivo y problema al guardar las pollas.
+   - Si falla el guardado después de subir los archivos, retirarlos para no dejar comprobantes huérfanos.
+   - Confirmación explícita en pantalla solo cuando el registro realmente quedó guardado, con la lista de pollas enviadas.
+3. **Revisar comprobantes huérfanos**: buscar archivos de comprobantes de pollas subidos que no tengan ninguna polla asociada, para detectar otros equipos en la misma situación y registrarlos.
+4. **Aviso a Finanzas**: al enviar pollas por transferencia, generar la notificación correspondiente para que el equipo de Finanzas vea que hay algo por revisar y no dependa solo de refrescar la pantalla.
 
 ## Detalles técnicos
 
-- `supabase/functions/stripe-webhook/index.ts`, rama `polla_upgrade`: además del ingreso, hacer `upsert` en `inscripcion_pollas` (`estado: "activa"`, `aporte` = monto de la polla) para los `polla_ids` del metadata, idempotente contra lo que inserta `verificar-upgrade-pago`, y actualizar el total de la inscripción una sola vez.
-- `supabase/functions/verificar-upgrade-pago/index.ts`: mantener su lógica idempotente para no duplicar filas ni sumar el total dos veces.
-- Backfill: comparar `ingresos` tipo `polla` con `stripe_payment_intent_id` contra `inscripcion_pollas` y crear las faltantes.
-- `src/components/equipo/MejorarPollasModal.tsx` (`handleTransferenciaSubmit`): errores diferenciados de subida vs. inserción, y si falla la inserción, borrar los comprobantes recién subidos.
-- Sin cambios de esquema.
+- `src/components/equipo/MejorarPollasModal.tsx` (`handleTransferenciaSubmit`): validar sesión antes de subir; try/catch separados para `storage.upload` y el `insert` en `inscripcion_pollas`; en caso de fallo del insert, `storage.remove(fileNames)`; mensajes de error específicos con el detalle real; registrar el error en consola con el id de inscripción.
+- Alta manual de La bonita (inscripción `9df84fbe-97b5-4ab2-a46d-e9fbff4102c8`): filas en `inscripcion_pollas` con `estado='pendiente_revision'` y `comprobante_url` del archivo enviado, respetando la jerarquía Mini → Media → Mamastrosa.
+- Auditoría de huérfanos: listar objetos del bucket `comprobantes` con prefijo `upgrade_` que no aparezcan en ningún `inscripcion_pollas.comprobante_url`.
+- Sin cambios de esquema ni de Stripe.
