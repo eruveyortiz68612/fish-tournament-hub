@@ -25,6 +25,7 @@ export default function RegistrarCaptura() {
   const [offlineCapturas, setOfflineCapturas] = useState<any[]>([]);
   const [loadingEquipo, setLoadingEquipo] = useState(true);
   const [participantesEquipo, setParticipantesEquipo] = useState<Array<{ id: string; nombre: string }>>([]);
+  const [pagoPendiente, setPagoPendiente] = useState<"EN_REVISION" | "PENDIENTE_PAGO" | "RECHAZADO" | null>(null);
 
   const {
     user,
@@ -165,6 +166,22 @@ export default function RegistrarCaptura() {
       // No paid inscription found — try cache before redirecting
       const cached = await tryCache();
       if (!cached) {
+        // ¿Tiene inscripción en el torneo vigente pero aún sin confirmar el pago?
+        const estadoNoPagado = (participantes || []).reduce<string | null>((acc, p) => {
+          if (acc) return acc;
+          const equipos = p.equipos as any;
+          const insc = equipos?.inscripciones?.find(
+            (i: any) => i.torneo_id === activeTorneoId && i.estado_pago !== "PAGADO",
+          );
+          return insc ? (insc.estado_pago as string) : null;
+        }, null);
+
+        if (estadoNoPagado) {
+          setPagoPendiente(estadoNoPagado as any);
+          setLoadingEquipo(false);
+          return;
+        }
+
         toast.error("No tienes un equipo inscrito en el torneo actual.");
         navigate("/inscripcion");
       }
@@ -475,6 +492,45 @@ export default function RegistrarCaptura() {
           <div className="text-center space-y-4">
             <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
             <p className="text-muted-foreground">Verificando equipo...</p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (pagoPendiente) {
+    return (
+      <Layout>
+        <div className="container py-12">
+          <div className="max-w-2xl mx-auto">
+            <Card>
+              <CardHeader className="text-center">
+                <CardTitle className="text-2xl">
+                  {pagoPendiente === "RECHAZADO"
+                    ? "Tu pago fue rechazado"
+                    : "Tu pago está en revisión"}
+                </CardTitle>
+                <CardDescription className="text-base">
+                  {pagoPendiente === "EN_REVISION" &&
+                    "Ya recibimos tu comprobante. En cuanto finanzas lo valide podrás registrar capturas."}
+                  {pagoPendiente === "PENDIENTE_PAGO" &&
+                    "Tu inscripción está registrada pero el pago aún no se completa. Termínalo para poder registrar capturas."}
+                  {pagoPendiente === "RECHAZADO" &&
+                    "Comunícate con la organización para regularizar tu inscripción."}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button className="w-full" onClick={() => navigate("/mi-equipo")}>
+                  Ver Mi Equipo
+                </Button>
+                <Button variant="outline" className="w-full" onClick={() => navigate("/leaderboard")}>
+                  Ver Leaderboard
+                </Button>
+                <Button variant="ghost" className="w-full" onClick={() => navigate("/")}>
+                  Volver al Inicio
+                </Button>
+              </CardContent>
+            </Card>
           </div>
         </div>
       </Layout>
