@@ -1310,6 +1310,32 @@ export default function Inscripcion() {
         step={paymentOverlay.step}
         fallbackUrl={paymentOverlay.fallbackUrl}
       />
+      <AlertDialog open={!!equipoDuplicado} onOpenChange={(o) => !o && setEquipoDuplicado(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Ese equipo ya está inscrito</AlertDialogTitle>
+            <AlertDialogDescription>
+              Ya hay un equipo llamado <strong>{equipoDuplicado?.nombre}</strong> inscrito en este torneo.
+              Si es tu mismo equipo, no lo inscribas otra vez: pide a la organización que te den acceso
+              al equipo existente para evitar un doble cobro.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setEquipoDuplicado(null)}>
+              Revisar mis datos
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const data = equipoDuplicado?.data;
+                setEquipoDuplicado(null);
+                if (data) continuarDesdeEquipo(data);
+              }}
+            >
+              Es otro equipo, continuar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Layout>
   );
 }
