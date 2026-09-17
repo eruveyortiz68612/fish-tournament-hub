@@ -11,3 +11,9 @@
 - [x] Avisos al equipo (campanita + push) al aprobar, autorizar, rechazar, despublicar y ajustar
 - [x] Hora de captura automática (archivo o reloj del teléfono); el equipo no puede editarla
 - [x] Equipo y juez pueden agregar fotos/videos adicionales a una captura
+
+## Mantarraya consolidado (2026-09-17)
+- [x] Inscripción y pollas consolidadas en josedurante@yahoo.com (pagadas y activas)
+- [x] Registro duplicado de agosto cancelado
+- [x] "Registrar Captura" ya no rebota cuando el pago está en revisión
+- [x] Aviso al inscribir un equipo que ya está inscrito en el torneo
