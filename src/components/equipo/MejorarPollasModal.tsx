@@ -390,27 +390,50 @@ export function MejorarPollasModal({
       return;
     }
 
-    setUploading(true);
-    try {
-      // Upload comprobantes (uno o varios)
-      const baseTs = Date.now();
-      const fileNames: string[] = [];
+    if (pollasSeleccionadas.length === 0) {
+      toast.error("No hay pollas seleccionadas. Regresa y elige al menos una.");
+      return;
+    }
 
+    setUploading(true);
+    const fileNames: string[] = [];
+
+    try {
+      // 1) Sesión válida (si caducó, nada se puede guardar)
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData?.session?.user) {
+        toast.error("Tu sesión expiró. Vuelve a iniciar sesión e intenta de nuevo.");
+        return;
+      }
+
+      // 2) Subida de comprobantes
+      const baseTs = Date.now();
       for (let i = 0; i < comprobanteFiles.length; i++) {
         const file = comprobanteFiles[i];
-        const fileExt = file.name.split(".").pop();
+        const fileExt = (file.name.split(".").pop() || "jpg").toLowerCase();
         const fileName = `upgrade_${inscripcionId}_${baseTs}_${i}.${fileExt}`;
 
         const { error: uploadError } = await supabase.storage
           .from("comprobantes")
           .upload(fileName, file);
 
-        if (uploadError) throw uploadError;
+        if (uploadError) {
+          console.error("[pollas-transferencia] error al subir comprobante", {
+            inscripcionId,
+            fileName,
+            message: uploadError.message,
+          });
+          toast.error(`No se pudo subir el comprobante "${file.name}": ${uploadError.message}`);
+          if (fileNames.length > 0) {
+            await supabase.storage.from("comprobantes").remove(fileNames);
+          }
+          return;
+        }
         fileNames.push(fileName);
       }
 
-      // Insert inscripcion_pollas with estado "pendiente_revision" and comprobante_url
-      const pollasToInsert = pollasSeleccionadas.map(polla => ({
+      // 3) Registro de las pollas pendientes de revisión
+      const pollasToInsert = pollasSeleccionadas.map((polla) => ({
         inscripcion_id: inscripcionId,
         polla_id: polla.id,
         aporte: polla.monto,
@@ -418,22 +441,41 @@ export function MejorarPollasModal({
         comprobante_url: fileNames.join(","), // rutas separadas por coma
       }));
 
-      const { error: insertError } = await supabase
+      const { data: inserted, error: insertError } = await supabase
         .from("inscripcion_pollas")
-        .insert(pollasToInsert);
+        .insert(pollasToInsert)
+        .select("id");
 
-      if (insertError) throw insertError;
+      if (insertError || !inserted || inserted.length === 0) {
+        console.error("[pollas-transferencia] error al registrar pollas", {
+          inscripcionId,
+          pollas: pollasSeleccionadas.map((p) => p.nombre),
+          message: insertError?.message,
+        });
+        // No dejar comprobantes huérfanos
+        await supabase.storage.from("comprobantes").remove(fileNames);
+        toast.error(
+          `No se pudieron registrar tus pollas: ${insertError?.message || "el registro no se guardó"}. Tu comprobante NO quedó enviado, intenta de nuevo.`
+        );
+        return;
+      }
 
-      // Para transferencia, mostrar mensaje de pendiente y redirigir a página de revisión
-      toast.info("Comprobante enviado. Tu solicitud está en revisión por el equipo de finanzas.");
+      // 4) Confirmación solo cuando realmente quedó guardado
+      const nombres = pollasSeleccionadas.map((p) => p.nombre).join(", ");
+      toast.success(
+        `Comprobante enviado (${fileNames.length} archivo${fileNames.length > 1 ? "s" : ""}). Pollas en revisión: ${nombres}.`
+      );
       onOpenChange(false);
       onSuccess();
-      
+
       // Redirigir a página de inscripción pendiente
       window.location.href = "/inscripcion-pendiente";
-    } catch (error) {
-      console.error("Error al enviar comprobante:", error);
-      toast.error("Error al enviar el comprobante. Intenta de nuevo.");
+    } catch (error: any) {
+      console.error("[pollas-transferencia] error inesperado", { inscripcionId, error });
+      if (fileNames.length > 0) {
+        await supabase.storage.from("comprobantes").remove(fileNames);
+      }
+      toast.error(`Error al enviar el comprobante: ${error?.message || "intenta de nuevo"}`);
     } finally {
       setUploading(false);
     }
