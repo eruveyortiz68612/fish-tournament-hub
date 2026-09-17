@@ -25,6 +25,7 @@ export default function RegistrarCaptura() {
   const [offlineCapturas, setOfflineCapturas] = useState<any[]>([]);
   const [loadingEquipo, setLoadingEquipo] = useState(true);
   const [participantesEquipo, setParticipantesEquipo] = useState<Array<{ id: string; nombre: string }>>([]);
+  const [pagoPendiente, setPagoPendiente] = useState<"EN_REVISION" | "PENDIENTE_PAGO" | "RECHAZADO" | null>(null);
 
   const {
     user,
@@ -165,6 +166,22 @@ export default function RegistrarCaptura() {
       // No paid inscription found — try cache before redirecting
       const cached = await tryCache();
       if (!cached) {
+        // ¿Tiene inscripción en el torneo vigente pero aún sin confirmar el pago?
+        const estadoNoPagado = (participantes || []).reduce<string | null>((acc, p) => {
+          if (acc) return acc;
+          const equipos = p.equipos as any;
+          const insc = equipos?.inscripciones?.find(
+            (i: any) => i.torneo_id === activeTorneoId && i.estado_pago !== "PAGADO",
+          );
+          return insc ? (insc.estado_pago as string) : null;
+        }, null);
+
+        if (estadoNoPagado) {
+          setPagoPendiente(estadoNoPagado as any);
+          setLoadingEquipo(false);
+          return;
+        }
+
         toast.error("No tienes un equipo inscrito en el torneo actual.");
         navigate("/inscripcion");
       }
