@@ -817,10 +817,23 @@ export default function Inscripcion() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
-                <div className="bg-muted/50 p-4 rounded-lg text-center">
+                <div className="bg-muted/50 p-4 rounded-lg text-center space-y-2">
                   <p className="text-muted-foreground">
                     Tu equipo <strong className="text-foreground">{existingInscripcion.equipo.nombre}</strong> ya está inscrito en <strong className="text-foreground">{torneoActivo.nombre}</strong>
                   </p>
+                  <p className="text-muted-foreground">
+                    Estado del pago:{" "}
+                    <strong className="text-foreground">
+                      {existingInscripcion.inscripcion?.estado_pago === "PAGADO"
+                        ? "Pagado y confirmado"
+                        : "En revisión (ya recibimos tu comprobante)"}
+                    </strong>
+                  </p>
+                  {existingInscripcion.inscripcion?.estado_pago !== "PAGADO" && (
+                    <p className="text-sm text-muted-foreground">
+                      Podrás registrar capturas en cuanto finanzas valide tu pago.
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex flex-col sm:flex-row gap-3">
@@ -830,6 +843,13 @@ export default function Inscripcion() {
                     onClick={() => navigate("/")}
                   >
                     Volver al Inicio
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => navigate("/leaderboard")}
+                  >
+                    Ver Leaderboard
                   </Button>
                   <Button 
                     className="flex-1"
