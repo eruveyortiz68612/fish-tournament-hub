@@ -47,6 +47,7 @@ export default function Inscripcion() {
   const [modoTransferencia, setModoTransferencia] = useState(false);
   const [subtotalTransferencia, setSubtotalTransferencia] = useState<number | null>(null);
   const [hasRestrictedRole, setHasRestrictedRole] = useState(false);
+  const [equipoDuplicado, setEquipoDuplicado] = useState<{ nombre: string; data: any } | null>(null);
   const [precioVigente, setPrecioVigente] = useState<PrecioEscalonado | null>(null);
   const submittingRef = useRef(false);
   const [paymentOverlay, setPaymentOverlay] = useState<{ open: boolean; step: PaymentStep; fallbackUrl: string | null }>({
