@@ -247,9 +247,37 @@ export default function Inscripcion() {
     }
   };
 
-  const handleEquipoSubmit = (data: any) => {
+  const normalizarNombre = (s: string) =>
+    (s || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim()
+      .toLowerCase();
+
+  const continuarDesdeEquipo = (data: any) => {
     setEquipoData(data);
-    setCurrentStep("participantes");
+    setCurrentStep((torneoActivo as any)?.modalidad === 'SABALO' ? "pollas" : "participantes");
+  };
+
+  const handleEquipoSubmit = async (data: any) => {
+    // Aviso de posible duplicado: equipo con el mismo nombre ya inscrito en el torneo
+    try {
+      if (torneoActivo?.id) {
+        const { data: inscritos } = await supabase.rpc("get_torneo_equipos_inscritos", {
+          p_torneo_id: torneoActivo.id,
+        });
+        const match = (inscritos || []).find(
+          (e: any) => normalizarNombre(e.nombre) === normalizarNombre(data.nombre),
+        );
+        if (match) {
+          setEquipoDuplicado({ nombre: match.nombre, data });
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn("No se pudo verificar equipos duplicados:", e);
+    }
+    continuarDesdeEquipo(data);
   };
 
   const handleParticipantesSubmit = (data: any[]) => {
