@@ -27,7 +27,8 @@ Belén, Chokani, Dixie Roma, Don Pepe, Taipan (de $20,000 a $17,500). Chepaz, Pa
 Se crean con el nombre del equipo también como nombre del capitán, con datos de contacto y permiso ficticios, inscripción pagada por transferencia y su usuario de acceso (te paso correo y contraseña al terminar).
 
 ### 6. Solo se reportan, no se tocan
-- **La Jose** ($17,500, pagada) y **Chokni** ($17,500, se parece a Chokani): no están en el archivo.
+- **Chokni** ($17,500): se cancela por duplicado de Chokani (equipo inactivo, inscripción rechazada y su ingreso retirado de Finanzas).
+- **La Jose** ($17,500, pagada): no está en el archivo; solo se reporta y no se toca.
 - Registros duplicados ya cancelados (Moro, Pepe's Teams, Mantarraya, Great Escape, Cachorrito) y los equipos de prueba quedan igual.
 
 ### 7. Finanzas
