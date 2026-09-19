@@ -596,10 +596,25 @@ export default function RegistrarCaptura() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="PESAJE">Pesaje</SelectItem>
-                            <SelectItem value="LIBERACION">Liberación</SelectItem>
+                            <SelectItem value="LIBERACION" disabled={isMarlin && tienePollaCR === false}>
+                              Liberación
+                            </SelectItem>
                           </SelectContent>
                         </Select>
+                        {isMarlin && tienePollaCR === false && (
+                          <p className="text-xs text-amber-600">
+                            {MENSAJE_SIN_POLLA_CR}{" "}
+                            <button
+                              type="button"
+                              className="underline"
+                              onClick={() => navigate("/mi-equipo")}
+                            >
+                              Agregar la polla C&R
+                            </button>
+                          </p>
+                        )}
                       </div>
+
 
                       <div className="space-y-2">
                         <Label htmlFor="especie">Especie *</Label>
