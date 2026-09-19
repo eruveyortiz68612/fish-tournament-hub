@@ -14,7 +14,9 @@ export function UploadProgressBar() {
       {jobs.map(job => {
         const total = job.files.length;
         const label =
-          job.status === "preparando"
+          job.status === "esperando"
+            ? job.errorMessage || "Captura guardada, esperando señal..."
+            : job.status === "preparando"
             ? `Optimizando video ${job.currentIndex + 1} de ${total}... mantén la app abierta`
             : job.status === "subiendo"
             ? job.stalled
