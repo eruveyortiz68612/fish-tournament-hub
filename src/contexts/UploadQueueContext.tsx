@@ -77,7 +77,14 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
 
           // 1) Comprimir videos pesados en el dispositivo
           if (shouldCompress(file)) {
-            update(id, { status: "preparando", currentIndex: i, currentPercent: 0 });
+            update(id, {
+              status: "preparando",
+              currentIndex: i,
+              currentPercent: 0,
+              stalled: false,
+              currentFileName: qf.file.name,
+              currentFileSize: qf.file.size,
+            });
             file = await compressVideo(file, percent => {
               update(id, { currentPercent: percent });
             });
@@ -87,16 +94,28 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
           // 2) Subida reanudable con avance real
           const ext = (file.name.split(".").pop() || "bin").toLowerCase();
           const fileName = `${userId}/${baseTs}_${i}.${ext}`;
-          update(id, { status: "subiendo", currentIndex: i, currentPercent: 0 });
+          update(id, {
+            status: "subiendo",
+            currentIndex: i,
+            currentPercent: 0,
+            stalled: false,
+            currentFileName: qf.file.name,
+            currentFileSize: file.size,
+          });
 
           let ok = false;
-          for (let attempt = 1; attempt <= 2 && !ok; attempt++) {
+          const maxAttempts = 3;
+          for (let attempt = 1; attempt <= maxAttempts && !ok; attempt++) {
             try {
-              const handle = uploadResumable(fileName, file, percent => {
-                update(id, {
-                  currentPercent: percent,
-                  totalPercent: Math.round(((i + percent / 100) / totalFiles) * 100),
-                });
+              const handle = uploadResumable(fileName, file, {
+                onProgress: percent => {
+                  update(id, {
+                    currentPercent: percent,
+                    stalled: false,
+                    totalPercent: Math.round(((i + percent / 100) / totalFiles) * 100),
+                  });
+                },
+                onStalled: () => update(id, { stalled: true }),
               });
               abortRefs.current[id] = handle.abort;
               await handle.promise;
@@ -104,9 +123,10 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
             } catch (err) {
               if (cancelledRef.current[id]) return;
               console.warn(`Fallo subiendo ${file.name} (intento ${attempt})`, err);
-              if (attempt < 2) await new Promise(r => setTimeout(r, 1500));
+              if (attempt < maxAttempts) await new Promise(r => setTimeout(r, 1500 * attempt));
             }
           }
+          update(id, { stalled: false });
 
           if (ok) {
             uploaded.push({ fileName, qf, size: file.size });
