@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { offlineDB, OfflineCaptura, SyncQueueItem } from '@/lib/offlineDB';
 import { toast } from 'sonner';
+import { uploadWithRetry } from '@/lib/uploadCaptura';
 
 let globalSyncInProgress = false;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
