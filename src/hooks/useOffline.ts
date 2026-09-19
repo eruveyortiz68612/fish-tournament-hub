@@ -365,6 +365,8 @@ export function useOffline() {
           tipo: captura.tipo,
           participante_id: captura.participante_id ?? null,
           created_at: captura.created_at,
+          // Hora real de la captura (momento en que se pescó), no la de sincronización
+          hora_captura: captura.hora_captura || captura.created_at,
           estado: 'REPORTADO',
           media_url: null,
           peso_lb: null,
