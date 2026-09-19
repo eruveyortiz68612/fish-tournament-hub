@@ -8,6 +8,8 @@ import { Upload, X, Video, Image as ImageIcon, Calendar, Loader2 } from "lucide-
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 
+export const MAX_FILE_SIZE = 300 * 1024 * 1024; // 300 MB
+
 export interface MediaFile {
   file: File;
   preview: string;
@@ -96,10 +98,19 @@ export function MultiMediaUploader({
         continue;
       }
 
-      // Validate size (max 1GB)
-      if (file.size > 1024 * 1024 * 1024) {
-        toast.error(`Archivo muy grande: ${file.name} (máx. 1GB)`);
+      // Validate size (max 300MB)
+      if (file.size > MAX_FILE_SIZE) {
+        toast.error(`Archivo muy grande: ${file.name} (máx. 300 MB)`, {
+          description: "Recorta el video en tu teléfono y vuelve a intentarlo.",
+          duration: 8000,
+        });
         continue;
+      }
+
+      if (file.type.startsWith('video/') && file.size > 40 * 1024 * 1024) {
+        toast.info(`El video ${file.name} se optimizará al enviarlo`, {
+          description: "Así se sube mucho más rápido, sobre todo con datos móviles.",
+        });
       }
 
       const type = file.type.startsWith('video/') ? 'video' : 'image';
@@ -154,7 +165,8 @@ export function MultiMediaUploader({
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Puedes subir hasta {maxFiles} archivos (JPG, PNG, WEBP, MP4, MOV) • Máx. 1GB cada uno
+          Puedes subir hasta {maxFiles} archivos (JPG, PNG, WEBP, MP4, MOV) • Máx. 300 MB cada uno.
+          Los videos pesados se optimizan automáticamente para que suban más rápido.
         </p>
       </div>
 

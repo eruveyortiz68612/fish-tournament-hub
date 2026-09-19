@@ -7,6 +7,10 @@ import { ChevronLeft, ChevronRight, Video, Image as ImageIcon, Calendar, Loader2
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
+import { Progress } from "@/components/ui/progress";
+import { uploadWithRetry } from "@/lib/uploadCaptura";
+import { compressVideo, shouldCompress } from "@/lib/videoCompress";
+import { MAX_FILE_SIZE } from "@/components/captura/MultiMediaUploader";
 
 interface MediaItem {
   id: string;
@@ -30,6 +34,8 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [progressLabel, setProgressLabel] = useState("");
+  const [progressPercent, setProgressPercent] = useState(0);
   const uploadInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -44,16 +50,23 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Debes iniciar sesión");
       let ok = 0;
-      for (const [i, file] of files.entries()) {
-        if (file.size > 1024 * 1024 * 1024) {
-          toast.error(`Archivo muy grande: ${file.name} (máx. 1GB)`);
+      for (const [i, original_file] of files.entries()) {
+        if (original_file.size > MAX_FILE_SIZE) {
+          toast.error(`Archivo muy grande: ${original_file.name} (máx. 300 MB)`);
           continue;
+        }
+        let file = original_file;
+        if (shouldCompress(file)) {
+          setProgressLabel(`Optimizando ${original_file.name}...`);
+          file = await compressVideo(file, p => setProgressPercent(p));
         }
         const ext = file.name.split('.').pop() || 'bin';
         const fileName = `${user.id}/${Date.now()}_extra_${i}.${ext}`;
-        const { error: upErr } = await supabase.storage.from('capturas').upload(fileName, file);
-        if (upErr) { toast.error(`No se pudo subir ${file.name}`); continue; }
-        const original = new Date(file.lastModified);
+        setProgressLabel(`Enviando ${original_file.name}...`);
+        setProgressPercent(0);
+        const up = await uploadWithRetry(fileName, file, p => setProgressPercent(p));
+        if (!up.success) { toast.error(`No se pudo subir ${original_file.name}`); continue; }
+        const original = new Date(original_file.lastModified);
         const fecha = original.getFullYear() > 2000 && original < new Date() ? original : new Date();
         const { error: insErr } = await supabase.from('captura_media').insert({
           captura_id: capturaId,
@@ -78,6 +91,8 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
       toast.error(err.message || "Error al subir archivos");
     } finally {
       setUploading(false);
+      setProgressLabel("");
+      setProgressPercent(0);
       if (uploadInputRef.current) uploadInputRef.current.value = '';
     }
   };
@@ -202,8 +217,14 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
         {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
         Agregar fotos o videos
       </Button>
+      {uploading && progressLabel && (
+        <div className="mt-2 space-y-1">
+          <p className="text-xs text-muted-foreground">{progressLabel} {progressPercent}%</p>
+          <Progress value={progressPercent} className="h-1.5" />
+        </div>
+      )}
       <p className="text-xs text-muted-foreground mt-1">
-        Puedes sumar material adicional mientras el torneo siga abierto.
+        Puedes sumar material adicional mientras el torneo siga abierto. Máx. 300 MB por archivo.
       </p>
     </div>
   ) : null;
