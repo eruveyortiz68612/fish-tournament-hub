@@ -96,10 +96,19 @@ export function MultiMediaUploader({
         continue;
       }
 
-      // Validate size (max 1GB)
-      if (file.size > 1024 * 1024 * 1024) {
-        toast.error(`Archivo muy grande: ${file.name} (máx. 1GB)`);
+      // Validate size (max 300MB)
+      if (file.size > MAX_FILE_SIZE) {
+        toast.error(`Archivo muy grande: ${file.name} (máx. 300 MB)`, {
+          description: "Recorta el video en tu teléfono y vuelve a intentarlo.",
+          duration: 8000,
+        });
         continue;
+      }
+
+      if (file.type.startsWith('video/') && file.size > 40 * 1024 * 1024) {
+        toast.info(`El video ${file.name} se optimizará al enviarlo`, {
+          description: "Así se sube mucho más rápido, sobre todo con datos móviles.",
+        });
       }
 
       const type = file.type.startsWith('video/') ? 'video' : 'image';
