@@ -2,7 +2,7 @@ import { useUploadQueue } from "@/contexts/UploadQueueContext";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Loader2, CheckCircle2, AlertTriangle, X, RotateCcw } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, CloudOff, X, RotateCcw } from "lucide-react";
 
 export function UploadProgressBar() {
   const { jobs, cancelJob, retryJob, dismissJob } = useUploadQueue();
