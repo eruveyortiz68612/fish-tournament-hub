@@ -200,6 +200,24 @@ export default function RegistrarCaptura() {
     }
   };
 
+  // ¿El equipo compró la polla Marlín C&R? Sin ella no puede registrar liberaciones.
+  const isMarlin = (torneoActivo as any)?.modalidad === "MARLIN";
+  useEffect(() => {
+    if (!equipoId || !torneoActivo?.id || !isMarlin || !isOnline) {
+      if (!isMarlin) setTienePollaCR(true);
+      return;
+    }
+    (async () => {
+      const ok = await equipoTienePollaCR(equipoId, torneoActivo.id);
+      setTienePollaCR(ok);
+      if (!ok) {
+        setFormData((prev) =>
+          prev.tipo === "LIBERACION" ? { ...prev, tipo: "PESAJE", tag: false, especie: "" } : prev,
+        );
+      }
+    })();
+  }, [equipoId, torneoActivo?.id, isMarlin, isOnline]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -207,6 +225,12 @@ export default function RegistrarCaptura() {
       toast.error("No se puede registrar la captura. Verifica tu equipo y el torneo activo.");
       return;
     }
+
+    if (isMarlin && formData.tipo === "LIBERACION" && tienePollaCR === false) {
+      toast.error(MENSAJE_SIN_POLLA_CR);
+      return;
+    }
+
 
     if (!formData.especie) {
       toast.error("Por favor completa todos los campos requeridos");
