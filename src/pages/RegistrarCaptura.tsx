@@ -676,7 +676,7 @@ export default function RegistrarCaptura() {
                     ) : !isOnline ? (
                       <>
                         <CloudOff className="mr-2 h-4 w-4" />
-                        Guardar Offline
+                        Guardar y enviar al recuperar señal
                       </>
                     ) : (
                       "Registrar Captura"
