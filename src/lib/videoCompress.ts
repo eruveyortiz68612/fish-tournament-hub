@@ -88,7 +88,6 @@ export async function compressVideo(
     try {
       const withAudio = video as any;
       if (typeof withAudio.captureStream === "function") {
-        video.muted = false;
         const vStream: MediaStream = withAudio.captureStream();
         vStream.getAudioTracks().forEach((t) => canvasStream.addTrack(t));
       }
