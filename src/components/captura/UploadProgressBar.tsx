@@ -2,7 +2,7 @@ import { useUploadQueue } from "@/contexts/UploadQueueContext";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Loader2, CheckCircle2, AlertTriangle, X, RotateCcw } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, CloudOff, X, RotateCcw } from "lucide-react";
 
 export function UploadProgressBar() {
   const { jobs, cancelJob, retryJob, dismissJob } = useUploadQueue();
@@ -14,7 +14,9 @@ export function UploadProgressBar() {
       {jobs.map(job => {
         const total = job.files.length;
         const label =
-          job.status === "preparando"
+          job.status === "esperando"
+            ? job.errorMessage || "Captura guardada, esperando señal..."
+            : job.status === "preparando"
             ? `Optimizando video ${job.currentIndex + 1} de ${total}... mantén la app abierta`
             : job.status === "subiendo"
             ? job.stalled
@@ -40,6 +42,8 @@ export function UploadProgressBar() {
                 <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" />
               ) : job.status === "completado" ? (
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+              ) : job.status === "esperando" ? (
+                <CloudOff className="h-4 w-4 text-amber-500 shrink-0" />
               ) : (
                 <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
               )}
@@ -62,7 +66,7 @@ export function UploadProgressBar() {
                 )}
               </div>
 
-              {job.status === "error" && (
+              {(job.status === "error" || job.status === "esperando") && (
                 <Button size="sm" variant="outline" onClick={() => retryJob(job.id)}>
                   <RotateCcw className="h-3.5 w-3.5 mr-1" />
                   Reintentar

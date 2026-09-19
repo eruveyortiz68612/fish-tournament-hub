@@ -255,30 +255,15 @@ export default function RegistrarCaptura() {
     let insertedCapturaId: string | null = null;
     
     try {
-      if (!isOnline) {
-        await saveOfflineCaptura(
-          {
-            equipo_id: equipoId,
-            torneo_id: torneoActivo.id,
-            especie: formData.especie,
-            tag: formData.tag,
-            tipo: formData.tipo,
-            estado: "REPORTADO",
-            participante_id: participanteIdFinal,
-          },
-          mediaFiles.map(f => f.file)
-        );
+      // Hora real de la captura: EXIF del primer archivo o reloj del teléfono.
+      const horaCaptura =
+        mediaFiles
+          .map(f => f.originalDate)
+          .filter((d): d is Date => !!d)
+          .sort((a, b) => a.getTime() - b.getTime())[0] ?? new Date();
 
-        toast.success("Captura guardada offline", {
-          description: "Se sincronizará automáticamente cuando tengas conexión",
-        });
-        
-        resetForm();
-        await loadOfflineCapturas();
-        return;
-      }
-
-      // Envío en segundo plano: la cola comprime, sube (reanudable) y registra la captura.
+      // Siempre se guarda primero en el teléfono y luego se envía:
+      // con o sin señal, la captura nunca se pierde.
       enqueueCaptura(
         user.id,
         {
@@ -288,6 +273,7 @@ export default function RegistrarCaptura() {
           tag: formData.tag,
           tipo: formData.tipo,
           participante_id: participanteIdFinal,
+          hora_captura: horaCaptura.toISOString(),
         },
         mediaFiles.map(f => ({
           file: f.file,
@@ -296,46 +282,22 @@ export default function RegistrarCaptura() {
         }))
       );
 
-      toast.success("Tu captura se está enviando", {
-        description: "Puedes seguir usando la app; abajo verás el avance del envío.",
-        duration: 6000,
-      });
+      toast.success(
+        isOnline ? "Tu captura se está enviando" : "Captura guardada en tu teléfono",
+        {
+          description: isOnline
+            ? "Puedes seguir usando la app; abajo verás el avance del envío."
+            : "Se enviará sola en cuanto haya señal, aunque cierres la app.",
+          duration: 6000,
+        }
+      );
 
       resetForm();
       setTimeout(() => navigate("/leaderboard"), 1200);
     } catch (error: any) {
       console.error("Error al registrar captura:", error);
       
-      if (error.message?.includes('network') || error.message?.includes('fetch') || error.message?.includes('Failed to fetch')) {
-        // Check if the captura was already inserted on the server before the network error
-        // The `captura` variable from line 204 will have a value if the insert succeeded
-        // but a subsequent operation (media upload) failed with a network error
-        const capturaAlreadyInserted = !!insertedCapturaId;
-        
-        if (capturaAlreadyInserted) {
-          // Captura exists on server — only queue media files, not the captura itself
-          console.log("Captura already on server with ID:", insertedCapturaId, "— skipping offline save, only media pending");
-          toast.warning("Captura registrada, pero algunos archivos quedan pendientes de subir", {
-            description: "Se sincronizarán automáticamente cuando tengas conexión",
-          });
-        } else {
-          // Captura was NOT inserted — save everything offline
-          await saveOfflineCaptura(
-            {
-              equipo_id: equipoId,
-              torneo_id: torneoActivo.id,
-              especie: formData.especie,
-              tag: formData.tag,
-              tipo: formData.tipo,
-              estado: "REPORTADO",
-              participante_id: participanteIdFinal,
-            },
-            mediaFiles.map(f => f.file)
-          );
-          toast.success("Captura guardada offline debido a error de red");
-        }
-        await loadOfflineCapturas();
-      } else if (isStaleVersionError(error)) {
+      if (isStaleVersionError(error)) {
         toast.error("Estás usando una versión antigua de la app", {
           description: "Recarga para obtener la versión más reciente y vuelve a intentar.",
           duration: 15000,
@@ -691,7 +653,8 @@ export default function RegistrarCaptura() {
 
                 {!isOnline && mediaFiles.length > 0 && (
                   <p className="text-xs text-amber-600">
-                    Nota: En modo offline los archivos se guardarán localmente y se subirán al sincronizar.
+                    Sin señal: tu captura y sus archivos quedan guardados en el teléfono y se
+                    envían solos en cuanto haya internet, aunque cierres la app.
                   </p>
                 )}
 
@@ -713,7 +676,7 @@ export default function RegistrarCaptura() {
                     ) : !isOnline ? (
                       <>
                         <CloudOff className="mr-2 h-4 w-4" />
-                        Guardar Offline
+                        Guardar y enviar al recuperar señal
                       </>
                     ) : (
                       "Registrar Captura"

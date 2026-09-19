@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'fish-tournament-offline';
-const DB_VERSION = 3; // v3: participante_id en capturas (JUNIOR multi-participante)
+const DB_VERSION = 4; // v4: hora_captura + cola persistente de envíos (upload_jobs)
 
 export interface OfflineCaptura {
   id: string;
@@ -19,9 +19,35 @@ export interface OfflineCaptura {
   media_filename?: string;
   media_blobs?: Blob[];
   media_filenames?: string[];
+  hora_captura?: string;
   created_at: string;
   synced: boolean;
   sync_error?: string;
+}
+
+/** Envío de captura persistido: sobrevive a cerrar la app o perder la señal. */
+export interface PersistedUploadJob {
+  id: string;
+  userId: string;
+  payload: {
+    equipo_id: string;
+    torneo_id: string;
+    especie: string;
+    tag: boolean;
+    tipo: 'PESAJE' | 'LIBERACION';
+    participante_id: string | null;
+    hora_captura: string;
+  };
+  files: Array<{
+    blob: Blob;
+    name: string;
+    type: 'image' | 'video';
+    originalDate: string | null;
+  }>;
+  /** Archivos ya subidos a Storage (para reanudar sin resubirlos). */
+  uploaded: Array<{ fileName: string; originalName: string; type: 'image' | 'video'; size: number; originalDate: string | null }>;
+  created_at: string;
+  attempts: number;
 }
 
 export interface CachedTorneo {
@@ -131,6 +157,12 @@ class OfflineDBService {
           db.createObjectStore('session_cache', { keyPath: 'key' });
         }
 
+        // v4: cola persistente de envíos de captura (datos + archivos)
+        if (!db.objectStoreNames.contains('upload_jobs')) {
+          const jobsStore = db.createObjectStore('upload_jobs', { keyPath: 'id' });
+          jobsStore.createIndex('created_at', 'created_at', { unique: false });
+        }
+
         console.log('IndexedDB schema created/upgraded');
       };
     });
@@ -143,6 +175,37 @@ class OfflineDBService {
       await this.init();
     }
     return this.db!;
+  }
+
+  // ============ Cola persistente de envíos ============
+  async saveUploadJob(job: PersistedUploadJob): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('upload_jobs', 'readwrite');
+      transaction.objectStore('upload_jobs').put(job);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+
+  async getUploadJobs(): Promise<PersistedUploadJob[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('upload_jobs', 'readonly');
+      const request = transaction.objectStore('upload_jobs').getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async deleteUploadJob(id: string): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('upload_jobs', 'readwrite');
+      transaction.objectStore('upload_jobs').delete(id);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
   }
 
   // ============ Capturas Offline ============
