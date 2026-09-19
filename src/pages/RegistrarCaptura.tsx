@@ -18,6 +18,7 @@ import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
 import { isTestMode } from "@/lib/testMode";
 import { useUploadQueue } from "@/contexts/UploadQueueContext";
+import { equipoTienePollaCR, MENSAJE_SIN_POLLA_CR } from "@/lib/pollaCR";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
@@ -27,6 +28,7 @@ export default function RegistrarCaptura() {
   const [loadingEquipo, setLoadingEquipo] = useState(true);
   const [participantesEquipo, setParticipantesEquipo] = useState<Array<{ id: string; nombre: string }>>([]);
   const [pagoPendiente, setPagoPendiente] = useState<"EN_REVISION" | "PENDIENTE_PAGO" | "RECHAZADO" | null>(null);
+  const [tienePollaCR, setTienePollaCR] = useState<boolean | null>(null);
 
   const {
     user,
