@@ -4,6 +4,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { AppBootstrapProvider } from "@/context/AppBootstrapContext";
+import { UploadQueueProvider } from "@/contexts/UploadQueueContext";
+import { UploadProgressBar } from "@/components/captura/UploadProgressBar";
 import UpdateAvailableBanner from "@/components/UpdateAvailableBanner";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
@@ -46,6 +48,8 @@ const App = () => (
       <BrowserRouter>
         <UpdateAvailableBanner />
         <AppBootstrapProvider>
+          <UploadQueueProvider>
+          <UploadProgressBar />
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<Auth />} />
@@ -79,6 +83,7 @@ const App = () => (
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
+          </UploadQueueProvider>
         </AppBootstrapProvider>
       </BrowserRouter>
     </TooltipProvider>
