@@ -18,6 +18,7 @@ import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
 import { isTestMode } from "@/lib/testMode";
 import { useUploadQueue } from "@/contexts/UploadQueueContext";
+import { equipoTienePollaCR, MENSAJE_SIN_POLLA_CR } from "@/lib/pollaCR";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
@@ -27,6 +28,7 @@ export default function RegistrarCaptura() {
   const [loadingEquipo, setLoadingEquipo] = useState(true);
   const [participantesEquipo, setParticipantesEquipo] = useState<Array<{ id: string; nombre: string }>>([]);
   const [pagoPendiente, setPagoPendiente] = useState<"EN_REVISION" | "PENDIENTE_PAGO" | "RECHAZADO" | null>(null);
+  const [tienePollaCR, setTienePollaCR] = useState<boolean | null>(null);
 
   const {
     user,
@@ -198,6 +200,24 @@ export default function RegistrarCaptura() {
     }
   };
 
+  // ¿El equipo compró la polla Marlín C&R? Sin ella no puede registrar liberaciones.
+  const isMarlin = (torneoActivo as any)?.modalidad === "MARLIN";
+  useEffect(() => {
+    if (!equipoId || !torneoActivo?.id || !isMarlin || !isOnline) {
+      if (!isMarlin) setTienePollaCR(true);
+      return;
+    }
+    (async () => {
+      const ok = await equipoTienePollaCR(equipoId, torneoActivo.id);
+      setTienePollaCR(ok);
+      if (!ok) {
+        setFormData((prev) =>
+          prev.tipo === "LIBERACION" ? { ...prev, tipo: "PESAJE", tag: false, especie: "" } : prev,
+        );
+      }
+    })();
+  }, [equipoId, torneoActivo?.id, isMarlin, isOnline]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
@@ -205,6 +225,12 @@ export default function RegistrarCaptura() {
       toast.error("No se puede registrar la captura. Verifica tu equipo y el torneo activo.");
       return;
     }
+
+    if (isMarlin && formData.tipo === "LIBERACION" && tienePollaCR === false) {
+      toast.error(MENSAJE_SIN_POLLA_CR);
+      return;
+    }
+
 
     if (!formData.especie) {
       toast.error("Por favor completa todos los campos requeridos");
@@ -570,10 +596,25 @@ export default function RegistrarCaptura() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="PESAJE">Pesaje</SelectItem>
-                            <SelectItem value="LIBERACION">Liberación</SelectItem>
+                            <SelectItem value="LIBERACION" disabled={isMarlin && tienePollaCR === false}>
+                              Liberación
+                            </SelectItem>
                           </SelectContent>
                         </Select>
+                        {isMarlin && tienePollaCR === false && (
+                          <p className="text-xs text-amber-600">
+                            {MENSAJE_SIN_POLLA_CR}{" "}
+                            <button
+                              type="button"
+                              className="underline"
+                              onClick={() => navigate("/mi-equipo")}
+                            >
+                              Agregar la polla C&R
+                            </button>
+                          </p>
+                        )}
                       </div>
+
 
                       <div className="space-y-2">
                         <Label htmlFor="especie">Especie *</Label>
