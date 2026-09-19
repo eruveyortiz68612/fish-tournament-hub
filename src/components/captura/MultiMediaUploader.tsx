@@ -107,9 +107,14 @@ export function MultiMediaUploader({
         continue;
       }
 
-      if (file.type.startsWith('video/') && file.size > 40 * 1024 * 1024) {
-        toast.info(`El video ${file.name} se optimizará al enviarlo`, {
-          description: "Así se sube mucho más rápido, sobre todo con datos móviles.",
+      if (file.type.startsWith('video/') && file.size > 150 * 1024 * 1024) {
+        const conn = (navigator as any)?.connection?.effectiveType as string | undefined;
+        const lenta = conn === "2g" || conn === "slow-2g" || conn === "3g";
+        toast.warning(`El video ${file.name} es muy pesado (${Math.round(file.size / (1024 * 1024))} MB)`, {
+          description: lenta
+            ? "Con la señal actual puede tardar más de 15 minutos. Te conviene recortarlo o grabar en menor calidad."
+            : "Puede tardar varios minutos en enviarse. Si puedes, recórtalo antes de subirlo.",
+          duration: 10000,
         });
       }
 
@@ -166,7 +171,7 @@ export function MultiMediaUploader({
         </div>
         <p className="text-xs text-muted-foreground">
           Puedes subir hasta {maxFiles} archivos (JPG, PNG, WEBP, MP4, MOV) • Máx. 300 MB cada uno.
-          Los videos pesados se optimizan automáticamente para que suban más rápido.
+          Los videos cortos muy pesados se optimizan solos; entre más corto el video, más rápido se envía.
         </p>
       </div>
 

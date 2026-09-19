@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState, ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { uploadResumable } from "@/lib/uploadCaptura";
@@ -30,6 +30,9 @@ export interface UploadJob {
   currentIndex: number;
   currentPercent: number;
   totalPercent: number;
+  currentFileName?: string;
+  currentFileSize?: number;
+  stalled?: boolean;
   errorMessage?: string;
 }
 
@@ -74,7 +77,14 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
 
           // 1) Comprimir videos pesados en el dispositivo
           if (shouldCompress(file)) {
-            update(id, { status: "preparando", currentIndex: i, currentPercent: 0 });
+            update(id, {
+              status: "preparando",
+              currentIndex: i,
+              currentPercent: 0,
+              stalled: false,
+              currentFileName: qf.file.name,
+              currentFileSize: qf.file.size,
+            });
             file = await compressVideo(file, percent => {
               update(id, { currentPercent: percent });
             });
@@ -84,16 +94,28 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
           // 2) Subida reanudable con avance real
           const ext = (file.name.split(".").pop() || "bin").toLowerCase();
           const fileName = `${userId}/${baseTs}_${i}.${ext}`;
-          update(id, { status: "subiendo", currentIndex: i, currentPercent: 0 });
+          update(id, {
+            status: "subiendo",
+            currentIndex: i,
+            currentPercent: 0,
+            stalled: false,
+            currentFileName: qf.file.name,
+            currentFileSize: file.size,
+          });
 
           let ok = false;
-          for (let attempt = 1; attempt <= 2 && !ok; attempt++) {
+          const maxAttempts = 3;
+          for (let attempt = 1; attempt <= maxAttempts && !ok; attempt++) {
             try {
-              const handle = uploadResumable(fileName, file, percent => {
-                update(id, {
-                  currentPercent: percent,
-                  totalPercent: Math.round(((i + percent / 100) / totalFiles) * 100),
-                });
+              const handle = uploadResumable(fileName, file, {
+                onProgress: percent => {
+                  update(id, {
+                    currentPercent: percent,
+                    stalled: false,
+                    totalPercent: Math.round(((i + percent / 100) / totalFiles) * 100),
+                  });
+                },
+                onStalled: () => update(id, { stalled: true }),
               });
               abortRefs.current[id] = handle.abort;
               await handle.promise;
@@ -101,9 +123,10 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
             } catch (err) {
               if (cancelledRef.current[id]) return;
               console.warn(`Fallo subiendo ${file.name} (intento ${attempt})`, err);
-              if (attempt < 2) await new Promise(r => setTimeout(r, 1500));
+              if (attempt < maxAttempts) await new Promise(r => setTimeout(r, 1500 * attempt));
             }
           }
+          update(id, { stalled: false });
 
           if (ok) {
             uploaded.push({ fileName, qf, size: file.size });
@@ -116,11 +139,12 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
         if (cancelledRef.current[id]) return;
 
         if (uploaded.length === 0) {
-          update(id, {
-            status: "error",
-            errorMessage: "No se pudo subir ningún archivo. Revisa tu conexión.",
-          });
-          toast.error("No se pudo subir ningún archivo", {
+          const sinConexion = typeof navigator !== "undefined" && navigator.onLine === false;
+          const mensaje = sinConexion
+            ? "Se perdió la conexión, toca Reintentar"
+            : "No se pudo enviar el video. Toca Reintentar.";
+          update(id, { status: "error", stalled: false, errorMessage: mensaje });
+          toast.error(mensaje, {
             description: "La captura no fue registrada. Puedes reintentar desde la barra de envío.",
             duration: 8000,
           });
@@ -253,6 +277,22 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
   const dismissJob = useCallback((id: string) => {
     setJobs(prev => prev.filter(j => j.id !== id));
   }, []);
+
+  // Advertir antes de cerrar o recargar si hay un envío en curso
+  const hayEnvioActivo = jobs.some(j =>
+    ["preparando", "subiendo", "guardando"].includes(j.status)
+  );
+
+  useEffect(() => {
+    if (!hayEnvioActivo) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [hayEnvioActivo]);
+
 
   return (
     <UploadQueueContext.Provider
