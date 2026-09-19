@@ -1,10 +1,20 @@
 /**
  * Compresión de video en el dispositivo (sin dependencias nativas).
  * Usa <video> + <canvas> + MediaRecorder para regrabar el video a 720p.
- * Si el navegador no lo soporta, devuelve el archivo original sin bloquear nada.
+ *
+ * Reglas de seguridad:
+ * - Solo se intenta con archivos realmente pesados (> 80 MB).
+ * - Solo con videos cortos (<= 90 s): regrabar es en tiempo real, en videos
+ *   largos tarda más que subir el original.
+ * - Si el avance se detiene 15 s (pantalla bloqueada, app en segundo plano,
+ *   teléfono limitado) se aborta y se envía el archivo original.
+ * - La velocidad de reproducción NO se acelera: eso alteraría el video que
+ *   revisa el juez.
  */
 
-export const COMPRESS_THRESHOLD_BYTES = 40 * 1024 * 1024; // 40 MB
+export const COMPRESS_THRESHOLD_BYTES = 80 * 1024 * 1024; // 80 MB
+export const MAX_COMPRESS_DURATION_S = 90; // videos más largos se envían tal cual
+const STALL_TIMEOUT_MS = 15000;
 const TARGET_HEIGHT = 720;
 const TARGET_VIDEO_BITRATE = 2_500_000; // ~2.5 Mbps
 const TARGET_AUDIO_BITRATE = 96_000;
@@ -39,8 +49,8 @@ export function shouldCompress(file: File): boolean {
 }
 
 /**
- * Regraba el video a 720p. Devuelve el archivo original si algo falla
- * o si el resultado no es más ligero.
+ * Regraba el video a 720p. Devuelve el archivo original si algo falla,
+ * si el video es largo, si se atasca o si el resultado no es más ligero.
  */
 export async function compressVideo(
   file: File,
@@ -52,6 +62,8 @@ export async function compressVideo(
   if (!mimeType) return file;
 
   const url = URL.createObjectURL(file);
+  let raf = 0;
+  let watchdog: number | undefined;
 
   try {
     const video = document.createElement("video");
@@ -61,11 +73,20 @@ export async function compressVideo(
     (video as any).preload = "auto";
 
     await new Promise<void>((resolve, reject) => {
-      const onMeta = () => resolve();
-      video.onloadedmetadata = onMeta;
-      video.onerror = () => reject(new Error("No se pudo leer el video"));
-      setTimeout(() => reject(new Error("Tiempo de espera agotado")), 20000);
+      const timer = setTimeout(() => reject(new Error("Tiempo de espera agotado")), 20000);
+      video.onloadedmetadata = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error("No se pudo leer el video"));
+      };
     });
+
+    const duration = isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+    // Videos largos: regrabar tomaría lo mismo que dura el video. Mejor enviar el original.
+    if (!duration || duration > MAX_COMPRESS_DURATION_S) return file;
 
     const srcW = video.videoWidth;
     const srcH = video.videoHeight;
@@ -106,34 +127,51 @@ export async function compressVideo(
       if (e.data && e.data.size > 0) chunks.push(e.data);
     };
 
-    const done = new Promise<void>((resolve) => {
+    const recorderStopped = new Promise<void>((resolve) => {
       recorder.onstop = () => resolve();
     });
 
     recorder.start(1000);
     await video.play();
 
-    let raf = 0;
-    const duration = isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
     const draw = () => {
       ctx.drawImage(video, 0, 0, width, height);
-      if (duration) {
-        onProgress?.(Math.min(99, Math.round((video.currentTime / duration) * 100)));
-      }
+      onProgress?.(Math.min(99, Math.round((video.currentTime / duration) * 100)));
       raf = requestAnimationFrame(draw);
     };
     draw();
 
-    await new Promise<void>((resolve) => {
-      video.onended = () => resolve();
-      // Salvavidas: no grabar más de 10 minutos
-      setTimeout(() => resolve(), 10 * 60 * 1000);
+    // Vigilante: si el tiempo del video no avanza en 15 s, abortamos.
+    let stalled = false;
+    const finished = await new Promise<"fin" | "atasco">((resolve) => {
+      let lastTime = -1;
+      let lastChange = Date.now();
+
+      video.onended = () => resolve("fin");
+
+      watchdog = window.setInterval(() => {
+        if (video.currentTime > lastTime + 0.05) {
+          lastTime = video.currentTime;
+          lastChange = Date.now();
+          return;
+        }
+        if (Date.now() - lastChange > STALL_TIMEOUT_MS) {
+          stalled = true;
+          resolve("atasco");
+        }
+      }, 2000);
     });
 
+    if (watchdog) clearInterval(watchdog);
     cancelAnimationFrame(raf);
     if (recorder.state !== "inactive") recorder.stop();
-    await done;
+    await recorderStopped;
     video.pause();
+
+    if (finished === "atasco" || stalled) {
+      console.warn("La optimización del video se detuvo; se enviará el original.");
+      return file;
+    }
 
     const outType = mimeType.split(";")[0];
     const blob = new Blob(chunks, { type: outType });
@@ -151,6 +189,8 @@ export async function compressVideo(
     console.warn("No se pudo comprimir el video, se enviará el original:", err);
     return file;
   } finally {
+    if (watchdog) clearInterval(watchdog);
+    cancelAnimationFrame(raf);
     URL.revokeObjectURL(url);
   }
 }

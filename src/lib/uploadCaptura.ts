@@ -4,25 +4,60 @@ import { supabase } from "@/integrations/supabase/client";
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
 const CHUNK_SIZE = 6 * 1024 * 1024; // requerido por Storage (6MB)
 const BUCKET = "capturas";
+const STALL_TIMEOUT_MS = 45000; // sin avance 45 s => reintentar desde el último bloque
 
 export interface UploadHandle {
   promise: Promise<void>;
   abort: () => void;
 }
 
+export interface UploadCallbacks {
+  onProgress?: (percent: number) => void;
+  /** Se avisa cuando el envío lleva demasiado tiempo sin avanzar y se reintenta. */
+  onStalled?: () => void;
+}
+
+export class UploadStalledError extends Error {
+  constructor() {
+    super("El envío se detuvo por falta de conexión");
+    this.name = "UploadStalledError";
+  }
+}
+
 /**
  * Sube un archivo al bucket de capturas de forma reanudable, reportando avance.
  * Si el corte de red interrumpe la subida, tus reanuda desde el último bloque.
+ * Si no hay avance durante 45 s, se aborta conservando el progreso para reanudar.
  */
 export function uploadResumable(
   path: string,
   file: File,
-  onProgress?: (percent: number) => void
+  callbacks: UploadCallbacks = {}
 ): UploadHandle {
+  const { onProgress, onStalled } = callbacks;
   let upload: tus.Upload | null = null;
   let aborted = false;
+  let stallTimer: number | undefined;
 
   const promise = new Promise<void>(async (resolve, reject) => {
+    const clearStall = () => {
+      if (stallTimer) {
+        clearTimeout(stallTimer);
+        stallTimer = undefined;
+      }
+    };
+
+    const armStall = () => {
+      clearStall();
+      stallTimer = window.setTimeout(() => {
+        if (aborted) return;
+        onStalled?.();
+        // abort(false) conserva el fingerprint: el reintento continúa desde el offset
+        upload?.abort(false).catch(() => null);
+        reject(new UploadStalledError());
+      }, STALL_TIMEOUT_MS);
+    };
+
     try {
       const { data: sessionData } = await supabase.auth.getSession();
       const token = sessionData.session?.access_token;
@@ -34,7 +69,7 @@ export function uploadResumable(
         retryDelays: [0, 1000, 3000, 6000, 12000],
         headers: {
           authorization: `Bearer ${token}`,
-          "x-upsert": "false",
+          "x-upsert": "true",
         },
         uploadDataDuringCreation: true,
         removeFingerprintOnSuccess: true,
@@ -45,11 +80,16 @@ export function uploadResumable(
           cacheControl: "3600",
         },
         chunkSize: CHUNK_SIZE,
-        onError: (error) => reject(error),
+        onError: (error) => {
+          clearStall();
+          reject(error);
+        },
         onProgress: (sent, total) => {
+          armStall();
           if (total > 0) onProgress?.(Math.round((sent / total) * 100));
         },
         onSuccess: () => {
+          clearStall();
           onProgress?.(100);
           resolve();
         },
@@ -57,8 +97,10 @@ export function uploadResumable(
 
       const previous = await upload.findPreviousUploads();
       if (previous.length > 0) upload.resumeFromPreviousUpload(previous[0]);
+      armStall();
       upload.start();
     } catch (err) {
+      clearStall();
       reject(err);
     }
   });
@@ -67,6 +109,7 @@ export function uploadResumable(
     promise,
     abort: () => {
       aborted = true;
+      if (stallTimer) clearTimeout(stallTimer);
       upload?.abort(true).catch(() => null);
     },
   };
@@ -77,12 +120,12 @@ export async function uploadWithRetry(
   path: string,
   file: File,
   onProgress?: (percent: number) => void,
-  maxAttempts = 2
-): Promise<{ success: boolean; error?: any; abort?: () => void }> {
+  maxAttempts = 3
+): Promise<{ success: boolean; error?: any }> {
   let lastError: any = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const handle = uploadResumable(path, file, onProgress);
+      const handle = uploadResumable(path, file, { onProgress });
       await handle.promise;
       return { success: true };
     } catch (err) {
