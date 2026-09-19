@@ -4,7 +4,7 @@
  */
 
 const DB_NAME = 'fish-tournament-offline';
-const DB_VERSION = 3; // v3: participante_id en capturas (JUNIOR multi-participante)
+const DB_VERSION = 4; // v4: hora_captura + cola persistente de envíos (upload_jobs)
 
 export interface OfflineCaptura {
   id: string;
