@@ -19,9 +19,35 @@ export interface OfflineCaptura {
   media_filename?: string;
   media_blobs?: Blob[];
   media_filenames?: string[];
+  hora_captura?: string;
   created_at: string;
   synced: boolean;
   sync_error?: string;
+}
+
+/** Envío de captura persistido: sobrevive a cerrar la app o perder la señal. */
+export interface PersistedUploadJob {
+  id: string;
+  userId: string;
+  payload: {
+    equipo_id: string;
+    torneo_id: string;
+    especie: string;
+    tag: boolean;
+    tipo: 'PESAJE' | 'LIBERACION';
+    participante_id: string | null;
+    hora_captura: string;
+  };
+  files: Array<{
+    blob: Blob;
+    name: string;
+    type: 'image' | 'video';
+    originalDate: string | null;
+  }>;
+  /** Archivos ya subidos a Storage (para reanudar sin resubirlos). */
+  uploaded: Array<{ fileName: string; originalName: string; type: 'image' | 'video'; size: number; originalDate: string | null }>;
+  created_at: string;
+  attempts: number;
 }
 
 export interface CachedTorneo {
