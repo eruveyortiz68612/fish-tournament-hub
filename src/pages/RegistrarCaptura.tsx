@@ -17,6 +17,7 @@ import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
 import { isTestMode } from "@/lib/testMode";
+import { useUploadQueue } from "@/contexts/UploadQueueContext";
 
 export default function RegistrarCaptura() {
   const navigate = useNavigate();
