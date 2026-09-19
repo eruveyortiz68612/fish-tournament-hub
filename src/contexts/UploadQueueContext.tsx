@@ -139,11 +139,12 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
         if (cancelledRef.current[id]) return;
 
         if (uploaded.length === 0) {
-          update(id, {
-            status: "error",
-            errorMessage: "No se pudo subir ningún archivo. Revisa tu conexión.",
-          });
-          toast.error("No se pudo subir ningún archivo", {
+          const sinConexion = typeof navigator !== "undefined" && navigator.onLine === false;
+          const mensaje = sinConexion
+            ? "Se perdió la conexión, toca Reintentar"
+            : "No se pudo enviar el video. Toca Reintentar.";
+          update(id, { status: "error", stalled: false, errorMessage: mensaje });
+          toast.error(mensaje, {
             description: "La captura no fue registrada. Puedes reintentar desde la barra de envío.",
             duration: 8000,
           });
