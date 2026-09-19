@@ -278,6 +278,22 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
     setJobs(prev => prev.filter(j => j.id !== id));
   }, []);
 
+  // Advertir antes de cerrar o recargar si hay un envío en curso
+  const hayEnvioActivo = jobs.some(j =>
+    ["preparando", "subiendo", "guardando"].includes(j.status)
+  );
+
+  useEffect(() => {
+    if (!hayEnvioActivo) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [hayEnvioActivo]);
+
+
   return (
     <UploadQueueContext.Provider
       value={{ jobs, enqueueCaptura, cancelJob, retryJob, dismissJob }}
