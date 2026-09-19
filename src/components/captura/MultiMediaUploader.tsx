@@ -171,7 +171,7 @@ export function MultiMediaUploader({
         </div>
         <p className="text-xs text-muted-foreground">
           Puedes subir hasta {maxFiles} archivos (JPG, PNG, WEBP, MP4, MOV) • Máx. 300 MB cada uno.
-          Los videos pesados se optimizan automáticamente para que suban más rápido.
+          Los videos cortos muy pesados se optimizan solos; entre más corto el video, más rápido se envía.
         </p>
       </div>
 
