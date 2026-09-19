@@ -157,6 +157,12 @@ class OfflineDBService {
           db.createObjectStore('session_cache', { keyPath: 'key' });
         }
 
+        // v4: cola persistente de envíos de captura (datos + archivos)
+        if (!db.objectStoreNames.contains('upload_jobs')) {
+          const jobsStore = db.createObjectStore('upload_jobs', { keyPath: 'id' });
+          jobsStore.createIndex('created_at', 'created_at', { unique: false });
+        }
+
         console.log('IndexedDB schema created/upgraded');
       };
     });
