@@ -177,6 +177,37 @@ class OfflineDBService {
     return this.db!;
   }
 
+  // ============ Cola persistente de envíos ============
+  async saveUploadJob(job: PersistedUploadJob): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('upload_jobs', 'readwrite');
+      transaction.objectStore('upload_jobs').put(job);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+
+  async getUploadJobs(): Promise<PersistedUploadJob[]> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('upload_jobs', 'readonly');
+      const request = transaction.objectStore('upload_jobs').getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async deleteUploadJob(id: string): Promise<void> {
+    const db = await this.getDB();
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction('upload_jobs', 'readwrite');
+      transaction.objectStore('upload_jobs').delete(id);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+
   // ============ Capturas Offline ============
   async saveOfflineCaptura(captura: OfflineCaptura): Promise<void> {
     const db = await this.getDB();
