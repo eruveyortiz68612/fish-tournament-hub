@@ -66,7 +66,7 @@ export function UploadProgressBar() {
                 )}
               </div>
 
-              {job.status === "error" && (
+              {(job.status === "error" || job.status === "esperando") && (
                 <Button size="sm" variant="outline" onClick={() => retryJob(job.id)}>
                   <RotateCcw className="h-3.5 w-3.5 mr-1" />
                   Reintentar
