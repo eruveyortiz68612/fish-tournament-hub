@@ -15,9 +15,11 @@ export function UploadProgressBar() {
         const total = job.files.length;
         const label =
           job.status === "preparando"
-            ? `Optimizando video ${job.currentIndex + 1} de ${total}...`
+            ? `Optimizando video ${job.currentIndex + 1} de ${total}... mantén la app abierta`
             : job.status === "subiendo"
-            ? `Enviando archivo ${job.currentIndex + 1} de ${total} · ${job.currentPercent}%`
+            ? job.stalled
+              ? `Reconectando... se reanudará desde el ${job.currentPercent}%`
+              : `Enviando archivo ${job.currentIndex + 1} de ${total} · ${job.currentPercent}%`
             : job.status === "guardando"
             ? "Guardando captura..."
             : job.status === "completado"
