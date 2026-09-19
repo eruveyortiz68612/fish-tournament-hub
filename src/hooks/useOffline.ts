@@ -398,11 +398,15 @@ export function useOffline() {
         .limit(1);
 
       if (!existingMedia || existingMedia.length === 0) {
-        const { error: uploadError } = await supabase.storage
-          .from('capturas')
-          .upload(fileName, blob);
-      
-        if (uploadError && !isDuplicateStorageError(uploadError)) {
+        // Subida reanudable por partes: soporta videos pesados en señal débil.
+        const fileToUpload =
+          blob instanceof File
+            ? blob
+            : new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+
+        const { success, error: uploadError } = await uploadWithRetry(fileName, fileToUpload);
+
+        if (!success && !isDuplicateStorageError(uploadError)) {
           console.error(`Error uploading file ${i}:`, uploadError);
           continue;
         }
