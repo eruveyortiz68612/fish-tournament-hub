@@ -274,6 +274,11 @@ export function CapturaManualDialog({
       toast.error("Indica el motivo de la captura manual (auditoría)");
       return;
     }
+    if (isMarlin && formData.tipo === "LIBERACION" && tienePollaCR === false) {
+      toast.error(MENSAJE_SIN_POLLA_CR);
+      return;
+    }
+
 
     setLoading(true);
     let insertedCapturaId: string | null = null;
@@ -491,11 +496,17 @@ export function CapturaManualDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="PESAJE">Pesaje</SelectItem>
-                  <SelectItem value="LIBERACION">Liberación</SelectItem>
+                  <SelectItem value="LIBERACION" disabled={isMarlin && tienePollaCR === false}>
+                    Liberación
+                  </SelectItem>
                 </SelectContent>
               </Select>
+              {isMarlin && tienePollaCR === false && (
+                <p className="text-xs text-amber-600">{MENSAJE_SIN_POLLA_CR}</p>
+              )}
             </div>
           )}
+
 
           {/* Especie */}
           <div className="space-y-2">
