@@ -653,7 +653,8 @@ export default function RegistrarCaptura() {
 
                 {!isOnline && mediaFiles.length > 0 && (
                   <p className="text-xs text-amber-600">
-                    Nota: En modo offline los archivos se guardarán localmente y se subirán al sincronizar.
+                    Sin señal: tu captura y sus archivos quedan guardados en el teléfono y se
+                    envían solos en cuanto haya internet, aunque cierres la app.
                   </p>
                 )}
 
