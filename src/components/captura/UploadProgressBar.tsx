@@ -42,6 +42,8 @@ export function UploadProgressBar() {
                 <Loader2 className="h-4 w-4 animate-spin text-primary shrink-0" />
               ) : job.status === "completado" ? (
                 <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+              ) : job.status === "esperando" ? (
+                <CloudOff className="h-4 w-4 text-amber-500 shrink-0" />
               ) : (
                 <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
               )}
