@@ -31,6 +31,7 @@ import {
   KG_TO_LB,
 } from "@/lib/sabaloWeight";
 import { getMarlinReleasePoints, normalizeMarlinSpecies } from "@/lib/marlinRanking";
+import { equipoTienePollaCR, MENSAJE_SIN_POLLA_CR } from "@/lib/pollaCR";
 
 interface CapturaManualDialogProps {
   open: boolean;
@@ -104,6 +105,8 @@ export function CapturaManualDialog({
 
   const isJunior = torneo?.modalidad === "JUNIOR";
   const isSabalo = esModalidadSabalo(torneo?.modalidad);
+  const isMarlin = torneo?.modalidad === "MARLIN";
+  const [tienePollaCR, setTienePollaCR] = useState<boolean | null>(null);
 
   const selectedParticipante = participantes.find(
     (p) => p.id === formData.participante_id,
