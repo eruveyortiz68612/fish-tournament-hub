@@ -255,30 +255,15 @@ export default function RegistrarCaptura() {
     let insertedCapturaId: string | null = null;
     
     try {
-      if (!isOnline) {
-        await saveOfflineCaptura(
-          {
-            equipo_id: equipoId,
-            torneo_id: torneoActivo.id,
-            especie: formData.especie,
-            tag: formData.tag,
-            tipo: formData.tipo,
-            estado: "REPORTADO",
-            participante_id: participanteIdFinal,
-          },
-          mediaFiles.map(f => f.file)
-        );
+      // Hora real de la captura: EXIF del primer archivo o reloj del teléfono.
+      const horaCaptura =
+        mediaFiles
+          .map(f => f.originalDate)
+          .filter((d): d is Date => !!d)
+          .sort((a, b) => a.getTime() - b.getTime())[0] ?? new Date();
 
-        toast.success("Captura guardada offline", {
-          description: "Se sincronizará automáticamente cuando tengas conexión",
-        });
-        
-        resetForm();
-        await loadOfflineCapturas();
-        return;
-      }
-
-      // Envío en segundo plano: la cola comprime, sube (reanudable) y registra la captura.
+      // Siempre se guarda primero en el teléfono y luego se envía:
+      // con o sin señal, la captura nunca se pierde.
       enqueueCaptura(
         user.id,
         {
@@ -288,6 +273,7 @@ export default function RegistrarCaptura() {
           tag: formData.tag,
           tipo: formData.tipo,
           participante_id: participanteIdFinal,
+          hora_captura: horaCaptura.toISOString(),
         },
         mediaFiles.map(f => ({
           file: f.file,
@@ -296,10 +282,15 @@ export default function RegistrarCaptura() {
         }))
       );
 
-      toast.success("Tu captura se está enviando", {
-        description: "Puedes seguir usando la app; abajo verás el avance del envío.",
-        duration: 6000,
-      });
+      toast.success(
+        isOnline ? "Tu captura se está enviando" : "Captura guardada en tu teléfono",
+        {
+          description: isOnline
+            ? "Puedes seguir usando la app; abajo verás el avance del envío."
+            : "Se enviará sola en cuanto haya señal, aunque cierres la app.",
+          duration: 6000,
+        }
+      );
 
       resetForm();
       setTimeout(() => navigate("/leaderboard"), 1200);
