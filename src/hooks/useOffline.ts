@@ -206,21 +206,40 @@ export function useOffline() {
       });
     };
 
+    // Reintento activo: el evento 'online' del sistema no siempre llega en datos
+    // móviles, así que también revisamos la conexión real por reloj y al volver
+    // a la app (pantalla visible / foco).
+    const revisarYSincronizar = async () => {
+      const reallyOnline = await checkRealConnectivity();
+      if (reallyOnline) {
+        if (!state.isOnline) {
+          handleOnline();
+        } else {
+          syncPendingData();
+        }
+      } else if (state.isOnline) {
+        setState(prev => ({ ...prev, isOnline: false }));
+      }
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void revisarYSincronizar();
+    };
+
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
 
-    const intervalId = setInterval(async () => {
-      if (!state.isOnline) {
-        const reallyOnline = await checkRealConnectivity();
-        if (reallyOnline) {
-          handleOnline();
-        }
-      }
+    const intervalId = setInterval(() => {
+      void revisarYSincronizar();
     }, 30000);
 
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
       clearInterval(intervalId);
     };
   }, [state.isOnline]);
