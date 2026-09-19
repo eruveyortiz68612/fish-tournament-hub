@@ -112,6 +112,32 @@ export function CapturaManualDialog({
     (p) => p.id === formData.participante_id,
   );
 
+  // ¿El equipo del participante seleccionado compró la polla Marlín C&R?
+  const equipoSeleccionadoId = selectedParticipante?.equipo_id;
+  useEffect(() => {
+    if (!isMarlin) {
+      setTienePollaCR(true);
+      return;
+    }
+    if (!equipoSeleccionadoId || !torneo?.id) {
+      setTienePollaCR(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const ok = await equipoTienePollaCR(equipoSeleccionadoId, torneo.id);
+      if (cancelled) return;
+      setTienePollaCR(ok);
+      if (!ok) {
+        setFormData((p) => (p.tipo === "LIBERACION" ? { ...p, tipo: "PESAJE", tag: false } : p));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [equipoSeleccionadoId, torneo?.id, isMarlin]);
+
+
   // Reset al cerrar
   useEffect(() => {
     if (!open) {
