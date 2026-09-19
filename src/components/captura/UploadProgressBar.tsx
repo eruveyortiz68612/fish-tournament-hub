@@ -46,6 +46,14 @@ export function UploadProgressBar() {
 
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{label}</p>
+                {isActive && job.currentFileName && (
+                  <p className="text-xs text-muted-foreground truncate">
+                    {job.currentFileName}
+                    {job.currentFileSize
+                      ? ` · ${(job.currentFileSize / (1024 * 1024)).toFixed(0)} MB`
+                      : ""}
+                  </p>
+                )}
                 {isActive && (
                   <Progress
                     value={job.status === "preparando" ? job.currentPercent : job.totalPercent}
