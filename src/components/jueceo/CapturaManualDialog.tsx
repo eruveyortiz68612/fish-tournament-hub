@@ -44,6 +44,7 @@ type ParticipanteItem = {
   nombre: string;
   equipo_id: string;
   equipo_nombre: string;
+  es_responsable?: boolean;
 };
 
 const calcularPuntosManual = (
