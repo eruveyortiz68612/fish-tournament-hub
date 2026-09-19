@@ -44,6 +44,7 @@ type ParticipanteItem = {
   nombre: string;
   equipo_id: string;
   equipo_nombre: string;
+  es_responsable?: boolean;
 };
 
 const calcularPuntosManual = (
@@ -154,22 +155,31 @@ export function CapturaManualDialog({
           return;
         }
 
-        const partsQuery = supabase
+        const { data: parts } = await supabase
           .from("participantes")
           .select("id, nombre, equipo_id, estado_pago, es_responsable")
           .in("equipo_id", equipoIds)
           .eq("estado_pago", "PAGADO");
-        // En MARLIN/JUNIOR el responsable no pesca; en SABALO sí (equipo individual).
-        const { data: parts } = isSabalo
-          ? await partsQuery
-          : await partsQuery.eq("es_responsable", false);
 
-        const items: ParticipanteItem[] = (parts || [])
+        // En MARLIN/JUNIOR el responsable no pesca; en SABALO sí (equipo individual).
+        // Excepción: si un equipo no tiene ningún pescador registrado, se muestra
+        // al responsable para que el equipo no desaparezca de la lista.
+        const equiposConPescador = new Set(
+          (parts || []).filter((p: any) => !p.es_responsable).map((p: any) => p.equipo_id),
+        );
+        const visibles = isSabalo
+          ? parts || []
+          : (parts || []).filter(
+              (p: any) => !p.es_responsable || !equiposConPescador.has(p.equipo_id),
+            );
+
+        const items: ParticipanteItem[] = visibles
           .map((p: any) => ({
             id: p.id,
             nombre: p.nombre,
             equipo_id: p.equipo_id,
             equipo_nombre: equipoMap.get(p.equipo_id) || "—",
+            es_responsable: !!p.es_responsable,
           }))
           .sort((a, b) =>
             a.equipo_nombre.localeCompare(b.equipo_nombre) ||
@@ -424,6 +434,7 @@ export function CapturaManualDialog({
                     {p.nombre}{" "}
                     <span className="text-muted-foreground">
                       — {p.equipo_nombre}
+                      {p.es_responsable ? " (responsable)" : ""}
                     </span>
                   </SelectItem>
                 ))}
