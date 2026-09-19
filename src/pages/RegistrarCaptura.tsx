@@ -54,6 +54,7 @@ export default function RegistrarCaptura() {
   });
   const [mediaFiles, setMediaFiles] = useState<MediaFile[]>([]);
   const [uploading, setUploading] = useState(false);
+  const { enqueueCaptura } = useUploadQueue();
 
   // Redirect if no user
   useEffect(() => {
