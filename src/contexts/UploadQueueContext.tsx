@@ -30,6 +30,9 @@ export interface UploadJob {
   currentIndex: number;
   currentPercent: number;
   totalPercent: number;
+  currentFileName?: string;
+  currentFileSize?: number;
+  stalled?: boolean;
   errorMessage?: string;
 }
 
