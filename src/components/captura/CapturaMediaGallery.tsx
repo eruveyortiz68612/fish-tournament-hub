@@ -44,16 +44,23 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Debes iniciar sesión");
       let ok = 0;
-      for (const [i, file] of files.entries()) {
-        if (file.size > 1024 * 1024 * 1024) {
-          toast.error(`Archivo muy grande: ${file.name} (máx. 1GB)`);
+      for (const [i, original_file] of files.entries()) {
+        if (original_file.size > MAX_FILE_SIZE) {
+          toast.error(`Archivo muy grande: ${original_file.name} (máx. 300 MB)`);
           continue;
+        }
+        let file = original_file;
+        if (shouldCompress(file)) {
+          setProgressLabel(`Optimizando ${original_file.name}...`);
+          file = await compressVideo(file, p => setProgressPercent(p));
         }
         const ext = file.name.split('.').pop() || 'bin';
         const fileName = `${user.id}/${Date.now()}_extra_${i}.${ext}`;
-        const { error: upErr } = await supabase.storage.from('capturas').upload(fileName, file);
-        if (upErr) { toast.error(`No se pudo subir ${file.name}`); continue; }
-        const original = new Date(file.lastModified);
+        setProgressLabel(`Enviando ${original_file.name}...`);
+        setProgressPercent(0);
+        const up = await uploadWithRetry(fileName, file, p => setProgressPercent(p));
+        if (!up.success) { toast.error(`No se pudo subir ${original_file.name}`); continue; }
+        const original = new Date(original_file.lastModified);
         const fecha = original.getFullYear() > 2000 && original < new Date() ? original : new Date();
         const { error: insErr } = await supabase.from('captura_media').insert({
           captura_id: capturaId,

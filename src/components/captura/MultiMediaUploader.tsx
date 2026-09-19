@@ -8,6 +8,8 @@ import { Upload, X, Video, Image as ImageIcon, Calendar, Loader2 } from "lucide-
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 
+export const MAX_FILE_SIZE = 300 * 1024 * 1024; // 300 MB
+
 export interface MediaFile {
   file: File;
   preview: string;
@@ -163,7 +165,8 @@ export function MultiMediaUploader({
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Puedes subir hasta {maxFiles} archivos (JPG, PNG, WEBP, MP4, MOV) • Máx. 1GB cada uno
+          Puedes subir hasta {maxFiles} archivos (JPG, PNG, WEBP, MP4, MOV) • Máx. 300 MB cada uno.
+          Los videos pesados se optimizan automáticamente para que suban más rápido.
         </p>
       </div>
 
