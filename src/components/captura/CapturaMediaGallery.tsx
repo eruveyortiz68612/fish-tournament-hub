@@ -7,6 +7,10 @@ import { ChevronLeft, ChevronRight, Video, Image as ImageIcon, Calendar, Loader2
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
+import { Progress } from "@/components/ui/progress";
+import { uploadWithRetry } from "@/lib/uploadCaptura";
+import { compressVideo, shouldCompress } from "@/lib/videoCompress";
+import { MAX_FILE_SIZE } from "@/components/captura/MultiMediaUploader";
 
 interface MediaItem {
   id: string;
@@ -30,6 +34,8 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [progressLabel, setProgressLabel] = useState("");
+  const [progressPercent, setProgressPercent] = useState(0);
   const uploadInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -85,6 +91,8 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
       toast.error(err.message || "Error al subir archivos");
     } finally {
       setUploading(false);
+      setProgressLabel("");
+      setProgressPercent(0);
       if (uploadInputRef.current) uploadInputRef.current.value = '';
     }
   };
@@ -209,8 +217,14 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
         {uploading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Upload className="h-4 w-4 mr-2" />}
         Agregar fotos o videos
       </Button>
+      {uploading && progressLabel && (
+        <div className="mt-2 space-y-1">
+          <p className="text-xs text-muted-foreground">{progressLabel} {progressPercent}%</p>
+          <Progress value={progressPercent} className="h-1.5" />
+        </div>
+      )}
       <p className="text-xs text-muted-foreground mt-1">
-        Puedes sumar material adicional mientras el torneo siga abierto.
+        Puedes sumar material adicional mientras el torneo siga abierto. Máx. 300 MB por archivo.
       </p>
     </div>
   ) : null;
