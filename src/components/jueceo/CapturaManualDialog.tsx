@@ -434,6 +434,7 @@ export function CapturaManualDialog({
                     {p.nombre}{" "}
                     <span className="text-muted-foreground">
                       — {p.equipo_nombre}
+                      {p.es_responsable ? " (responsable)" : ""}
                     </span>
                   </SelectItem>
                 ))}
