@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { UploadNotStartedError, uploadResumable } from "@/lib/uploadCaptura";
+import { uploadResumable } from "@/lib/uploadCaptura";
 import { offlineDB, PersistedUploadJob } from "@/lib/offlineDB";
 
 export interface CapturaPayload {
