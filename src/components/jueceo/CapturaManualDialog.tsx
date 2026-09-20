@@ -31,7 +31,6 @@ import {
   KG_TO_LB,
 } from "@/lib/sabaloWeight";
 import { getMarlinReleasePoints, normalizeMarlinSpecies } from "@/lib/marlinRanking";
-import { equipoTienePollaCR, MENSAJE_SIN_POLLA_CR } from "@/lib/pollaCR";
 
 interface CapturaManualDialogProps {
   open: boolean;
@@ -106,36 +105,10 @@ export function CapturaManualDialog({
   const isJunior = torneo?.modalidad === "JUNIOR";
   const isSabalo = esModalidadSabalo(torneo?.modalidad);
   const isMarlin = torneo?.modalidad === "MARLIN";
-  const [tienePollaCR, setTienePollaCR] = useState<boolean | null>(null);
 
   const selectedParticipante = participantes.find(
     (p) => p.id === formData.participante_id,
   );
-
-  // ¿El equipo del participante seleccionado compró la polla Marlín C&R?
-  const equipoSeleccionadoId = selectedParticipante?.equipo_id;
-  useEffect(() => {
-    if (!isMarlin) {
-      setTienePollaCR(true);
-      return;
-    }
-    if (!equipoSeleccionadoId || !torneo?.id) {
-      setTienePollaCR(null);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const ok = await equipoTienePollaCR(equipoSeleccionadoId, torneo.id);
-      if (cancelled) return;
-      setTienePollaCR(ok);
-      if (!ok) {
-        setFormData((p) => (p.tipo === "LIBERACION" ? { ...p, tipo: "PESAJE", tag: false } : p));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [equipoSeleccionadoId, torneo?.id, isMarlin]);
 
 
   // Reset al cerrar
@@ -274,12 +247,6 @@ export function CapturaManualDialog({
       toast.error("Indica el motivo de la captura manual (auditoría)");
       return;
     }
-    if (isMarlin && formData.tipo === "LIBERACION" && tienePollaCR === false) {
-      toast.error(MENSAJE_SIN_POLLA_CR);
-      return;
-    }
-
-
     setLoading(true);
     let insertedCapturaId: string | null = null;
 
@@ -496,14 +463,9 @@ export function CapturaManualDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="PESAJE">Pesaje</SelectItem>
-                  <SelectItem value="LIBERACION" disabled={isMarlin && tienePollaCR === false}>
-                    Liberación
-                  </SelectItem>
+                  <SelectItem value="LIBERACION">Liberación</SelectItem>
                 </SelectContent>
               </Select>
-              {isMarlin && tienePollaCR === false && (
-                <p className="text-xs text-amber-600">{MENSAJE_SIN_POLLA_CR}</p>
-              )}
             </div>
           )}
 
