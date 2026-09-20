@@ -27,7 +27,7 @@ Todos los equipos inscritos y pagados que hayan hecho liberaciones publicadas, *
 Solo en `src/pages/Leaderboard.tsx`, rama `modalidadTorneo === 'MARLIN'`:
 
 - Mantener el bloque `pesados` tal cual (una fila por captura `PESAJE` de Marlín Azul, por `peso_kg`).
-- Agregar un bloque de liberaciones: capturas `tipo === 'LIBERACION'` publicadas, agrupadas por `equipo_id`, sumando `puntos` (fallback a `getMarlinReleasePoints(especie, tag)` si `puntos` viene nulo), con `capturas` = número de liberaciones y `primera_hora` para desempate.
+- Agregar un bloque de liberaciones: capturas `tipo === 'LIBERACION'` publicadas, agrupadas por `equipo_id`, sumando `puntos` (fallback a `getMarlinReleasePoints(especie, tag)` si `puntos` viene nulo), con `capturas` = número de liberaciones y `primera_hora` = el mínimo `hora_captura || created_at` del equipo (desempate por la primera liberación, no la última).
 - Nuevo campo por fila `tipo_valor: 'kg' | 'pts'`; `puntos` sigue siendo el valor que consume la UI para ordenar y mostrar.
 - Orden final: pesados (kg desc, hora asc) → liberaciones (puntos desc, hora asc) → equipos inscritos sin captura (0, alfabético). Un equipo que aparece en pesados también puede aparecer en la fila de liberaciones, ya que son criterios distintos.
 - En la tabla y el podio, sustituir el sufijo fijo `kg` de `esMarlinTorneo` por el sufijo de cada fila (`kg` o `pts`).
