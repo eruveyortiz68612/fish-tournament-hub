@@ -248,7 +248,10 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
                     });
                   },
                    onStarted: () => update(id, { notStarted: false }),
-                   onNotStarted: () => update(id, { notStarted: true }),
+                    onNotStarted: () => update(id, {
+                      notStarted: true,
+                      errorMessage: "El video está tardando en comenzar. Mantén la app abierta; el envío continúa.",
+                    }),
                   onStalled: () => update(id, { stalled: true }),
                 });
                 abortRefs.current[id] = handle.abort;
@@ -266,7 +269,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
               const offline = typeof navigator !== "undefined" && navigator.onLine === false;
               update(id, {
                 status: offline ? "esperando" : "error",
-                notStarted: !offline,
+                notStarted: false,
                 errorMessage: offline
                   ? "Captura registrada. El video se enviará al recuperar señal."
                   : "El video todavía no se está enviando. Toca Reintentar.",

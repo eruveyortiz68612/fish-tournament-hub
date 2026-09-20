@@ -108,6 +108,10 @@ export function uploadResumable(
           cacheControl: "3600",
         },
         chunkSize: CHUNK_SIZE,
+        // El fingerprint predeterminado no incluye la ruta de destino. Eso podía
+        // reusar una sesión vieja del mismo video para una captura diferente.
+        fingerprint: async input =>
+          ["captura", path, input.name, input.type, input.size, input.lastModified].join("-"),
         onError: (error) => {
           clearStart();
           clearStall();
@@ -118,8 +122,9 @@ export function uploadResumable(
             started = true;
             clearStart();
             onStarted?.();
+            armStall();
           }
-          armStall();
+          if (started) armStall();
           if (total > 0) onProgress?.(Math.round((sent / total) * 100), sent, total);
         },
         onSuccess: () => {
@@ -134,11 +139,10 @@ export function uploadResumable(
       if (previous.length > 0) upload.resumeFromPreviousUpload(previous[0]);
       startTimer = window.setTimeout(() => {
         if (aborted || started) return;
+        // Una conexión lenta puede tardar más de 20 s en completar el primer
+        // bloque de 6 MB. Avisamos, pero no cancelamos una subida sana.
         onNotStarted?.();
-        upload?.abort(false).catch(() => null);
-        reject(new UploadNotStartedError());
       }, START_TIMEOUT_MS);
-      armStall();
       upload.start();
     } catch (err) {
       clearStart();
