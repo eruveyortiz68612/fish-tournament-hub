@@ -131,6 +131,7 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
         detalles_json: {
           motivo: motivo.trim(),
           antes: {
+            especie: captura.especie,
             peso_kg: captura.peso_kg,
             largo_cm: captura.largo_cm,
             contorno_cm: captura.contorno_cm,
