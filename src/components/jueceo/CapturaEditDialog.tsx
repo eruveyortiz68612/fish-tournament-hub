@@ -85,6 +85,10 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
       toast.error("Escribe el motivo del ajuste (mínimo 5 caracteres)");
       return;
     }
+    if (!especie.trim()) {
+      toast.error("Selecciona la especie");
+      return;
+    }
     setSaving(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
