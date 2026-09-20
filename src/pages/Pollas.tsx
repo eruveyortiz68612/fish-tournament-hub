@@ -362,6 +362,13 @@ const Pollas = () => {
           return;
         }
 
+        // Desempate por puntos: gana quien registró antes su PRIMERA liberación
+        const primeraHoraEquipo = capturasEquipo.reduce<string | null>((min, c) => {
+          const h = c.hora_captura || c.updated_at || null;
+          if (!h) return min;
+          return !min || h.localeCompare(min) < 0 ? h : min;
+        }, null);
+
         equiposMap.set(equipo.id, {
           equipoId: equipo.id,
           nombre: equipo.nombre || "Equipo",
@@ -369,7 +376,7 @@ const Pollas = () => {
           logo_url: equipo.logo_url || null,
           puntos: capturasEquipo.reduce((s, c) => s + (c.puntos || 0), 0),
           capturas: capturasEquipo.length,
-          primeraHora: null,
+          primeraHora: primeraHoraEquipo,
         });
       });
 
