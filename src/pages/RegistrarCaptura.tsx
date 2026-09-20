@@ -255,46 +255,62 @@ export default function RegistrarCaptura() {
       // Si el usuario vuelve a registrar el mismo archivo porque su video no
       // apareció, recuperar la captura existente en lugar de duplicarla.
       if (isOnline) {
-        const { data: existing } = await supabase
-          .from("capturas")
-          .select("id, media_url, captura_media(id)")
-          .eq("equipo_id", equipoId)
-          .eq("torneo_id", torneoActivo.id)
-          .eq("especie", formData.especie)
-          .eq("tipo", formData.tipo)
-          .eq("hora_captura", horaCaptura.toISOString())
-          .order("created_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
+        try {
+          const { data: existing } = await withTimeout(
+            supabase
+              .from("capturas")
+              .select("id, media_url, captura_media(id)")
+              .eq("equipo_id", equipoId)
+              .eq("torneo_id", torneoActivo.id)
+              .eq("especie", formData.especie)
+              .eq("tipo", formData.tipo)
+              .eq("hora_captura", horaCaptura.toISOString())
+              .order("created_at", { ascending: true })
+              .limit(1)
+              .maybeSingle(),
+            15000,
+            "timeout-duplicados",
+          );
 
-        const existingMedia = (existing as any)?.captura_media as Array<{ id: string }> | null | undefined;
-        if (existing && !existing.media_url && (!existingMedia || existingMedia.length === 0)) {
-          toast.info("Esta liberación ya está registrada", {
-            description: "Te llevamos a reenviar el video sin crear otra captura.",
-          });
-          navigate(`/mi-equipo?reenviar=${existing.id}`);
-          return;
+          const existingMedia = (existing as any)?.captura_media as Array<{ id: string }> | null | undefined;
+          if (existing && !existing.media_url && (!existingMedia || existingMedia.length === 0)) {
+            toast.info("Esta liberación ya está registrada", {
+              description: "Te llevamos a reenviar el video sin crear otra captura.",
+            });
+            navigate(`/mi-equipo?reenviar=${existing.id}`);
+            return;
+          }
+        } catch (dupErr) {
+          // Con señal mala esta consulta puede no responder: seguimos con el
+          // registro en vez de dejar el botón girando.
+          console.warn("No se pudo verificar duplicados, se continúa:", dupErr);
         }
       }
 
       // Siempre se guarda primero en el teléfono y luego se envía:
       // con o sin señal, la captura nunca se pierde.
-      enqueueCaptura(
-        user.id,
-        {
-          equipo_id: equipoId,
-          torneo_id: torneoActivo.id,
-          especie: formData.especie,
-          tag: formData.tag,
-          tipo: formData.tipo,
-          participante_id: participanteIdFinal,
-          hora_captura: horaCaptura.toISOString(),
-        },
-        mediaFiles.map(f => ({
-          file: f.file,
-          type: f.type,
-          originalDate: f.originalDate,
-        }))
+      await withTimeout(
+        Promise.resolve(
+          enqueueCaptura(
+            user.id,
+            {
+              equipo_id: equipoId,
+              torneo_id: torneoActivo.id,
+              especie: formData.especie,
+              tag: formData.tag,
+              tipo: formData.tipo,
+              participante_id: participanteIdFinal,
+              hora_captura: horaCaptura.toISOString(),
+            },
+            mediaFiles.map(f => ({
+              file: f.file,
+              type: f.type,
+              originalDate: f.originalDate,
+            }))
+          )
+        ),
+        15000,
+        "timeout-registro",
       );
 
       if (!isOnline) {
