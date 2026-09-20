@@ -16,7 +16,7 @@ import { PrimerSabaloPanel } from "@/components/leaderboard/PrimerSabaloPanel";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { formatPuntos } from "@/lib/sabaloWeight";
 import { isTestMode, fetchTorneoVigente } from "@/lib/testMode";
-import { getMarlinPesoKg, isMarlinAzul } from "@/lib/marlinRanking";
+import { getMarlinPesoKg, getMarlinReleasePoints, isMarlinAzul } from "@/lib/marlinRanking";
 
 const Leaderboard = () => {
   const [equipos, setEquipos] = useState<any[]>([]);
