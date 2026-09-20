@@ -325,7 +325,16 @@ export default function RegistrarCaptura() {
     } catch (error: any) {
       console.error("Error al registrar captura:", error);
       
-      if (isStaleVersionError(error)) {
+      if (error?.message === "timeout-registro") {
+        toast.error("No se pudo guardar la captura", {
+          description: "La app tardó demasiado. Intenta de nuevo o actualiza la app.",
+          duration: 15000,
+          action: {
+            label: "Actualizar app",
+            onClick: () => forceReloadAndClearCaches(),
+          },
+        });
+      } else if (isStaleVersionError(error)) {
         toast.error("Estás usando una versión antigua de la app", {
           description: "Recarga para obtener la versión más reciente y vuelve a intentar.",
           duration: 15000,
