@@ -820,11 +820,6 @@ const Leaderboard = () => {
                           </div>
                           <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
                           <div className="flex items-center gap-1.5 flex-wrap mt-1">
-                            {esMarlinTorneo && !sinPuntos && equipo.primera_hora && (
-                              <Badge variant="outline" className="text-[10px] text-muted-foreground whitespace-nowrap">
-                                {equipo.tipo_valor === 'pts' ? 'Primera liberación' : 'Pesado'} {new Date(equipo.primera_hora).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
-                              </Badge>
-                            )}
                             {esMarlinTorneo && !sinPuntos && equipo.tipo_valor === 'pts' && (
                               <Badge variant="secondary" className="text-[10px] whitespace-nowrap">
                                 {equipo.capturas} liberación{equipo.capturas === 1 ? '' : 'es'}
