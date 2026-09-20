@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
 import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
-import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
+import { isStaleVersionError, forceReloadAndClearCaches, isStaleClientBuild, withTimeout } from "@/lib/appVersion";
 import { isTestMode } from "@/lib/testMode";
 import { useUploadQueue } from "@/contexts/UploadQueueContext";
 
@@ -27,6 +27,7 @@ export default function RegistrarCaptura() {
   const [loadingEquipo, setLoadingEquipo] = useState(true);
   const [participantesEquipo, setParticipantesEquipo] = useState<Array<{ id: string; nombre: string }>>([]);
   const [pagoPendiente, setPagoPendiente] = useState<"EN_REVISION" | "PENDIENTE_PAGO" | "RECHAZADO" | null>(null);
+  const [versionVieja, setVersionVieja] = useState(false);
 
   const {
     user,
@@ -63,6 +64,19 @@ export default function RegistrarCaptura() {
       navigate("/auth");
     }
   }, [user]);
+
+  // Si el teléfono trae una copia vieja de la app, el registro se cuelga:
+  // mejor pedir la actualización antes de que llenen el formulario.
+  useEffect(() => {
+    let cancelado = false;
+    isStaleClientBuild().then((vieja) => {
+      if (!cancelado && vieja) setVersionVieja(true);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, []);
+
 
   // Fetch equipo once user + torneo are ready
   useEffect(() => {
@@ -241,46 +255,64 @@ export default function RegistrarCaptura() {
       // Si el usuario vuelve a registrar el mismo archivo porque su video no
       // apareció, recuperar la captura existente en lugar de duplicarla.
       if (isOnline) {
-        const { data: existing } = await supabase
-          .from("capturas")
-          .select("id, media_url, captura_media(id)")
-          .eq("equipo_id", equipoId)
-          .eq("torneo_id", torneoActivo.id)
-          .eq("especie", formData.especie)
-          .eq("tipo", formData.tipo)
-          .eq("hora_captura", horaCaptura.toISOString())
-          .order("created_at", { ascending: true })
-          .limit(1)
-          .maybeSingle();
+        try {
+          const { data: existing } = await withTimeout(
+            Promise.resolve(
+            supabase
+              .from("capturas")
+              .select("id, media_url, captura_media(id)")
+              .eq("equipo_id", equipoId)
+              .eq("torneo_id", torneoActivo.id)
+              .eq("especie", formData.especie)
+              .eq("tipo", formData.tipo)
+              .eq("hora_captura", horaCaptura.toISOString())
+              .order("created_at", { ascending: true })
+              .limit(1)
+              .maybeSingle()
+            ),
+            15000,
+            "timeout-duplicados",
+          );
 
-        const existingMedia = (existing as any)?.captura_media as Array<{ id: string }> | null | undefined;
-        if (existing && !existing.media_url && (!existingMedia || existingMedia.length === 0)) {
-          toast.info("Esta liberación ya está registrada", {
-            description: "Te llevamos a reenviar el video sin crear otra captura.",
-          });
-          navigate(`/mi-equipo?reenviar=${existing.id}`);
-          return;
+          const existingMedia = (existing as any)?.captura_media as Array<{ id: string }> | null | undefined;
+          if (existing && !existing.media_url && (!existingMedia || existingMedia.length === 0)) {
+            toast.info("Esta liberación ya está registrada", {
+              description: "Te llevamos a reenviar el video sin crear otra captura.",
+            });
+            navigate(`/mi-equipo?reenviar=${existing.id}`);
+            return;
+          }
+        } catch (dupErr) {
+          // Con señal mala esta consulta puede no responder: seguimos con el
+          // registro en vez de dejar el botón girando.
+          console.warn("No se pudo verificar duplicados, se continúa:", dupErr);
         }
       }
 
       // Siempre se guarda primero en el teléfono y luego se envía:
       // con o sin señal, la captura nunca se pierde.
-      enqueueCaptura(
-        user.id,
-        {
-          equipo_id: equipoId,
-          torneo_id: torneoActivo.id,
-          especie: formData.especie,
-          tag: formData.tag,
-          tipo: formData.tipo,
-          participante_id: participanteIdFinal,
-          hora_captura: horaCaptura.toISOString(),
-        },
-        mediaFiles.map(f => ({
-          file: f.file,
-          type: f.type,
-          originalDate: f.originalDate,
-        }))
+      await withTimeout(
+        Promise.resolve(
+          enqueueCaptura(
+            user.id,
+            {
+              equipo_id: equipoId,
+              torneo_id: torneoActivo.id,
+              especie: formData.especie,
+              tag: formData.tag,
+              tipo: formData.tipo,
+              participante_id: participanteIdFinal,
+              hora_captura: horaCaptura.toISOString(),
+            },
+            mediaFiles.map(f => ({
+              file: f.file,
+              type: f.type,
+              originalDate: f.originalDate,
+            }))
+          )
+        ),
+        15000,
+        "timeout-registro",
       );
 
       if (!isOnline) {
@@ -295,7 +327,16 @@ export default function RegistrarCaptura() {
     } catch (error: any) {
       console.error("Error al registrar captura:", error);
       
-      if (isStaleVersionError(error)) {
+      if (error?.message === "timeout-registro") {
+        toast.error("No se pudo guardar la captura", {
+          description: "La app tardó demasiado. Intenta de nuevo o actualiza la app.",
+          duration: 15000,
+          action: {
+            label: "Actualizar app",
+            onClick: () => forceReloadAndClearCaches(),
+          },
+        });
+      } else if (isStaleVersionError(error)) {
         toast.error("Estás usando una versión antigua de la app", {
           description: "Recarga para obtener la versión más reciente y vuelve a intentar.",
           duration: 15000,
@@ -414,6 +455,34 @@ export default function RegistrarCaptura() {
                 </Button>
                 <Button variant="ghost" className="w-full" onClick={() => navigate("/")}>
                   Volver al Inicio
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  if (versionVieja) {
+    return (
+      <Layout>
+        <div className="container py-12">
+          <div className="max-w-2xl mx-auto">
+            <Card className="border-warning">
+              <CardHeader className="text-center">
+                <CardTitle className="text-2xl">Tienes una versión antigua de la app</CardTitle>
+                <CardDescription className="text-base">
+                  Si registras tu captura con esta versión, el video puede quedarse cargando sin
+                  enviarse. Actualiza ahora: solo toma unos segundos y no pierdes nada.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button className="w-full" onClick={() => forceReloadAndClearCaches()}>
+                  Actualizar ahora
+                </Button>
+                <Button variant="ghost" className="w-full" onClick={() => navigate("/mi-equipo")}>
+                  Ver Mi Equipo
                 </Button>
               </CardContent>
             </Card>

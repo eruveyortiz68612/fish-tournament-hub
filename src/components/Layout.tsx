@@ -16,7 +16,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, PiggyBank, Handshake, Award } from "lucide-react";
+import { LogOut, Menu, User, Trophy, FileText, DollarSign, Megaphone, Settings, Users, HelpCircle, PiggyBank, Handshake, Award, RefreshCw } from "lucide-react";
+import { forceReloadAndClearCaches } from "@/lib/appVersion";
 import { toast } from "sonner";
 import { OfflineBadge } from "@/components/OfflineIndicator";
 import { NotificacionesBell } from "@/components/NotificacionesBell";
@@ -230,6 +231,14 @@ const Layout = ({ children }: LayoutProps) => {
                   )}
 
                   <div className="border-t pt-4 mt-4">
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start px-4"
+                      onClick={() => { closeMobileMenu(); forceReloadAndClearCaches(); }}
+                    >
+                      <RefreshCw className="h-5 w-5 mr-3" />
+                      Actualizar app
+                    </Button>
                     {user ? (
                       <>
                         <div className="px-4 py-2 mb-2">
@@ -305,6 +314,10 @@ const Layout = ({ children }: LayoutProps) => {
                     </>
                   )}
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => forceReloadAndClearCaches()}>
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    Actualizar app
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={handleSignOut}>
                     <LogOut className="h-4 w-4 mr-2" />
                     Cerrar Sesión

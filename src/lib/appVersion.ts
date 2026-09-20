@@ -54,3 +54,63 @@ export async function forceReloadAndClearCaches(): Promise<void> {
   }
   window.location.reload();
 }
+
+/**
+ * Detecta si el teléfono está corriendo una copia vieja de la app (cache de
+ * PWA / service worker) comparando el bundle principal que declara el
+ * `index.html` publicado contra el que realmente cargó esta pestaña.
+ *
+ * Devuelve `false` ante cualquier duda (sin señal, respuesta rara, etc.):
+ * nunca debe bloquear a un usuario con versión correcta.
+ */
+export async function isStaleClientBuild(): Promise<boolean> {
+  if (typeof window === "undefined" || !("fetch" in window)) return false;
+  if (!navigator.onLine) return false;
+
+  try {
+    const res = await Promise.race([
+      fetch(`/index.html?v=${Date.now()}`, { cache: "no-store" }),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+    ]);
+    if (!res || !("ok" in res) || !res.ok) return false;
+
+    const html = await res.text();
+    const remote = Array.from(
+      html.matchAll(/<script[^>]+src=["']([^"']+)["']/g),
+    )
+      .map((m) => m[1])
+      .filter((src) => src.includes("/assets/") || src.includes("main"));
+
+    if (remote.length === 0) return false;
+
+    const loaded = Array.from(document.querySelectorAll("script[src]")).map(
+      (s) => (s as HTMLScriptElement).getAttribute("src") || "",
+    );
+
+    const normalize = (src: string) => src.split("?")[0].replace(/^\.?\//, "");
+    const loadedSet = new Set(loaded.map(normalize));
+
+    // Si ninguno de los bundles publicados está cargado en esta pestaña,
+    // la app abierta corresponde a un build anterior.
+    return !remote.some((src) => loadedSet.has(normalize(src)));
+  } catch {
+    return false;
+  }
+}
+
+/** Ejecuta una promesa con límite de tiempo. Lanza `Error` al expirar. */
+export function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
