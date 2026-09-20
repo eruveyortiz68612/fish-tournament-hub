@@ -269,7 +269,7 @@ export default function RegistrarCaptura() {
               .order("created_at", { ascending: true })
               .limit(1)
               .maybeSingle()
-              .then((r) => r),
+            ),
             15000,
             "timeout-duplicados",
           );
