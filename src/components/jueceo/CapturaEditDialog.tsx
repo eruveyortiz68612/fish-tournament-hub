@@ -93,9 +93,16 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
     try {
       const { data: { user } } = await supabase.auth.getUser();
 
+      const especieFinal = isSabalo
+        ? "Sábalo"
+        : isJunior
+          ? especie.trim()
+          : normalizeMarlinSpecies(especie);
+
       const update: Record<string, unknown> = {
         juez_id: user?.id ?? null,
         comentario_juez: `Ajuste del juez: ${motivo.trim()}`,
+        especie: especieFinal,
       };
 
       if (hora) {
