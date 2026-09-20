@@ -12,7 +12,7 @@ export interface UploadHandle {
 }
 
 export interface UploadCallbacks {
-  onProgress?: (percent: number) => void;
+  onProgress?: (percent: number, sent?: number, total?: number) => void;
   /** Se avisa cuando el envío lleva demasiado tiempo sin avanzar y se reintenta. */
   onStalled?: () => void;
 }
