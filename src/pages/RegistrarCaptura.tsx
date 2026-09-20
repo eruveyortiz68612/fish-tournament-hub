@@ -282,15 +282,12 @@ export default function RegistrarCaptura() {
         }))
       );
 
-      toast.success(
-        isOnline ? "Tu captura se está enviando" : "Captura guardada en tu teléfono",
-        {
-          description: isOnline
-            ? "Puedes seguir usando la app; abajo verás el avance del envío."
-            : "Se enviará sola en cuanto haya señal, aunque cierres la app.",
+      if (!isOnline) {
+        toast.success("Captura guardada en tu teléfono", {
+          description: "Se enviará sola en cuanto haya señal, aunque cierres la app.",
           duration: 6000,
-        }
-      );
+        });
+      }
 
       resetForm();
       setTimeout(() => navigate("/leaderboard"), 1200);
