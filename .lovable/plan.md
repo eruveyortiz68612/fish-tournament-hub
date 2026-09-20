@@ -1,55 +1,47 @@
-# Que el juez pueda validar y capturar sin que se atore
+# Arreglar las pollas que no se ven (y revisar la clasificación de Mauricio)
 
 ## Qué encontré
 
-Al revisar el proceso de validación hay tres puntos donde la pantalla se puede quedar
-girando sin terminar nunca, y coinciden con lo que reporta el juez ("se atora"):
+**Pollas: está roto para todos, no solo para Mauricio.** La pantalla de Pollas pide al
+servidor dos listas (los equipos inscritos en cada polla y los participantes) y el
+servidor las está rechazando con "permiso denegado". Lo comprobé directamente contra el
+servidor: ambas consultas responden error a cualquier usuario, incluido el staff. Por eso
+la pantalla se queda vacía o sin cargar. Es un permiso que quedó sin otorgar cuando se
+crearon esas consultas; no es un problema de su cuenta ni de su pago.
 
-1. **El aviso al equipo no tiene límite de tiempo.** Cuando el juez aprueba o rechaza,
-   la captura sí se guarda, pero después la app se queda esperando a que salga el
-   aviso (campanita y notificación al teléfono del equipo). Si esa llamada no responde
-   —señal mala, servidor lento— el botón se queda en espera para siempre, aunque la
-   validación ya haya quedado registrada. El juez cree que no pasó nada y vuelve a
-   intentar.
-2. **Ningún paso tiene tiempo máximo.** Ni la comprobación de sesión, ni el guardado,
-   ni la subida del video en la captura manual. Cualquiera de ellos, con señal
-   intermitente, deja el botón en "Guardando…" indefinidamente.
-3. **En la pantalla del juez la app nunca se actualiza sola.** "Jueceo" está marcada
-   como pantalla delicada: solo aparece el aviso fijo de versión nueva, pero si su
-   teléfono trae una copia vieja instalada, seguirá con el comportamiento anterior
-   hasta que toque el botón. Como el reporte es de un solo juez y los demás sí pueden,
-   es muy probable que su app instalada esté en una versión vieja.
+**Su cuenta está bien.** Mauricio Barragán (maubarratorr22@hotmail.com) está ligado al
+equipo VeRoMar, con inscripción PAGADA en el torneo Marlín activo. Su último inicio de
+sesión registrado es del 31 de agosto.
 
-## Qué voy a cambiar
+**Clasificación: los datos sí se pueden leer.** Probé la consulta de la clasificación sin
+sesión y devuelve a todos los equipos, y hay 53 capturas publicadas visibles. Así que del
+lado del servidor no hay bloqueo. Lo más probable es que su teléfono traiga la copia vieja
+de la app (el mismo caso que Don Balta y Cachorro) o que esté entrando sin señal; eso lo
+confirmo con una prueba entrando con su propia cuenta, sin suponerlo de antemano.
 
-1. **Primero se guarda, luego se avisa.** Al validar o rechazar, en cuanto la captura
-   queda guardada aparece la confirmación y el diálogo se cierra. El aviso al equipo se
-   manda por detrás; si falla, sale un mensaje aparte, pero ya nunca bloquea al juez.
-2. **Tiempos máximos claros.** Cada paso (sesión, guardado, subida de video) corta a
-   los 20 segundos con un mensaje entendible y botón **Reintentar**, en vez de quedarse
-   girando. Si el guardado ya había entrado, al reintentar no se duplica nada.
-3. **Aviso de conexión.** Si el teléfono no tiene internet en ese momento, el juez ve
-   "Sin conexión: no se puede validar ahora" antes de intentar, en lugar de esperar en
-   vano.
-4. **Salida para versión vieja en la pantalla del juez.** Si el teléfono trae una copia
-   vieja, en "Jueceo" aparece la misma tarjeta "Tienes una versión antigua" con
-   **Actualizar ahora** que ya existe en Clasificación, en lugar de solo el aviso
-   pequeño.
-5. **Comprobación.** Entrar con una cuenta de juez y validar una captura de prueba,
-   confirmando que el botón termina siempre (aprobar, rechazar y captura manual).
+## Qué voy a hacer
 
-No se toca la puntuación, los criterios de desempate, ni los datos ya registrados.
+1. **Dar el permiso que falta a las dos consultas de Pollas**, para que la pantalla vuelva
+   a cargar para todos los participantes. Es solo permiso de lectura de lo que la pantalla
+   ya muestra (equipo, capitán, logo y aporte); no expone teléfonos ni correos.
+2. **Comprobar Pollas después del cambio** desde una sesión de participante: que aparezcan
+   las pollas, sus inscritos y los participantes.
+3. **Revisar la clasificación entrando con la cuenta de Mauricio** para ver exactamente qué
+   le sale: la tabla completa, la tarjeta de "versión antigua", o una pantalla vacía. Si es
+   versión vieja, se resuelve con la actualización ya publicada; si sale algo distinto,
+   te reporto el hallazgo antes de tocar más código.
+4. **Avisarle qué hacer** según el resultado (cerrar por completo la app instalada y
+   abrirla con internet, o nada si ya quedó con el cambio de permisos).
+
+No se tocan puntos, desempates, montos ni pagos.
 
 ## Detalles técnicos
 
-- `src/components/jueceo/CapturaReview.tsx`: mover `notificarEquipo` fuera del `try`
-  bloqueante (dispararlo tras cerrar el diálogo, con `void` + toast de error);
-  envolver `auth.getUser()` y el `update` de `capturas` con `withTimeout` (20 s) de
-  `src/lib/appVersion.ts`; `finally { setLoading(false) }` garantizado en todas las
-  rutas; guard `navigator.onLine === false` antes de enviar.
-- `src/components/jueceo/CapturaManualDialog.tsx`: mismos `withTimeout` en
-  `auth.getUser()`, `storage.upload`, insert de `capturas`/`captura_media`; el insert
-  de `audit_log` y los avisos pasan a ser no bloqueantes.
-- `src/pages/Jueceo.tsx`: usar `useStaleBuild()` y renderizar `StaleBuildCard` antes
-  del contenido, igual que `Leaderboard.tsx`.
-- Sin migraciones, sin cambios en RLS ni edge functions.
+- Migración: `GRANT EXECUTE ON FUNCTION public.get_pollas_inscritos(uuid),
+  public.get_pollas_participantes(uuid) TO anon, authenticated, service_role;`
+  (hoy solo tienen EXECUTE `supabase_read_only_user`, por eso PostgREST devuelve 42501).
+  Ambas ya son SECURITY DEFINER y devuelven solo campos públicos.
+- Verificación: `curl` de ambos RPC con la clave pública, y prueba en navegador de
+  `/pollas` y `/leaderboard` con sesión del usuario 114105b9-9e18-415c-abf1-f7b917dd6e63
+  (requiere aprobación para generar la sesión de prueba).
+- Sin cambios en RLS de tablas ni en la lógica de ranking.
