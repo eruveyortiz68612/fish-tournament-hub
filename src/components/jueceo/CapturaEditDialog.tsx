@@ -44,10 +44,12 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
   const [puntos, setPuntos] = useState("");
   const [hora, setHora] = useState("");
   const [motivo, setMotivo] = useState("");
+  const [especie, setEspecie] = useState("");
   const [saving, setSaving] = useState(false);
 
   const isPesaje = captura?.tipo === "PESAJE";
   const isSabalo = modalidad === "SABALO";
+  const isJunior = modalidad === "JUNIOR";
 
   useEffect(() => {
     if (!captura) return;
@@ -57,8 +59,25 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
     setLongitudIn(captura.longitud_in != null ? String(captura.longitud_in) : "");
     setPuntos(captura.puntos != null ? String(captura.puntos) : "0");
     setHora(toLocalInput(captura.hora_captura || captura.created_at));
+    setEspecie(
+      modalidad === "SABALO"
+        ? "Sábalo"
+        : modalidad === "JUNIOR"
+          ? (captura.especie || "")
+          : normalizeMarlinSpecies(captura.especie),
+    );
     setMotivo("");
-  }, [captura]);
+  }, [captura, modalidad]);
+
+  const cambiarEspecie = (value: string) => {
+    setEspecie(value);
+    if (captura?.tipo === "LIBERACION") {
+      const nuevos = isJunior
+        ? getPuntosJunior(value)
+        : getMarlinReleasePoints(value, !!captura?.tag);
+      setPuntos(String(nuevos));
+    }
+  };
 
   const guardar = async () => {
     if (!captura) return;
