@@ -93,7 +93,9 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
       let ok = 0;
       for (const [i, original_file] of files.entries()) {
         if (original_file.size > MAX_FILE_SIZE) {
-          toast.error(`Archivo muy grande: ${original_file.name} (máx. 300 MB)`);
+          toast.error(`Archivo muy grande: ${original_file.name} (máx. 500 MB)`, {
+            description: "Recorta el video en tu teléfono y vuelve a intentarlo.",
+          });
           continue;
         }
         try {
@@ -297,7 +299,7 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
         </div>
       )}
       <p className="text-xs text-muted-foreground mt-1">
-        Puedes sumar material adicional mientras el torneo siga abierto. Máx. 300 MB por archivo.
+        Puedes sumar material adicional mientras el torneo siga abierto. Máx. 500 MB por archivo.
       </p>
     </div>
   ) : null;
