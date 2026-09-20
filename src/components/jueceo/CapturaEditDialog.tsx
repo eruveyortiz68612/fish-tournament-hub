@@ -182,6 +182,29 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
         </DialogHeader>
 
         <div className="space-y-3">
+          <div className="space-y-1">
+            <Label>Especie</Label>
+            {isSabalo ? (
+              <Input value="Sábalo" disabled />
+            ) : (
+              <Select value={especie} onValueChange={cambiarEspecie}>
+                <SelectTrigger><SelectValue placeholder="Seleccionar especie" /></SelectTrigger>
+                <SelectContent>
+                  {isJunior
+                    ? ESPECIES_JUNIOR.map((e) => (
+                        <SelectItem key={e.especie} value={e.especie}>{e.especie} ({e.puntos} pts)</SelectItem>
+                      ))
+                    : ESPECIES_MARLIN.map((e) => (
+                        <SelectItem key={e} value={e}>{e}</SelectItem>
+                      ))}
+                </SelectContent>
+              </Select>
+            )}
+            {!isPesaje && !isSabalo && (
+              <p className="text-xs text-muted-foreground">Al cambiar la especie los puntos se recalculan automáticamente.</p>
+            )}
+          </div>
+
           {isPesaje ? (
             <>
               <div className="space-y-1">
