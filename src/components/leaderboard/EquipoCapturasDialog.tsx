@@ -172,7 +172,7 @@ export default function EquipoCapturasDialog({
                     <TableHead>Tipo</TableHead>
                     <TableHead>Peso</TableHead>
                     <TableHead>Medidas</TableHead>
-                    <TableHead>Hora</TableHead>
+                    {isStaff && <TableHead>Hora</TableHead>}
                     <TableHead>TAG</TableHead>
                     <TableHead>Estado</TableHead>
                     <TableHead className="text-right">Puntos</TableHead>
@@ -249,9 +249,11 @@ export default function EquipoCapturasDialog({
                               ? `${captura.longitud_in} in`
                               : "-"}
                         </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          {horaStr}
-                        </TableCell>
+                        {isStaff && (
+                          <TableCell className="text-xs text-muted-foreground">
+                            {horaStr}
+                          </TableCell>
+                        )}
                         <TableCell>
                           {captura.tag ? (
                             <Badge className="bg-success">Con TAG</Badge>
