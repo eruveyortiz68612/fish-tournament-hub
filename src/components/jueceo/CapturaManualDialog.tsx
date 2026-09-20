@@ -157,23 +157,34 @@ export function CapturaManualDialog({
           return;
         }
 
-        const { data: parts } = await supabase
+        const { data: todos } = await supabase
           .from("participantes")
           .select("id, nombre, equipo_id, estado_pago, es_responsable")
-          .in("equipo_id", equipoIds)
-          .eq("estado_pago", "PAGADO");
+          .in("equipo_id", equipoIds);
+
+        // Normalmente solo se muestran integrantes con pago confirmado. Red de
+        // seguridad: si un equipo con inscripción pagada no tiene ningún
+        // integrante marcado como pagado, se muestran todos sus integrantes
+        // para que el juez nunca se quede sin poder registrar la captura.
+        const equiposConPagado = new Set(
+          (todos || []).filter((p: any) => p.estado_pago === "PAGADO").map((p: any) => p.equipo_id),
+        );
+        const parts = (todos || []).filter(
+          (p: any) => p.estado_pago === "PAGADO" || !equiposConPagado.has(p.equipo_id),
+        );
 
         // En MARLIN/JUNIOR el responsable no pesca; en SABALO sí (equipo individual).
         // Excepción: si un equipo no tiene ningún pescador registrado, se muestra
         // al responsable para que el equipo no desaparezca de la lista.
         const equiposConPescador = new Set(
-          (parts || []).filter((p: any) => !p.es_responsable).map((p: any) => p.equipo_id),
+          parts.filter((p: any) => !p.es_responsable).map((p: any) => p.equipo_id),
         );
         const visibles = isSabalo
-          ? parts || []
-          : (parts || []).filter(
+          ? parts
+          : parts.filter(
               (p: any) => !p.es_responsable || !equiposConPescador.has(p.equipo_id),
             );
+
 
         const items: ParticipanteItem[] = visibles
           .map((p: any) => ({
