@@ -230,6 +230,14 @@ const Layout = ({ children }: LayoutProps) => {
                   )}
 
                   <div className="border-t pt-4 mt-4">
+                    <Button
+                      variant="ghost"
+                      className="w-full justify-start px-4"
+                      onClick={() => { closeMobileMenu(); forceReloadAndClearCaches(); }}
+                    >
+                      <RefreshCw className="h-5 w-5 mr-3" />
+                      Actualizar app
+                    </Button>
                     {user ? (
                       <>
                         <div className="px-4 py-2 mb-2">
