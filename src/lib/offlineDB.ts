@@ -46,6 +46,10 @@ export interface PersistedUploadJob {
   }>;
   /** Archivos ya subidos a Storage (para reanudar sin resubirlos). */
   uploaded: Array<{ fileName: string; originalName: string; type: 'image' | 'video'; size: number; originalDate: string | null }>;
+  /** Captura ya creada en el servidor (se registra antes de subir los archivos). */
+  captura_id?: string | null;
+  /** Archivos ya adjuntados a la captura (nombres en Storage). */
+  attached?: string[];
   created_at: string;
   attempts: number;
 }

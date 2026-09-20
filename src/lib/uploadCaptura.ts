@@ -12,7 +12,7 @@ export interface UploadHandle {
 }
 
 export interface UploadCallbacks {
-  onProgress?: (percent: number) => void;
+  onProgress?: (percent: number, sent?: number, total?: number) => void;
   /** Se avisa cuando el envío lleva demasiado tiempo sin avanzar y se reintenta. */
   onStalled?: () => void;
 }
@@ -60,7 +60,14 @@ export function uploadResumable(
 
     try {
       const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
+      let session = sessionData.session;
+      // Sesión a punto de vencer: refrescar para que una subida larga no falle a media carga.
+      const expiraEn = (session?.expires_at ?? 0) * 1000 - Date.now();
+      if (session && expiraEn < 5 * 60 * 1000) {
+        const { data: refreshed } = await supabase.auth.refreshSession();
+        if (refreshed.session) session = refreshed.session;
+      }
+      const token = session?.access_token;
       if (!token) throw new Error("Sesión expirada, vuelve a iniciar sesión");
       if (aborted) return reject(new Error("Subida cancelada"));
 
@@ -86,7 +93,7 @@ export function uploadResumable(
         },
         onProgress: (sent, total) => {
           armStall();
-          if (total > 0) onProgress?.(Math.round((sent / total) * 100));
+          if (total > 0) onProgress?.(Math.round((sent / total) * 100), sent, total);
         },
         onSuccess: () => {
           clearStall();

@@ -42,6 +42,13 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
     loadMedia();
   }, [capturaId]);
 
+  // Si el video aún viene en camino, revisar solo cada 15 s
+  useEffect(() => {
+    if (loading || mediaItems.length > 0) return;
+    const t = window.setInterval(() => { loadMedia(); }, 15000);
+    return () => clearInterval(t);
+  }, [loading, mediaItems.length, capturaId]);
+
   const handleExtraUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
@@ -232,8 +239,15 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
   if (mediaItems.length === 0) {
     return (
       <div>
-        <div className="aspect-video bg-muted rounded-lg flex items-center justify-center text-muted-foreground">
-          <p>No hay medios disponibles</p>
+        <div className="aspect-video bg-muted rounded-lg flex flex-col items-center justify-center gap-2 text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin" />
+          <p className="font-medium text-foreground">Video en camino</p>
+          <p className="text-xs px-6 text-center">
+            La captura ya está registrada; el equipo sigue enviando el archivo.
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={loadMedia}>
+            Buscar de nuevo
+          </Button>
         </div>
         {uploadControl}
       </div>

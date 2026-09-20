@@ -24,9 +24,9 @@ export interface QueuedFile {
 
 type JobStatus =
   | "esperando"
+  | "registrando"
   | "preparando"
   | "subiendo"
-  | "guardando"
   | "completado"
   | "error"
   | "cancelado";
@@ -37,11 +37,15 @@ export interface UploadJob {
   payload: CapturaPayload;
   files: QueuedFile[];
   status: JobStatus;
+  /** Captura ya creada en el servidor: el juez ya la ve aunque falte el video. */
+  capturaId?: string | null;
   currentIndex: number;
   currentPercent: number;
   totalPercent: number;
   currentFileName?: string;
   currentFileSize?: number;
+  bytesSent?: number;
+  bytesTotal?: number;
   stalled?: boolean;
   errorMessage?: string;
 }
@@ -73,6 +77,15 @@ function toQueuedFiles(job: PersistedUploadJob): QueuedFile[] {
     type: f.type,
     originalDate: f.originalDate ? new Date(f.originalDate) : null,
   }));
+}
+
+function esErrorDeRed(mensaje?: string | null) {
+  return /network|fetch|timeout|Failed to fetch|offline/i.test(mensaje || "");
+}
+
+function nuevoId() {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 export function UploadQueueProvider({ children }: { children: ReactNode }) {
@@ -124,13 +137,13 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
         originalDate: string | null;
       }> = persisted?.uploaded ? [...persisted.uploaded] : [];
       const alreadyUploaded = new Set(uploaded.map(u => u.originalName));
-      const failed: QueuedFile[] = [];
+      const attached = new Set(persisted?.attached || []);
       const baseTs = persisted ? new Date(persisted.created_at).getTime() : Date.now();
       const totalFiles = files.length;
 
       try {
-        // Sin señal: se queda en espera y se reintenta solo.
-        if (typeof navigator !== "undefined" && navigator.onLine === false) {
+        const sinSenal = typeof navigator !== "undefined" && navigator.onLine === false;
+        if (sinSenal) {
           update(id, {
             status: "esperando",
             stalled: false,
@@ -139,113 +152,17 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
           return;
         }
 
-        for (let i = 0; i < files.length; i++) {
-          if (cancelledRef.current[id]) return;
-          const qf = files[i];
-          if (alreadyUploaded.has(qf.file.name)) {
-            update(id, { totalPercent: Math.round(((i + 1) / totalFiles) * 100) });
-            continue;
-          }
-          let file = qf.file;
+        // 1) Registrar la captura PRIMERO: es un envío mínimo y el juez ya la ve.
+        let capturaId = persisted?.captura_id || job.capturaId || null;
+        if (!capturaId) {
+          const nuevoCapturaId = nuevoId();
+          // Se guarda el id antes de insertar: si se corta la red, el reintento
+          // usa el mismo id y nunca se duplica la captura.
+          await persist(id, { captura_id: nuevoCapturaId });
+          update(id, { status: "registrando", stalled: false, errorMessage: undefined });
 
-          // 1) Comprimir videos pesados en el dispositivo
-          if (shouldCompress(file)) {
-            update(id, {
-              status: "preparando",
-              currentIndex: i,
-              currentPercent: 0,
-              stalled: false,
-              currentFileName: qf.file.name,
-              currentFileSize: qf.file.size,
-            });
-            file = await compressVideo(file, percent => {
-              update(id, { currentPercent: percent });
-            });
-          }
-          if (cancelledRef.current[id]) return;
-
-          // 2) Subida reanudable con avance real
-          const ext = (file.name.split(".").pop() || "bin").toLowerCase();
-          const fileName = `${userId}/${baseTs}_${i}.${ext}`;
-          update(id, {
-            status: "subiendo",
-            currentIndex: i,
-            currentPercent: 0,
-            stalled: false,
-            currentFileName: qf.file.name,
-            currentFileSize: file.size,
-          });
-
-          let ok = false;
-          const maxAttempts = 3;
-          for (let attempt = 1; attempt <= maxAttempts && !ok; attempt++) {
-            try {
-              const handle = uploadResumable(fileName, file, {
-                onProgress: percent => {
-                  update(id, {
-                    currentPercent: percent,
-                    stalled: false,
-                    totalPercent: Math.round(((i + percent / 100) / totalFiles) * 100),
-                  });
-                },
-                onStalled: () => update(id, { stalled: true }),
-              });
-              abortRefs.current[id] = handle.abort;
-              await handle.promise;
-              ok = true;
-            } catch (err) {
-              if (cancelledRef.current[id]) return;
-              console.warn(`Fallo subiendo ${file.name} (intento ${attempt})`, err);
-              if (attempt < maxAttempts) await new Promise(r => setTimeout(r, 1500 * attempt));
-            }
-          }
-          update(id, { stalled: false });
-
-          if (ok) {
-            uploaded.push({
-              fileName,
-              originalName: qf.file.name,
-              type: qf.type,
-              size: file.size,
-              originalDate: qf.originalDate ? qf.originalDate.toISOString() : null,
-            });
-            alreadyUploaded.add(qf.file.name);
-            // Guardar avance: si se cierra la app, no se resube este archivo.
-            await persist(id, { uploaded });
-          } else {
-            failed.push(qf);
-          }
-          update(id, { totalPercent: Math.round(((i + 1) / totalFiles) * 100) });
-        }
-
-        if (cancelledRef.current[id]) return;
-
-        if (uploaded.length === 0) {
-          const sinConexion = typeof navigator !== "undefined" && navigator.onLine === false;
-          update(id, {
-            status: "esperando",
-            stalled: false,
-            errorMessage: sinConexion
-              ? "Sin señal. Tu captura está guardada y se enviará sola."
-              : "Señal débil. Tu captura está guardada y se seguirá intentando sola.",
-          });
-          await persist(id, { attempts: (persistedRef.current[id]?.attempts || 0) + 1 });
-          return;
-        }
-
-        update(id, { status: "guardando" });
-
-        const horaCaptura =
-          payload.hora_captura ||
-          uploaded
-            .map(u => u.originalDate)
-            .filter((d): d is string => !!d)
-            .sort()[0] ||
-          new Date().toISOString();
-
-        const { data: captura, error: capturaError } = await supabase
-          .from("capturas")
-          .insert({
+          const { error: capturaError } = await supabase.from("capturas").insert({
+            id: nuevoCapturaId,
             equipo_id: payload.equipo_id,
             torneo_id: payload.torneo_id,
             especie: payload.especie,
@@ -256,53 +173,163 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
             estado: "REPORTADO",
             media_url: null,
             participante_id: payload.participante_id,
-            hora_captura: horaCaptura,
-          } as any)
-          .select()
-          .single();
+            hora_captura: payload.hora_captura || new Date().toISOString(),
+          } as any);
 
-        if (capturaError) {
-          // Error de red al guardar: se conserva todo y se reintenta solo.
-          const esRed = /network|fetch|timeout|Failed to fetch/i.test(capturaError.message || "");
-          if (esRed) {
-            update(id, {
-              status: "esperando",
-              errorMessage: "Sin señal al guardar. Se completará solo cuando haya internet.",
-            });
-            return;
+          if (capturaError) {
+            const duplicada = /duplicate key|already exists/i.test(capturaError.message || "");
+            if (duplicada) {
+              // La captura ya se había creado con este mismo id: seguimos adelante.
+            } else if (esErrorDeRed(capturaError.message)) {
+              await persist(id, { captura_id: null });
+              update(id, {
+                status: "esperando",
+                errorMessage: "Sin señal. Tu captura está guardada y se enviará sola.",
+              });
+              return;
+            } else {
+              await persist(id, { captura_id: null });
+              throw capturaError;
+            }
           }
-          await Promise.all(
-            uploaded.map(u =>
-              supabase.storage.from("capturas").remove([u.fileName]).catch(() => null)
-            )
-          );
-          throw capturaError;
+
+          capturaId = nuevoCapturaId;
+          update(id, { capturaId });
+          toast.success("Captura registrada. El juez ya la ve", {
+            description:
+              totalFiles > 0
+                ? "Tu video se sigue enviando en segundo plano."
+                : "Pendiente de validación.",
+          });
+        } else {
+          update(id, { capturaId, status: "registrando" });
         }
 
-        for (const u of uploaded) {
-          const { error: insertError } = await supabase.from("captura_media").insert({
-            captura_id: captura.id,
-            media_url: u.fileName,
-            media_type: u.type,
-            original_filename: u.originalName,
-            file_size_bytes: u.size,
-            original_date: u.originalDate,
+        // 2) Subir los archivos y adjuntarlos uno por uno.
+        for (let i = 0; i < files.length; i++) {
+          if (cancelledRef.current[id]) return;
+          const qf = files[i];
+          if (alreadyUploaded.has(qf.file.name) && attached.has(qf.file.name)) {
+            update(id, { totalPercent: Math.round(((i + 1) / totalFiles) * 100) });
+            continue;
+          }
+
+          let file = qf.file;
+          let fileName = uploaded.find(u => u.originalName === qf.file.name)?.fileName || "";
+
+          if (!alreadyUploaded.has(qf.file.name)) {
+            // Comprimir videos muy pesados en el dispositivo
+            if (shouldCompress(file)) {
+              update(id, {
+                status: "preparando",
+                currentIndex: i,
+                currentPercent: 0,
+                stalled: false,
+                currentFileName: qf.file.name,
+                currentFileSize: qf.file.size,
+              });
+              file = await compressVideo(file, percent => {
+                update(id, { currentPercent: percent });
+              });
+            }
+            if (cancelledRef.current[id]) return;
+
+            const ext = (file.name.split(".").pop() || "bin").toLowerCase();
+            fileName = `${userId}/${baseTs}_${i}.${ext}`;
+            update(id, {
+              status: "subiendo",
+              currentIndex: i,
+              currentPercent: 0,
+              bytesSent: 0,
+              bytesTotal: file.size,
+              stalled: false,
+              currentFileName: qf.file.name,
+              currentFileSize: file.size,
+            });
+
+            let ok = false;
+            const maxAttempts = 3;
+            for (let attempt = 1; attempt <= maxAttempts && !ok; attempt++) {
+              try {
+                const handle = uploadResumable(fileName, file, {
+                  onProgress: (percent, sent, total) => {
+                    update(id, {
+                      currentPercent: percent,
+                      bytesSent: sent,
+                      bytesTotal: total,
+                      stalled: false,
+                      totalPercent: Math.round(((i + percent / 100) / totalFiles) * 100),
+                    });
+                  },
+                  onStalled: () => update(id, { stalled: true }),
+                });
+                abortRefs.current[id] = handle.abort;
+                await handle.promise;
+                ok = true;
+              } catch (err) {
+                if (cancelledRef.current[id]) return;
+                console.warn(`Fallo subiendo ${file.name} (intento ${attempt})`, err);
+                if (attempt < maxAttempts) await new Promise(r => setTimeout(r, 1500 * attempt));
+              }
+            }
+            update(id, { stalled: false });
+
+            if (!ok) {
+              const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+              update(id, {
+                status: "esperando",
+                errorMessage: offline
+                  ? "Captura registrada. El video se enviará al recuperar señal."
+                  : "Captura registrada. Señal débil: el video se sigue intentando solo.",
+              });
+              await persist(id, { attempts: (persistedRef.current[id]?.attempts || 0) + 1 });
+              return;
+            }
+
+            uploaded.push({
+              fileName,
+              originalName: qf.file.name,
+              type: qf.type,
+              size: file.size,
+              originalDate: qf.originalDate ? qf.originalDate.toISOString() : null,
+            });
+            alreadyUploaded.add(qf.file.name);
+            await persist(id, { uploaded });
+          }
+
+          // 3) Adjuntar el archivo a la captura ya registrada
+          const meta = uploaded.find(u => u.originalName === qf.file.name)!;
+          const { error: mediaError } = await supabase.from("captura_media").insert({
+            captura_id: capturaId,
+            media_url: meta.fileName,
+            media_type: meta.type,
+            original_filename: meta.originalName,
+            file_size_bytes: meta.size,
+            original_date: meta.originalDate,
           });
-          if (insertError) console.error("Error registrando archivo:", insertError);
+
+          if (mediaError) {
+            if (esErrorDeRed(mediaError.message)) {
+              update(id, {
+                status: "esperando",
+                errorMessage: "Captura registrada. El video se adjuntará al recuperar señal.",
+              });
+              return;
+            }
+            console.error("Error registrando archivo:", mediaError);
+          }
+
+          attached.add(qf.file.name);
+          await persist(id, { attached: Array.from(attached) });
+          update(id, { totalPercent: Math.round(((i + 1) / totalFiles) * 100) });
         }
+
+        if (cancelledRef.current[id]) return;
 
         await removePersisted(id);
         update(id, { status: "completado", totalPercent: 100 });
-
-        if (failed.length > 0) {
-          toast.warning(`${uploaded.length} de ${totalFiles} archivos subidos`, {
-            description: `Captura registrada. No se pudieron subir: ${failed
-              .map(f => f.file.name)
-              .join(", ")}`,
-            duration: 10000,
-          });
-        } else {
-          toast.success("¡Captura registrada exitosamente! Está pendiente de validación.");
+        if (totalFiles > 0) {
+          toast.success("Video enviado. Tu captura está completa");
         }
 
         setTimeout(() => {
@@ -349,6 +376,8 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
           originalDate: f.originalDate ? f.originalDate.toISOString() : null,
         })),
         uploaded: [],
+        attached: [],
+        captura_id: null,
         created_at: new Date().toISOString(),
         attempts: 0,
       };
@@ -356,7 +385,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
       setJobs(prev => [...prev, job]);
       cancelledRef.current[id] = false;
 
-      // Primero se guarda en el teléfono; luego se intenta enviar.
+      // Primero se guarda en el teléfono; luego se registra y se envía.
       void offlineDB
         .saveUploadJob(persisted)
         .catch(e => console.warn("No se pudo guardar el envío pendiente:", e))
@@ -387,12 +416,10 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
         const job = prev.find(j => j.id === id);
         if (job) {
           cancelledRef.current[id] = false;
-          void runJob({ ...job, status: "preparando", currentPercent: 0, totalPercent: 0 });
+          void runJob({ ...job, status: "registrando", currentPercent: 0 });
         }
         return prev.map(j =>
-          j.id === id
-            ? { ...j, status: "preparando", currentPercent: 0, totalPercent: 0, errorMessage: undefined }
-            : j
+          j.id === id ? { ...j, status: "registrando" as JobStatus, errorMessage: undefined } : j
         );
       });
     },
@@ -426,11 +453,14 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
               userId: p.userId,
               payload: p.payload,
               files: toQueuedFiles(p),
+              capturaId: p.captura_id || null,
               status: "esperando" as JobStatus,
               currentIndex: 0,
               currentPercent: 0,
               totalPercent: 0,
-              errorMessage: "Envío pendiente, se reanudará en cuanto haya señal.",
+              errorMessage: p.captura_id
+                ? "Captura registrada. Falta enviar el video, se reanudará solo."
+                : "Envío pendiente, se reanudará en cuanto haya señal.",
             };
           });
 
@@ -491,7 +521,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
 
   // Advertir antes de cerrar o recargar si hay un envío en curso
   const hayEnvioActivo = jobs.some(j =>
-    ["preparando", "subiendo", "guardando"].includes(j.status)
+    ["registrando", "preparando", "subiendo"].includes(j.status)
   );
 
   useEffect(() => {
@@ -504,6 +534,38 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("beforeunload", handler);
   }, [hayEnvioActivo]);
 
+  // Evitar que la pantalla se apague mientras se envía (frena la subida)
+  useEffect(() => {
+    if (!hayEnvioActivo) return;
+    let sentinel: any = null;
+    let liberado = false;
+
+    const pedir = async () => {
+      try {
+        const wl = (navigator as any).wakeLock;
+        if (!wl?.request) return;
+        sentinel = await wl.request("screen");
+      } catch {
+        /* el teléfono no lo permite: no pasa nada */
+      }
+    };
+    const alVolver = () => {
+      if (!liberado && document.visibilityState === "visible" && !sentinel) void pedir();
+    };
+
+    void pedir();
+    document.addEventListener("visibilitychange", alVolver);
+
+    return () => {
+      liberado = true;
+      document.removeEventListener("visibilitychange", alVolver);
+      try {
+        sentinel?.release?.();
+      } catch {
+        /* noop */
+      }
+    };
+  }, [hayEnvioActivo]);
 
   return (
     <UploadQueueContext.Provider
