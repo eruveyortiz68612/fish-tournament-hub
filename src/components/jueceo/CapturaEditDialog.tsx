@@ -5,8 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { notificarEquipo } from "@/lib/notificarEquipo";
+import { ESPECIES_JUNIOR, getPuntosJunior } from "@/lib/torneoConfig";
+import { getMarlinReleasePoints, normalizeMarlinSpecies } from "@/lib/marlinRanking";
+
+const ESPECIES_MARLIN = ["Marlín Azul", "Pez Vela", "Atún Aleta Amarilla", "Dorado", "Wahoo"];
 
 interface Props {
   captura: any | null;
@@ -39,10 +44,12 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
   const [puntos, setPuntos] = useState("");
   const [hora, setHora] = useState("");
   const [motivo, setMotivo] = useState("");
+  const [especie, setEspecie] = useState("");
   const [saving, setSaving] = useState(false);
 
   const isPesaje = captura?.tipo === "PESAJE";
   const isSabalo = modalidad === "SABALO";
+  const isJunior = modalidad === "JUNIOR";
 
   useEffect(() => {
     if (!captura) return;
@@ -52,8 +59,25 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
     setLongitudIn(captura.longitud_in != null ? String(captura.longitud_in) : "");
     setPuntos(captura.puntos != null ? String(captura.puntos) : "0");
     setHora(toLocalInput(captura.hora_captura || captura.created_at));
+    setEspecie(
+      modalidad === "SABALO"
+        ? "Sábalo"
+        : modalidad === "JUNIOR"
+          ? (captura.especie || "")
+          : normalizeMarlinSpecies(captura.especie),
+    );
     setMotivo("");
-  }, [captura]);
+  }, [captura, modalidad]);
+
+  const cambiarEspecie = (value: string) => {
+    setEspecie(value);
+    if (captura?.tipo === "LIBERACION") {
+      const nuevos = isJunior
+        ? getPuntosJunior(value)
+        : getMarlinReleasePoints(value, !!captura?.tag);
+      setPuntos(String(nuevos));
+    }
+  };
 
   const guardar = async () => {
     if (!captura) return;
@@ -61,13 +85,24 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
       toast.error("Escribe el motivo del ajuste (mínimo 5 caracteres)");
       return;
     }
+    if (!especie.trim()) {
+      toast.error("Selecciona la especie");
+      return;
+    }
     setSaving(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
 
+      const especieFinal = isSabalo
+        ? "Sábalo"
+        : isJunior
+          ? especie.trim()
+          : normalizeMarlinSpecies(especie);
+
       const update: Record<string, unknown> = {
         juez_id: user?.id ?? null,
         comentario_juez: `Ajuste del juez: ${motivo.trim()}`,
+        especie: especieFinal,
       };
 
       if (hora) {
@@ -96,6 +131,7 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
         detalles_json: {
           motivo: motivo.trim(),
           antes: {
+            especie: captura.especie,
             peso_kg: captura.peso_kg,
             largo_cm: captura.largo_cm,
             contorno_cm: captura.contorno_cm,
@@ -110,11 +146,14 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
       const detalle = isPesaje
         ? `Nuevo peso registrado: ${numberOrNull(pesoKg) ?? 0} kg.`
         : `Nuevos puntos: ${numberOrNull(puntos) ?? 0} pts.`;
+      const cambioEspecie = captura.especie !== especieFinal
+        ? ` Especie corregida: ${captura.especie} → ${especieFinal}.`
+        : "";
       const errorAviso = await notificarEquipo({
         equipoId: captura.equipo_id,
         tipo: "ajuste_captura",
         titulo: "El juez ajustó una de tus capturas",
-        mensaje: `${captura.especie}: ${detalle} Motivo: ${motivo.trim()}`,
+        mensaje: `${especieFinal}:${cambioEspecie} ${detalle} Motivo: ${motivo.trim()}`,
       });
 
       toast.success(
@@ -143,6 +182,29 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
         </DialogHeader>
 
         <div className="space-y-3">
+          <div className="space-y-1">
+            <Label>Especie</Label>
+            {isSabalo ? (
+              <Input value="Sábalo" disabled />
+            ) : (
+              <Select value={especie} onValueChange={cambiarEspecie}>
+                <SelectTrigger><SelectValue placeholder="Seleccionar especie" /></SelectTrigger>
+                <SelectContent>
+                  {isJunior
+                    ? ESPECIES_JUNIOR.map((e) => (
+                        <SelectItem key={e.especie} value={e.especie}>{e.especie} ({e.puntos} pts)</SelectItem>
+                      ))
+                    : ESPECIES_MARLIN.map((e) => (
+                        <SelectItem key={e} value={e}>{e}</SelectItem>
+                      ))}
+                </SelectContent>
+              </Select>
+            )}
+            {!isPesaje && !isSabalo && (
+              <p className="text-xs text-muted-foreground">Al cambiar la especie los puntos se recalculan automáticamente.</p>
+            )}
+          </div>
+
           {isPesaje ? (
             <>
               <div className="space-y-1">
