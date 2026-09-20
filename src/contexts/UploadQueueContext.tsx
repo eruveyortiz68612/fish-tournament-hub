@@ -290,7 +290,10 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
           }
 
           // 3) Adjuntar el archivo a la captura ya registrada
-          const meta = uploaded.find(u => u.originalName === qf.file.name)!;
+          const meta = uploaded.find(u => u.originalName === qf.file.name);
+          if (!meta) {
+            throw new Error(`No se encontró el archivo enviado: ${qf.file.name}`);
+          }
           const { error: mediaError } = await supabase.from("captura_media").insert({
             captura_id: capturaId,
             media_url: meta.fileName,
