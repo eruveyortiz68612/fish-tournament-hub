@@ -3,13 +3,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
-import { ChevronLeft, ChevronRight, Video, Image as ImageIcon, Calendar, Loader2, Eye, Upload } from "lucide-react";
+import { ChevronLeft, ChevronRight, Video, Image as ImageIcon, Calendar, Loader2, Eye, Upload, AlertTriangle } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import { toast } from "sonner";
 import { Progress } from "@/components/ui/progress";
 import { uploadWithRetry } from "@/lib/uploadCaptura";
-import { compressVideo, shouldCompress } from "@/lib/videoCompress";
 import { MAX_FILE_SIZE } from "@/components/captura/MultiMediaUploader";
 
 interface MediaItem {
@@ -26,9 +25,11 @@ interface CapturaMediaGalleryProps {
   primaryMediaUrl?: string | null;
   /** Permite agregar fotos o videos adicionales a esta captura */
   allowUpload?: boolean;
+  /** Momento en que se registró la captura, para distinguir un envío activo de uno perdido. */
+  capturaCreatedAt?: string | null;
 }
 
-export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = false }: CapturaMediaGalleryProps) {
+export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = false, capturaCreatedAt }: CapturaMediaGalleryProps) {
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -62,11 +63,13 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
           toast.error(`Archivo muy grande: ${original_file.name} (máx. 300 MB)`);
           continue;
         }
-        let file = original_file;
-        if (shouldCompress(file)) {
-          setProgressLabel(`Optimizando ${original_file.name}...`);
-          file = await compressVideo(file, p => setProgressPercent(p));
+        try {
+          await original_file.slice(0, 1).arrayBuffer();
+        } catch {
+          toast.error(`No se puede leer ${original_file.name}. Elígelo otra vez.`);
+          continue;
         }
+        const file = original_file;
         const ext = file.name.split('.').pop() || 'bin';
         const fileName = `${user.id}/${Date.now()}_extra_${i}.${ext}`;
         setProgressLabel(`Enviando ${original_file.name}...`);
@@ -237,13 +240,17 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
   ) : null;
 
   if (mediaItems.length === 0) {
+    const createdAtMs = capturaCreatedAt ? new Date(capturaCreatedAt).getTime() : Date.now();
+    const noRecibido = Number.isFinite(createdAtMs) && Date.now() - createdAtMs >= 10 * 60 * 1000;
     return (
       <div>
         <div className="aspect-video bg-muted rounded-lg flex flex-col items-center justify-center gap-2 text-muted-foreground">
-          <Loader2 className="h-6 w-6 animate-spin" />
-          <p className="font-medium text-foreground">Video en camino</p>
+          {noRecibido ? <AlertTriangle className="h-6 w-6 text-destructive" /> : <Loader2 className="h-6 w-6 animate-spin" />}
+          <p className="font-medium text-foreground">{noRecibido ? "Video no recibido" : "Video en camino"}</p>
           <p className="text-xs px-6 text-center">
-            La captura ya está registrada; el equipo sigue enviando el archivo.
+            {noRecibido
+              ? "La captura está registrada, pero el archivo no llegó. Solicita al equipo que lo envíe otra vez."
+              : "La captura ya está registrada; el equipo sigue enviando el archivo."}
           </p>
           <Button type="button" variant="outline" size="sm" onClick={loadMedia}>
             Buscar de nuevo

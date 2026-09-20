@@ -107,6 +107,15 @@ export function MultiMediaUploader({
         continue;
       }
 
+      try {
+        await file.slice(0, 1).arrayBuffer();
+      } catch {
+        toast.error(`No se puede leer ${file.name}`, {
+          description: "Elige el video otra vez desde la galería del teléfono.",
+        });
+        continue;
+      }
+
       if (file.type.startsWith('video/') && file.size > 150 * 1024 * 1024) {
         const conn = (navigator as any)?.connection?.effectiveType as string | undefined;
         const lenta = conn === "2g" || conn === "slow-2g" || conn === "3g";
@@ -171,7 +180,7 @@ export function MultiMediaUploader({
         </div>
         <p className="text-xs text-muted-foreground">
           Puedes subir hasta {maxFiles} archivos (JPG, PNG, WEBP, MP4, MOV) • Máx. 300 MB cada uno.
-          Los videos cortos muy pesados se optimizan solos; entre más corto el video, más rápido se envía.
+          El archivo comenzará a enviarse inmediatamente después de registrar la captura.
         </p>
       </div>
 

@@ -236,6 +236,7 @@ export function CapturaReview({ captura, equipo, participante, torneo, onSuccess
         capturaId={captura.id} 
         primaryMediaUrl={captura.media_url} 
         allowUpload
+        capturaCreatedAt={captura.created_at}
       />
 
 

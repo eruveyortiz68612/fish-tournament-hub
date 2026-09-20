@@ -2,7 +2,6 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, Re
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { uploadResumable } from "@/lib/uploadCaptura";
-import { compressVideo, shouldCompress } from "@/lib/videoCompress";
 import { offlineDB, PersistedUploadJob } from "@/lib/offlineDB";
 
 export interface CapturaPayload {
@@ -47,6 +46,7 @@ export interface UploadJob {
   bytesSent?: number;
   bytesTotal?: number;
   stalled?: boolean;
+  notStarted?: boolean;
   errorMessage?: string;
 }
 
@@ -214,26 +214,10 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
             continue;
           }
 
-          let file = qf.file;
+          const file = qf.file;
           let fileName = uploaded.find(u => u.originalName === qf.file.name)?.fileName || "";
 
           if (!alreadyUploaded.has(qf.file.name)) {
-            // Comprimir videos muy pesados en el dispositivo
-            if (shouldCompress(file)) {
-              update(id, {
-                status: "preparando",
-                currentIndex: i,
-                currentPercent: 0,
-                stalled: false,
-                currentFileName: qf.file.name,
-                currentFileSize: qf.file.size,
-              });
-              file = await compressVideo(file, percent => {
-                update(id, { currentPercent: percent });
-              });
-            }
-            if (cancelledRef.current[id]) return;
-
             const ext = (file.name.split(".").pop() || "bin").toLowerCase();
             fileName = `${userId}/${baseTs}_${i}.${ext}`;
             update(id, {
@@ -243,6 +227,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
               bytesSent: 0,
               bytesTotal: file.size,
               stalled: false,
+              notStarted: false,
               currentFileName: qf.file.name,
               currentFileSize: file.size,
             });
@@ -258,9 +243,12 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
                       bytesSent: sent,
                       bytesTotal: total,
                       stalled: false,
+                       notStarted: false,
                       totalPercent: Math.round(((i + percent / 100) / totalFiles) * 100),
                     });
                   },
+                   onStarted: () => update(id, { notStarted: false }),
+                   onNotStarted: () => update(id, { notStarted: true }),
                   onStalled: () => update(id, { stalled: true }),
                 });
                 abortRefs.current[id] = handle.abort;
@@ -277,10 +265,11 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
             if (!ok) {
               const offline = typeof navigator !== "undefined" && navigator.onLine === false;
               update(id, {
-                status: "esperando",
+                status: offline ? "esperando" : "error",
+                notStarted: !offline,
                 errorMessage: offline
                   ? "Captura registrada. El video se enviará al recuperar señal."
-                  : "Captura registrada. Señal débil: el video se sigue intentando solo.",
+                  : "El video todavía no se está enviando. Toca Reintentar.",
               });
               await persist(id, { attempts: (persistedRef.current[id]?.attempts || 0) + 1 });
               return;
@@ -385,13 +374,16 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
       setJobs(prev => [...prev, job]);
       cancelledRef.current[id] = false;
 
-      // Primero se guarda en el teléfono; luego se registra y se envía.
-      void offlineDB
-        .saveUploadJob(persisted)
-        .catch(e => console.warn("No se pudo guardar el envío pendiente:", e))
-        .finally(() => {
-          void runJob(job);
-        });
+      // El registro y la transferencia comienzan de inmediato. El respaldo local
+      // se hace en paralelo y nunca bloquea el primer byte del video.
+      void runJob(job);
+      void offlineDB.saveUploadJob(persisted).catch(e => {
+        console.warn("No se pudo guardar el envío pendiente:", e);
+        toast.warning("El envío está activo, pero mantén la app abierta hasta que termine.");
+      }).finally(() => {
+        const latest = persistedRef.current[id];
+        if (latest) void offlineDB.saveUploadJob(latest).catch(() => null);
+      });
 
       return id;
     },

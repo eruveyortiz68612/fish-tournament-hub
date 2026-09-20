@@ -2,7 +2,7 @@ import { useUploadQueue } from "@/contexts/UploadQueueContext";
 import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Loader2, CheckCircle2, AlertTriangle, CloudOff, X, RotateCcw } from "lucide-react";
+import { Loader2, CheckCircle2, AlertTriangle, CloudOff, X, RotateCcw, Upload } from "lucide-react";
 
 export function UploadProgressBar() {
   const { jobs, cancelJob, retryJob, dismissJob } = useUploadQueue();
@@ -74,10 +74,22 @@ export function UploadProgressBar() {
               </div>
 
               {(job.status === "error" || job.status === "esperando") && (
-                <Button size="sm" variant="outline" onClick={() => retryJob(job.id)}>
-                  <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                  Reintentar
-                </Button>
+                <div className="flex items-center gap-1">
+                  <Button size="sm" variant="outline" onClick={() => retryJob(job.id)}>
+                    <RotateCcw className="h-3.5 w-3.5 mr-1" />
+                    Reintentar
+                  </Button>
+                  {job.notStarted && job.capturaId && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => window.location.assign(`/mi-equipo?reenviar=${job.capturaId}`)}
+                    >
+                      <Upload className="h-3.5 w-3.5 mr-1" />
+                      Elegir otra vez
+                    </Button>
+                  )}
+                </div>
               )}
 
               {isActive ? (

@@ -5,6 +5,7 @@ const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
 const CHUNK_SIZE = 6 * 1024 * 1024; // requerido por Storage (6MB)
 const BUCKET = "capturas";
 const STALL_TIMEOUT_MS = 45000; // sin avance 45 s => reintentar desde el último bloque
+const START_TIMEOUT_MS = 20000; // ningún byte salió en 20 s => avisar de inmediato
 
 export interface UploadHandle {
   promise: Promise<void>;
@@ -13,8 +14,19 @@ export interface UploadHandle {
 
 export interface UploadCallbacks {
   onProgress?: (percent: number, sent?: number, total?: number) => void;
+  /** Confirma que el teléfono ya empezó a transferir bytes. */
+  onStarted?: () => void;
+  /** Se avisa cuando la transferencia no alcanzó a iniciar. */
+  onNotStarted?: () => void;
   /** Se avisa cuando el envío lleva demasiado tiempo sin avanzar y se reintenta. */
   onStalled?: () => void;
+}
+
+export class UploadNotStartedError extends Error {
+  constructor() {
+    super("El video todavía no se está enviando");
+    this.name = "UploadNotStartedError";
+  }
 }
 
 export class UploadStalledError extends Error {
@@ -34,16 +46,25 @@ export function uploadResumable(
   file: File,
   callbacks: UploadCallbacks = {}
 ): UploadHandle {
-  const { onProgress, onStalled } = callbacks;
+  const { onProgress, onStarted, onNotStarted, onStalled } = callbacks;
   let upload: tus.Upload | null = null;
   let aborted = false;
+  let started = false;
   let stallTimer: number | undefined;
+  let startTimer: number | undefined;
 
   const promise = new Promise<void>(async (resolve, reject) => {
     const clearStall = () => {
       if (stallTimer) {
         clearTimeout(stallTimer);
         stallTimer = undefined;
+      }
+    };
+
+    const clearStart = () => {
+      if (startTimer) {
+        clearTimeout(startTimer);
+        startTimer = undefined;
       }
     };
 
@@ -88,14 +109,21 @@ export function uploadResumable(
         },
         chunkSize: CHUNK_SIZE,
         onError: (error) => {
+          clearStart();
           clearStall();
           reject(error);
         },
         onProgress: (sent, total) => {
+          if (sent > 0 && !started) {
+            started = true;
+            clearStart();
+            onStarted?.();
+          }
           armStall();
           if (total > 0) onProgress?.(Math.round((sent / total) * 100), sent, total);
         },
         onSuccess: () => {
+          clearStart();
           clearStall();
           onProgress?.(100);
           resolve();
@@ -104,9 +132,16 @@ export function uploadResumable(
 
       const previous = await upload.findPreviousUploads();
       if (previous.length > 0) upload.resumeFromPreviousUpload(previous[0]);
+      startTimer = window.setTimeout(() => {
+        if (aborted || started) return;
+        onNotStarted?.();
+        upload?.abort(false).catch(() => null);
+        reject(new UploadNotStartedError());
+      }, START_TIMEOUT_MS);
       armStall();
       upload.start();
     } catch (err) {
+      clearStart();
       clearStall();
       reject(err);
     }
@@ -116,6 +151,7 @@ export function uploadResumable(
     promise,
     abort: () => {
       aborted = true;
+      if (startTimer) clearTimeout(startTimer);
       if (stallTimer) clearTimeout(stallTimer);
       upload?.abort(true).catch(() => null);
     },
