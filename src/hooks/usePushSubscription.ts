@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 
 let cachedVapidKey: string | null = null;
+const PUSH_SCOPE = "/push/";
 async function getVapidPublicKey(): Promise<string> {
   if (cachedVapidKey) return cachedVapidKey;
   const { data, error } = await supabase.functions.invoke("get-vapid-public-key", { method: "GET" });
@@ -34,7 +35,7 @@ export function usePushSubscription() {
   const checkStatus = useCallback(async () => {
     if (!SUPPORTED) return;
     try {
-      const reg = await navigator.serviceWorker.getRegistration("/avisos-sw.js");
+      const reg = await navigator.serviceWorker.getRegistration(PUSH_SCOPE);
       const sub = await reg?.pushManager.getSubscription();
       setSubscribed(!!sub);
     } catch (e) {
@@ -53,9 +54,9 @@ export function usePushSubscription() {
       setPermission(perm);
       if (perm !== "granted") return { ok: false, error: "Permiso denegado" };
 
-      let reg = await navigator.serviceWorker.getRegistration("/avisos-sw.js");
-      if (!reg) reg = await navigator.serviceWorker.register("/avisos-sw.js", { scope: "/" });
-      await navigator.serviceWorker.ready;
+      let reg = await navigator.serviceWorker.getRegistration(PUSH_SCOPE);
+      if (!reg) reg = await navigator.serviceWorker.register("/avisos-sw.js", { scope: PUSH_SCOPE });
+      await reg.update().catch(() => undefined);
 
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {
@@ -94,7 +95,7 @@ export function usePushSubscription() {
     if (!SUPPORTED) return;
     setLoading(true);
     try {
-      const reg = await navigator.serviceWorker.getRegistration("/avisos-sw.js");
+      const reg = await navigator.serviceWorker.getRegistration(PUSH_SCOPE);
       const sub = await reg?.pushManager.getSubscription();
       if (sub) {
         await supabase.from("push_subscriptions").delete().eq("endpoint", sub.endpoint);
