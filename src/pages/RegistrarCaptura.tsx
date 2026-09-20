@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { MultiMediaUploader, MediaFile } from "@/components/captura/MultiMediaUploader";
 import { ESPECIES_JUNIOR } from "@/lib/torneoConfig";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
-import { isStaleVersionError, forceReloadAndClearCaches } from "@/lib/appVersion";
+import { isStaleVersionError, forceReloadAndClearCaches, isStaleClientBuild, withTimeout } from "@/lib/appVersion";
 import { isTestMode } from "@/lib/testMode";
 import { useUploadQueue } from "@/contexts/UploadQueueContext";
 
@@ -27,6 +27,7 @@ export default function RegistrarCaptura() {
   const [loadingEquipo, setLoadingEquipo] = useState(true);
   const [participantesEquipo, setParticipantesEquipo] = useState<Array<{ id: string; nombre: string }>>([]);
   const [pagoPendiente, setPagoPendiente] = useState<"EN_REVISION" | "PENDIENTE_PAGO" | "RECHAZADO" | null>(null);
+  const [versionVieja, setVersionVieja] = useState(false);
 
   const {
     user,
