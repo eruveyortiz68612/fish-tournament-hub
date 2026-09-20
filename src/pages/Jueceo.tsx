@@ -546,6 +546,7 @@ const Jueceo = () => {
                 capturaId={selectedCaptura.id}
                 primaryMediaUrl={selectedCaptura.media_url}
                 allowUpload
+                capturaCreatedAt={selectedCaptura.created_at}
               />
 
 

@@ -380,6 +380,9 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
       void offlineDB.saveUploadJob(persisted).catch(e => {
         console.warn("No se pudo guardar el envío pendiente:", e);
         toast.warning("El envío está activo, pero mantén la app abierta hasta que termine.");
+      }).finally(() => {
+        const latest = persistedRef.current[id];
+        if (latest) void offlineDB.saveUploadJob(latest).catch(() => null);
       });
 
       return id;
