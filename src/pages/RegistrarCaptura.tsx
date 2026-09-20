@@ -462,6 +462,34 @@ export default function RegistrarCaptura() {
     );
   }
 
+  if (versionVieja) {
+    return (
+      <Layout>
+        <div className="container py-12">
+          <div className="max-w-2xl mx-auto">
+            <Card className="border-warning">
+              <CardHeader className="text-center">
+                <CardTitle className="text-2xl">Tienes una versión antigua de la app</CardTitle>
+                <CardDescription className="text-base">
+                  Si registras tu captura con esta versión, el video puede quedarse cargando sin
+                  enviarse. Actualiza ahora: solo toma unos segundos y no pierdes nada.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Button className="w-full" onClick={() => forceReloadAndClearCaches()}>
+                  Actualizar ahora
+                </Button>
+                <Button variant="ghost" className="w-full" onClick={() => navigate("/mi-equipo")}>
+                  Ver Mi Equipo
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
   return (
     <Layout>
       <div className="container mx-auto px-4 py-8">
