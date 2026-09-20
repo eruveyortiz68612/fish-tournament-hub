@@ -1943,6 +1943,15 @@ export type Database = {
         Args: { _id: string }
         Returns: Database["public"]["Enums"]["estado_pago"]
       }
+      get_leaderboard_equipos: {
+        Args: { p_torneo_id: string }
+        Returns: {
+          capitan: string
+          id: string
+          logo_url: string
+          nombre: string
+        }[]
+      }
       get_pollas_inscritos: {
         Args: { p_torneo_id: string }
         Returns: {
