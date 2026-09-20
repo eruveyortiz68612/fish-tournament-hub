@@ -159,26 +159,32 @@ const Leaderboard = () => {
       return;
     }
 
-    // Use equipos_leaderboard view to avoid exposing contact info to public
-    let query = supabase
-      .from("capturas")
-      .select(`
-        *,
-        equipo:equipos!equipo_id (
-          id,
-          nombre,
-          capitan,
-          logo_url
-        ),
-        torneo:torneo_id (
-          nombre,
-          modalidad
-        )
-      `)
-      .eq("estado", "PUBLICADO")
-      .eq("torneo_id", selectedTorneo);
+    // Los datos del equipo se resuelven con una función pública (nombre, capitán y logo)
+    // porque la ficha completa del equipo solo es legible por sus integrantes y el staff.
+    const [{ data: capturasData }, { data: equiposLb }] = await Promise.all([
+      supabase
+        .from("capturas")
+        .select(`
+          *,
+          torneo:torneo_id (
+            nombre,
+            modalidad
+          )
+        `)
+        .eq("estado", "PUBLICADO")
+        .eq("torneo_id", selectedTorneo),
+      supabase.rpc("get_leaderboard_equipos", { p_torneo_id: selectedTorneo }),
+    ]);
 
-    const { data } = await query;
+    const equiposLbMap = new Map<string, any>();
+    (equiposLb || []).forEach((e: any) => {
+      if (e?.id) equiposLbMap.set(e.id, e);
+    });
+
+    const data = (capturasData || []).map((c: any) => ({
+      ...c,
+      equipo: equiposLbMap.get(c.equipo_id) || null,
+    }));
 
     // Conteo de pendientes de autorización (banner discreto)
     const { count: pCount } = await supabase
