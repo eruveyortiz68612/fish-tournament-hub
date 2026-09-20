@@ -1,23 +1,24 @@
-# Recuperar el video de liberación de Tunamigos
+# Permitir liberaciones aunque el equipo no tenga la polla C&R
 
-La liberación de **TUNAMIGOS** está registrada como **Pez Vela**, en estado **REPORTADO**, con hora de captura **19 de septiembre de 2026 a las 7:32 p. m. (Ciudad de México)**. La inscripción está pagada y la polla C&R está activa.
+Todos los participantes inscritos podrán registrar liberaciones en Marlín, tengan o no comprada la polla de liberaciones. El juez también podrá registrarlas para cualquier equipo inscrito.
 
-El problema confirmado es el archivo: la captura no tiene ningún video asociado y tampoco conserva una ruta anterior de video. Por eso el juez no puede verlo; no es un bloqueo de inscripción ni de la polla.
+## Cambios
 
-## Acción inmediata
+- En **Registrar captura**, mantener siempre disponible la opción **Liberación** y retirar el aviso que obliga a comprar la polla C&R.
+- En la captura manual del **juez**, mantener siempre disponible **Liberación** y retirar la validación de compra de la polla.
+- Quitar en la base de datos el bloqueo que actualmente rechaza una liberación cuando el equipo no tiene activa la polla C&R. Esto también permitirá que las capturas guardadas sin señal se sincronicen correctamente.
+- Eliminar la consulta auxiliar usada únicamente para este bloqueo, si ya no tiene otros usos.
 
-- Pedir a Tunamigos que abra la app publicada con buena conexión y mantenga la pantalla activa para que la cola guardada en su teléfono reintente el envío.
-- Si el teléfono ya no conserva el envío pendiente, usar el video original y agregarlo desde la revisión del juez con **“Agregar fotos o videos”**.
-- Confirmar que el archivo aparezca asociado a esta liberación y que se reproduzca antes de aprobarla.
+## Regla que se conserva
 
-## Ajuste preventivo
+La compra de la polla C&R seguirá determinando quién participa y puede ganar **esa polla**. Permitir registrar una liberación no inscribirá automáticamente al equipo ni modificará sus pagos o pollas compradas.
 
-- En la revisión del juez, distinguir claramente entre **“video todavía enviándose”** y **“video no recibido”** después de un tiempo razonable.
-- Mostrar una acción clara para volver a buscar el archivo y mantener disponible la carga manual del juez.
-- No aprobar ni generar puntos automáticamente mientras no exista evidencia en video.
+Las liberaciones conservarán las puntuaciones vigentes: Marlín Azul 300 puntos, Pez Vela 100 puntos y TAG +10.
 
 ## Verificación
 
-- Comprobar que la liberación de Tunamigos muestre el video y pueda reproducirse.
-- Revisar que el resto de capturas con video sigan funcionando sin cambios.
-- Validar la app y revisar que no existan errores de carga.
+- Probar como participante de un equipo sin C&R que puede elegir Liberación y registrarla.
+- Probar como juez que puede registrar una liberación para ese mismo equipo.
+- Confirmar que un equipo sin C&R no aparece como inscrito ni compite por premios dentro de esa polla.
+- Revisar que equipos con C&R, pesajes, modo sin señal y sincronización sigan funcionando igual.
+- Validar tipos y confirmar que la app compile sin errores.
