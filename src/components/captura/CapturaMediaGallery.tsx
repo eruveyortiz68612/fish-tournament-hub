@@ -42,6 +42,13 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
     loadMedia();
   }, [capturaId]);
 
+  // Si el video aún viene en camino, revisar solo cada 15 s
+  useEffect(() => {
+    if (loading || mediaItems.length > 0) return;
+    const t = window.setInterval(() => { loadMedia(); }, 15000);
+    return () => clearInterval(t);
+  }, [loading, mediaItems.length, capturaId]);
+
   const handleExtraUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
