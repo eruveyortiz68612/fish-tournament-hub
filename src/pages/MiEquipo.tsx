@@ -16,6 +16,7 @@ import { AgregarParticipanteModal } from "@/components/equipo/AgregarParticipant
 import { AgregarParticipanteSimpleDialog } from "@/components/equipo/AgregarParticipanteSimpleDialog";
 import { EditarEquipoDialog } from "@/components/equipo/EditarEquipoDialog";
 import { EditarParticipanteDialog } from "@/components/equipo/EditarParticipanteDialog";
+import { CapturasSinVideo } from "@/components/equipo/CapturasSinVideo";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -391,6 +392,8 @@ const MiEquipo = () => {
         </Button>
 
         <div className="space-y-6">
+          <CapturasSinVideo equipoId={equipo.id} autoOpenId={searchParams.get("reenviar")} />
+
           {/* Equipo Info with Logo */}
           <Card>
             <CardHeader>
