@@ -765,8 +765,9 @@ const Leaderboard = () => {
               </CardTitle>
               <CardDescription>
                 {esMarlinTorneo
-                  ? 'Marlines azules pesados en báscula, ordenados por kilos'
+                  ? 'Primero los marlines azules pesados en báscula (kg); después los equipos por puntos de liberación'
                   : 'Puntos totales por equipo'}
+
 
               </CardDescription>
             </CardHeader>
