@@ -13,24 +13,31 @@ export function UploadProgressBar() {
     <div className="fixed bottom-0 left-0 right-0 z-50 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-2 pointer-events-none">
       {jobs.map(job => {
         const total = job.files.length;
+        const faltanMb =
+          job.bytesTotal && job.bytesSent !== undefined
+            ? Math.max(0, (job.bytesTotal - job.bytesSent) / (1024 * 1024))
+            : null;
+
         const label =
           job.status === "esperando"
             ? job.errorMessage || "Captura guardada, esperando señal..."
+            : job.status === "registrando"
+            ? "Registrando captura..."
             : job.status === "preparando"
             ? `Optimizando video ${job.currentIndex + 1} de ${total}... mantén la app abierta`
             : job.status === "subiendo"
             ? job.stalled
               ? `Reconectando... se reanudará desde el ${job.currentPercent}%`
-              : `Enviando archivo ${job.currentIndex + 1} de ${total} · ${job.currentPercent}%`
-            : job.status === "guardando"
-            ? "Guardando captura..."
+              : `Captura ya registrada · enviando video ${job.currentIndex + 1} de ${total} · ${job.currentPercent}%${
+                  faltanMb !== null ? ` · faltan ${faltanMb.toFixed(0)} MB` : ""
+                }`
             : job.status === "completado"
             ? "Captura enviada"
             : job.status === "cancelado"
             ? "Envío cancelado"
             : job.errorMessage || "No se pudo enviar la captura";
 
-        const isActive = ["preparando", "subiendo", "guardando"].includes(job.status);
+        const isActive = ["registrando", "preparando", "subiendo"].includes(job.status);
 
         return (
           <Card
