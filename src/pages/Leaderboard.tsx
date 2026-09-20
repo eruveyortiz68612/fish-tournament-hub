@@ -811,7 +811,12 @@ const Leaderboard = () => {
                             {!sinPuntos && getRankBadge(index)}
                             {esMarlinTorneo && !sinPuntos && equipo.primera_hora && (
                               <Badge variant="outline" className="text-[10px] text-muted-foreground">
-                                Pesado {new Date(equipo.primera_hora).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                                {equipo.tipo_valor === 'pts' ? 'Primera liberación' : 'Pesado'} {new Date(equipo.primera_hora).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                              </Badge>
+                            )}
+                            {esMarlinTorneo && !sinPuntos && equipo.tipo_valor === 'pts' && (
+                              <Badge variant="secondary" className="text-[10px]">
+                                {equipo.capturas} liberación{equipo.capturas === 1 ? '' : 'es'}
                               </Badge>
                             )}
                             {sinPuntos && (
@@ -827,9 +832,9 @@ const Leaderboard = () => {
                         {/* Stats */}
                         <div className="text-right">
                           <p className={`text-2xl font-bold ${sinPuntos ? "text-muted-foreground" : "text-primary"}`}>
-                            {formatValor(equipo.puntos)}
+                            {formatValor(equipo.puntos, equipo.tipo_valor)}
                           </p>
-                          <p className="text-xs text-muted-foreground">{esMarlinTorneo ? "kg" : "puntos"}</p>
+                          <p className="text-xs text-muted-foreground">{esMarlinTorneo ? (equipo.tipo_valor === 'pts' ? 'puntos' : 'kg') : "puntos"}</p>
                         </div>
 
                       </div>
