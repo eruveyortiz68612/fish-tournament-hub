@@ -232,8 +232,15 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
   if (mediaItems.length === 0) {
     return (
       <div>
-        <div className="aspect-video bg-muted rounded-lg flex items-center justify-center text-muted-foreground">
-          <p>No hay medios disponibles</p>
+        <div className="aspect-video bg-muted rounded-lg flex flex-col items-center justify-center gap-2 text-muted-foreground">
+          <Loader2 className="h-6 w-6 animate-spin" />
+          <p className="font-medium text-foreground">Video en camino</p>
+          <p className="text-xs px-6 text-center">
+            La captura ya está registrada; el equipo sigue enviando el archivo.
+          </p>
+          <Button type="button" variant="outline" size="sm" onClick={loadMedia}>
+            Buscar de nuevo
+          </Button>
         </div>
         {uploadControl}
       </div>
