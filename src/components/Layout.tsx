@@ -313,6 +313,10 @@ const Layout = ({ children }: LayoutProps) => {
                     </>
                   )}
                   <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={() => forceReloadAndClearCaches()}>
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    Actualizar app
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={handleSignOut}>
                     <LogOut className="h-4 w-4 mr-2" />
                     Cerrar Sesión
