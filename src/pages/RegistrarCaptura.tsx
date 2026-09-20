@@ -65,6 +65,19 @@ export default function RegistrarCaptura() {
     }
   }, [user]);
 
+  // Si el teléfono trae una copia vieja de la app, el registro se cuelga:
+  // mejor pedir la actualización antes de que llenen el formulario.
+  useEffect(() => {
+    let cancelado = false;
+    isStaleClientBuild().then((vieja) => {
+      if (!cancelado && vieja) setVersionVieja(true);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, []);
+
+
   // Fetch equipo once user + torneo are ready
   useEffect(() => {
     if (user && torneoActivo) {
