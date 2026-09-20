@@ -488,10 +488,15 @@ const Leaderboard = () => {
     ? equipos.filter(eq => inscripcionesMap.get(eq.equipo_id || eq.id) === modalidadFilter.toLowerCase())
     : equipos;
   const esMarlinTorneo = (currentTorneoObj?.modalidad || '').toUpperCase() === 'MARLIN';
-  const formatValor = (valor: number | null | undefined) =>
+  const formatValor = (valor: number | null | undefined, tipoValor?: 'kg' | 'pts') =>
     esMarlinTorneo
-      ? (Number(valor) || 0).toFixed(1)
+      ? (tipoValor === 'pts'
+          ? String(Math.round(Number(valor) || 0))
+          : (Number(valor) || 0).toFixed(1))
       : formatPuntos(valor, currentTorneoObj?.modalidad);
+  // Sufijo por fila: kg para ejemplares pesados, pts para liberaciones
+  const sufijoValor = (fila: any) =>
+    esMarlinTorneo ? (fila?.tipo_valor === 'pts' ? ' pts' : ' kg') : '';
 
 
   return (
