@@ -5,8 +5,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
 import { notificarEquipo } from "@/lib/notificarEquipo";
+import { ESPECIES_JUNIOR, getPuntosJunior } from "@/lib/torneoConfig";
+import { getMarlinReleasePoints, normalizeMarlinSpecies } from "@/lib/marlinRanking";
+
+const ESPECIES_MARLIN = ["Marlín Azul", "Pez Vela", "Atún Aleta Amarilla", "Dorado", "Wahoo"];
 
 interface Props {
   captura: any | null;
