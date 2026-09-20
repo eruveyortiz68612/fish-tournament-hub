@@ -7,7 +7,7 @@ Hoy el leaderboard de Marlín solo muestra marlines pesados en báscula (kg) y, 
 Una sola tabla con este orden de premiación:
 
 1. **Primero los marlines pesados en báscula**, cada ejemplar en su propia fila, ordenados por kilos (mayor a menor). Si dos pesan igual, gana el que pesó primero.
-2. **Después los equipos por puntos de liberación**, una fila por equipo con la suma de sus puntos, de mayor a menor. Empate: gana el equipo que hizo primero su última liberación válida.
+2. **Después los equipos por puntos de liberación**, una fila por equipo con la suma de sus puntos, de mayor a menor. Empate: gana el equipo que registró antes su **primera** liberación válida.
 3. **Al final, los equipos inscritos sin captura**, en cero.
 
 Puntos de liberación (los mismos de la calculadora del juez): Marlín Azul 300, Pez Vela 100, bono TAG +10.
