@@ -790,58 +790,62 @@ const Leaderboard = () => {
                     return (
                       <div
                         key={equipo.id}
-                        className={`flex items-center gap-4 p-4 rounded-lg transition-all ${
+                        className={`flex items-center gap-2 sm:gap-4 p-3 sm:p-4 rounded-lg transition-all ${
                           podio ? "bg-muted/50 border border-primary/20" : "bg-card border"
                         } ${sinPuntos ? "opacity-70" : ""}`}
                       >
                         {/* Rank */}
-                        <div className="flex items-center justify-center w-10 h-10 rounded-full bg-muted font-bold text-lg">
+                        <div className="shrink-0 flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-muted font-bold text-base sm:text-lg">
                           {!sinPuntos && (getRankIcon(index) || index + 1)}
                           {sinPuntos && <span className="text-muted-foreground">{index + 1}</span>}
                         </div>
 
                         {/* Team Avatar */}
-                        <TeamAvatar
-                          logoUrl={equipo.logo_url}
-                          teamName={equipo.nombre}
-                          size="md"
-                          rank={podio ? index + 1 : undefined}
-                        />
+                        <div className="shrink-0">
+                          <TeamAvatar
+                            logoUrl={equipo.logo_url}
+                            teamName={equipo.nombre}
+                            size="md"
+                            rank={podio ? index + 1 : undefined}
+                          />
+                        </div>
 
                         {/* Team Info */}
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
+                          <div className="flex items-center gap-2 min-w-0">
                             <p className={`font-semibold truncate ${sinPuntos ? "text-muted-foreground" : ""}`}>
                               {equipo.nombre}
                             </p>
-                            {!sinPuntos && getRankBadge(index)}
+                            {!sinPuntos && <span className="shrink-0">{getRankBadge(index)}</span>}
+                          </div>
+                          <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
+                          <div className="flex items-center gap-1.5 flex-wrap mt-1">
                             {esMarlinTorneo && !sinPuntos && equipo.primera_hora && (
-                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground whitespace-nowrap">
                                 {equipo.tipo_valor === 'pts' ? 'Primera liberación' : 'Pesado'} {new Date(equipo.primera_hora).toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                               </Badge>
                             )}
                             {esMarlinTorneo && !sinPuntos && equipo.tipo_valor === 'pts' && (
-                              <Badge variant="secondary" className="text-[10px]">
+                              <Badge variant="secondary" className="text-[10px] whitespace-nowrap">
                                 {equipo.capturas} liberación{equipo.capturas === 1 ? '' : 'es'}
                               </Badge>
                             )}
                             {sinPuntos && (
-
-                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground whitespace-nowrap">
                                 Sin capturas aún
                               </Badge>
                             )}
                           </div>
-                          <p className="text-sm text-muted-foreground truncate">{equipo.capitan}</p>
                         </div>
 
                         {/* Stats */}
-                        <div className="text-right">
-                          <p className={`text-2xl font-bold ${sinPuntos ? "text-muted-foreground" : "text-primary"}`}>
+                        <div className="text-right shrink-0">
+                          <p className={`text-xl sm:text-2xl font-bold whitespace-nowrap ${sinPuntos ? "text-muted-foreground" : "text-primary"}`}>
                             {formatValor(equipo.puntos, equipo.tipo_valor)}
                           </p>
                           <p className="text-xs text-muted-foreground">{esMarlinTorneo ? (equipo.tipo_valor === 'pts' ? 'puntos' : 'kg') : "puntos"}</p>
                         </div>
+
 
                       </div>
                     );
