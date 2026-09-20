@@ -238,6 +238,31 @@ export default function RegistrarCaptura() {
           .filter((d): d is Date => !!d)
           .sort((a, b) => a.getTime() - b.getTime())[0] ?? new Date();
 
+      // Si el usuario vuelve a registrar el mismo archivo porque su video no
+      // apareció, recuperar la captura existente en lugar de duplicarla.
+      if (isOnline) {
+        const { data: existing } = await supabase
+          .from("capturas")
+          .select("id, media_url, captura_media(id)")
+          .eq("equipo_id", equipoId)
+          .eq("torneo_id", torneoActivo.id)
+          .eq("especie", formData.especie)
+          .eq("tipo", formData.tipo)
+          .eq("hora_captura", horaCaptura.toISOString())
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle();
+
+        const existingMedia = (existing as any)?.captura_media as Array<{ id: string }> | null | undefined;
+        if (existing && !existing.media_url && (!existingMedia || existingMedia.length === 0)) {
+          toast.info("Esta liberación ya está registrada", {
+            description: "Te llevamos a reenviar el video sin crear otra captura.",
+          });
+          navigate(`/mi-equipo?reenviar=${existing.id}`);
+          return;
+        }
+      }
+
       // Siempre se guarda primero en el teléfono y luego se envía:
       // con o sin señal, la captura nunca se pierde.
       enqueueCaptura(

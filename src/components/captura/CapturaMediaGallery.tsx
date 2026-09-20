@@ -37,6 +37,8 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
   const [uploading, setUploading] = useState(false);
   const [progressLabel, setProgressLabel] = useState("");
   const [progressPercent, setProgressPercent] = useState(0);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -50,10 +52,34 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
     return () => clearInterval(t);
   }, [loading, mediaItems.length, capturaId]);
 
-  const handleExtraUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+  useEffect(() => {
+    if (!uploading) return;
+    let wakeLock: { release?: () => Promise<void> } | null = null;
+    void (async () => {
+      try {
+        wakeLock = await (navigator as any).wakeLock?.request?.("screen");
+      } catch {
+        // El teléfono puede no permitirlo; la transferencia continúa.
+      }
+    })();
+    return () => { void wakeLock?.release?.(); };
+  }, [uploading]);
+
+  const describeUploadError = (error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error || "");
+    if (/sesión|jwt|unauthorized|401/i.test(message)) return "Tu sesión venció. Vuelve a iniciar sesión y reintenta.";
+    if (/row-level|policy|forbidden|403/i.test(message)) return "El servidor rechazó el archivo. Comunícate con la organización.";
+    if (/network|fetch|timeout|offline|stalled|detuvo/i.test(message)) return "La conexión se interrumpió. Puedes reintentar sin elegir el video otra vez.";
+    if (/not found|404/i.test(message)) return "El intento anterior ya no existe. Reintenta para comenzar uno nuevo.";
+    return message || "No se pudo enviar el video. Reintenta con la app abierta.";
+  };
+
+  const uploadFiles = async (files: File[]) => {
     if (files.length === 0) return;
+    if (uploading) return;
     setUploading(true);
+    setUploadError(null);
+    setPendingFiles(files);
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Debes iniciar sesión");
@@ -75,7 +101,13 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
         setProgressLabel(`Enviando ${original_file.name}...`);
         setProgressPercent(0);
         const up = await uploadWithRetry(fileName, file, p => setProgressPercent(p));
-        if (!up.success) { toast.error(`No se pudo subir ${original_file.name}`); continue; }
+        if (!up.success) {
+          const detail = describeUploadError(up.error);
+          console.error("Error reenviando video:", up.error);
+          setUploadError(detail);
+          toast.error(`No se pudo subir ${original_file.name}`, { description: detail, duration: 10000 });
+          continue;
+        }
         const original = new Date(original_file.lastModified);
         const fecha = original.getFullYear() > 2000 && original < new Date() ? original : new Date();
         const { error: insErr } = await supabase.from('captura_media').insert({
@@ -88,12 +120,17 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
         });
         if (insErr) {
           await supabase.storage.from('capturas').remove([fileName]).catch(() => null);
-          toast.error(`No se pudo registrar ${file.name}`);
+          const detail = describeUploadError(insErr);
+          console.error("Error adjuntando video a la captura:", insErr);
+          setUploadError(detail);
+          toast.error(`No se pudo adjuntar ${file.name}`, { description: detail, duration: 10000 });
           continue;
         }
         ok++;
       }
       if (ok > 0) {
+        setPendingFiles([]);
+        setUploadError(null);
         toast.success(`${ok} archivo(s) agregados a la captura`);
         await loadMedia();
       }
@@ -105,6 +142,10 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
       setProgressPercent(0);
       if (uploadInputRef.current) uploadInputRef.current.value = '';
     }
+  };
+
+  const handleExtraUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    await uploadFiles(Array.from(e.target.files || []));
   };
 
 
@@ -231,6 +272,21 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
         <div className="mt-2 space-y-1">
           <p className="text-xs text-muted-foreground">{progressLabel} {progressPercent}%</p>
           <Progress value={progressPercent} className="h-1.5" />
+        </div>
+      )}
+      {!uploading && uploadError && (
+        <div className="mt-2 space-y-2">
+          <p className="text-xs text-destructive">{uploadError}</p>
+          <div className="flex flex-wrap gap-2">
+            {pendingFiles.length > 0 && (
+              <Button type="button" variant="outline" size="sm" onClick={() => void uploadFiles(pendingFiles)}>
+                Reintentar
+              </Button>
+            )}
+            <Button type="button" variant="outline" size="sm" onClick={() => uploadInputRef.current?.click()}>
+              Elegir video otra vez
+            </Button>
+          </div>
         </div>
       )}
       <p className="text-xs text-muted-foreground mt-1">

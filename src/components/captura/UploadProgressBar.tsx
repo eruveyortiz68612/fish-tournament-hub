@@ -28,6 +28,8 @@ export function UploadProgressBar() {
             : job.status === "subiendo"
             ? job.stalled
               ? `Reconectando... se reanudará desde el ${job.currentPercent}%`
+              : job.notStarted
+              ? "El video está tardando en comenzar. Mantén la app abierta; el envío continúa."
               : `Captura ya registrada · enviando video ${job.currentIndex + 1} de ${total} · ${job.currentPercent}%${
                   faltanMb !== null ? ` · faltan ${faltanMb.toFixed(0)} MB` : ""
                 }`

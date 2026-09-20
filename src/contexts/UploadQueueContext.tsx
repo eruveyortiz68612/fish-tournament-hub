@@ -248,7 +248,10 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
                     });
                   },
                    onStarted: () => update(id, { notStarted: false }),
-                   onNotStarted: () => update(id, { notStarted: true }),
+                    onNotStarted: () => update(id, {
+                      notStarted: true,
+                      errorMessage: "El video está tardando en comenzar. Mantén la app abierta; el envío continúa.",
+                    }),
                   onStalled: () => update(id, { stalled: true }),
                 });
                 abortRefs.current[id] = handle.abort;
@@ -266,7 +269,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
               const offline = typeof navigator !== "undefined" && navigator.onLine === false;
               update(id, {
                 status: offline ? "esperando" : "error",
-                notStarted: !offline,
+                notStarted: false,
                 errorMessage: offline
                   ? "Captura registrada. El video se enviará al recuperar señal."
                   : "El video todavía no se está enviando. Toca Reintentar.",
@@ -287,7 +290,10 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
           }
 
           // 3) Adjuntar el archivo a la captura ya registrada
-          const meta = uploaded.find(u => u.originalName === qf.file.name)!;
+          const meta = uploaded.find(u => u.originalName === qf.file.name);
+          if (!meta) {
+            throw new Error(`No se encontró el archivo enviado: ${qf.file.name}`);
+          }
           const { error: mediaError } = await supabase.from("captura_media").insert({
             captura_id: capturaId,
             media_url: meta.fileName,

@@ -29,3 +29,9 @@
 - [x] Detectar cuando el primer bloque no comienza y ofrecer reintento
 - [x] Permitir reenviar el video en la captura existente, sin duplicarla
 - [x] Diferenciar para el juez entre video en camino y video no recibido
+
+## Reenvío lento de Cachorro (2026-09-20)
+- [x] No cancelar el primer bloque por tardar más de 20 segundos
+- [x] Separar cada reanudación por captura y ruta de archivo
+- [x] Mostrar la causa real y permitir reintentar el mismo archivo
+- [x] Evitar nuevas liberaciones duplicadas al reenviar un video
