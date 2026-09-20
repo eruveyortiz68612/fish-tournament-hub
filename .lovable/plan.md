@@ -1,29 +1,16 @@
-# Ravens: quitar la polla Especies Varias no pagada
+# Quitar la fecha y hora de las liberaciones del leaderboard público
 
-## Situación (verificada)
+## Qué se va a hacer
 
-El equipo **Ravens** (cap. Alejandro Rosas, embarcación Chingaquedita) aparece con:
+La fecha y hora de cada liberación dejará de verse en el leaderboard que consultan los equipos y el público en general. Esa información seguirá siendo visible solo para el juez y el staff, tanto en su control de capturas como en la vista previa del leaderboard dentro del módulo de jueceo. El orden de la tabla no cambia: el desempate sigue usando internamente la hora de la primera liberación, simplemente deja de mostrarse.
 
-- Inscripción por **$30,000** pagada por transferencia (12 de septiembre)
-- Polla **Especies Varias** por **$10,000** marcada como activa
-- En Finanzas hay dos ingresos registrados: $20,000 de inscripción (14 de septiembre) y $10,000 de polla (18 de septiembre)
+1. **Tarjetas del leaderboard (`src/pages/Leaderboard.tsx`)**: quitar el distintivo que dice "Primera liberación 20/09 10:43" (o "Pesado …") de cada tarjeta de equipo. El resto de la tarjeta queda igual: posición, nombre, capitán, número de liberaciones y puntos.
+2. **Detalle de capturas de un equipo (`src/components/leaderboard/EquipoCapturasDialog.tsx`)**: la columna "Hora" de la tabla de capturas pasará a ser visible únicamente para juez y staff, igual que hoy lo es la columna de video. Los equipos ya no verán la hora de cada captura, solo especie, tipo, peso, medidas, TAG, estado y puntos.
 
-Pero el comprobante muestra un depósito de **solo $20,000**: la polla nunca se pagó. El equipo la seleccionó al inscribirse y quedó registrada como si estuviera cubierta.
+Sin cambios en la base de datos, en permisos ni en criterios de puntuación o desempate. Las vistas del juez (`MarlinLeaderboardPreview`, `LeaderboardPreview`) conservan la hora tal como están.
 
-## Cambios propuestos
+## Detalles técnicos
 
-1. Retirar la polla **Especies Varias** de la inscripción de Ravens, para que deje de aparecer como seleccionada y salga del listado de inscritos de esa polla.
-2. Ajustar el total de la inscripción de $30,000 a **$20,000**, que es lo realmente depositado.
-3. Eliminar el ingreso de $10,000 por polla registrado el 18 de septiembre, para que Finanzas cuadre con el depósito real. El ingreso de $20,000 de inscripción se conserva.
-4. Dejar la inscripción como **pagada**, porque los $20,000 sí entraron.
-
-Resultado: en la ficha del equipo desaparece el recuadro "Especies Varias - $10,000", el total dirá $20,000 y Ravens dejará de competir en esa polla.
-
-## Si después pagan la polla
-
-Cuando el equipo deposite los $10,000 faltantes, se le puede agregar la polla desde Finanzas con el comprobante correspondiente; no hace falta rehacer nada.
-
-## Alcance técnico
-
-- Cambios solo de datos en la base: eliminar la fila de `inscripcion_pollas`, actualizar `inscripciones.total` y borrar el ingreso de tipo polla.
-- Sin cambios de código, pantallas ni reglas del torneo.
+- `src/pages/Leaderboard.tsx` línea ~823: eliminar el bloque `{esMarlinTorneo && !sinPuntos && equipo.primera_hora && (<Badge …>Primera liberación/Pesado + toLocaleString…</Badge>)}`. El cálculo interno de `primera_hora` (usado para ordenar) se conserva intacto.
+- `src/components/leaderboard/EquipoCapturasDialog.tsx`: la columna "Hora" (línea ~175) y su celda (línea ~253) se envuelven con la misma condición `isStaff` que ya usa la columna "Media" (líneas 170/195). `horaStr` solo se calcula si es staff.
+- Verificación: revisar la pantalla de Clasificación en vista de escritorio y móvil para confirmar que ya no aparece ninguna fecha, y que el orden de la tabla se mantiene.
