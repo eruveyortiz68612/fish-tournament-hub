@@ -35,3 +35,9 @@
 - [x] Separar cada reanudación por captura y ruta de archivo
 - [x] Mostrar la causa real y permitir reintentar el mismo archivo
 - [x] Evitar nuevas liberaciones duplicadas al reenviar un video
+
+## Rechazo del servidor al reenviar (2026-09-20)
+- [x] Quitar el reemplazo innecesario de archivos con nombres únicos
+- [x] Permitir al usuario leer únicamente los videos de su carpeta privada
+- [x] Usar la dirección directa de almacenamiento para videos grandes
+- [x] Mostrar el código y detalle real si el servidor vuelve a rechazar un archivo
