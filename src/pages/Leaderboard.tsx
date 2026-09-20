@@ -17,8 +17,11 @@ import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { formatPuntos } from "@/lib/sabaloWeight";
 import { isTestMode, fetchTorneoVigente } from "@/lib/testMode";
 import { getMarlinPesoKg, getMarlinReleasePoints, isMarlinAzul } from "@/lib/marlinRanking";
+import StaleBuildCard from "@/components/StaleBuildCard";
+import { useStaleBuild } from "@/lib/versionGate";
 
 const Leaderboard = () => {
+  const buildViejo = useStaleBuild();
   const [equipos, setEquipos] = useState<any[]>([]);
   const [torneos, setTorneos] = useState<any[]>([]);
   const [selectedTorneo, setSelectedTorneo] = useState<string>("");
@@ -504,6 +507,14 @@ const Leaderboard = () => {
   const sufijoValor = (fila: any) =>
     esMarlinTorneo ? (fila?.tipo_valor === 'pts' ? ' pts' : ' kg') : '';
 
+
+  if (buildViejo) {
+    return (
+      <Layout>
+        <StaleBuildCard description="Estás viendo una copia vieja de la app guardada en tu teléfono, por eso la clasificación puede no coincidir con la oficial. Actualiza ahora: solo toma unos segundos y no pierdes nada." />
+      </Layout>
+    );
+  }
 
   return (
     <Layout>

@@ -85,10 +85,7 @@ export function shouldAutoReload(): boolean {
   // ni siquiera con la pestaña oculta: el formulario en curso se perdería.
   if (isOnCriticalRoute()) return false;
 
-  // Si la pestaña está oculta, recargar es totalmente seguro: el usuario
-  // ni siquiera la está viendo.
-  if (document.visibilityState === "hidden") return true;
-
-  // Solo si lleva suficiente tiempo inactivo.
-  return getMsSinceLastActivity() >= INACTIVITY_MS;
+  // Fuera de rutas críticas no hay nada que perder: recargar de inmediato
+  // garantiza que todos los teléfonos vean la misma versión.
+  return true;
 }

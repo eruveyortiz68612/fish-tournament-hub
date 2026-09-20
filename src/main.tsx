@@ -1,7 +1,8 @@
 import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
-import { shouldAutoReload, startActivityTracking, isOnCriticalRoute } from "./lib/safeAutoUpdate";
+import { shouldAutoReload, startActivityTracking } from "./lib/safeAutoUpdate";
+import { startVersionWatch } from "./lib/versionGate";
 import {
   autoResetOnVersionChange,
   fullAppReset,
@@ -139,14 +140,9 @@ async function bootstrap() {
       };
 
       window.addEventListener("load", () => {
-        // Revalidación periódica: detecta versiones nuevas durante la sesión.
-        // Nunca durante una ruta crítica (inscripción, captura, pago): forzar
-        // un reset ahí borraría el formulario que el usuario está llenando.
-        const buildId = getCurrentBuildId();
-        setInterval(() => {
-          if (isOnCriticalRoute()) return;
-          void detectServerVersionMismatch(buildId);
-        }, 5 * 60 * 1000);
+        // Vigilancia de versión en toda la app: al volver a la pestaña y cada
+        // 2 minutos. En rutas críticas solo avisa; fuera de ellas actualiza.
+        startVersionWatch();
 
 
 
