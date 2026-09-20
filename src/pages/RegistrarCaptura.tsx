@@ -257,6 +257,7 @@ export default function RegistrarCaptura() {
       if (isOnline) {
         try {
           const { data: existing } = await withTimeout(
+            Promise.resolve(
             supabase
               .from("capturas")
               .select("id, media_url, captura_media(id)")
