@@ -267,7 +267,8 @@ export default function RegistrarCaptura() {
               .eq("hora_captura", horaCaptura.toISOString())
               .order("created_at", { ascending: true })
               .limit(1)
-              .maybeSingle(),
+              .maybeSingle()
+              .then((r) => r),
             15000,
             "timeout-duplicados",
           );
