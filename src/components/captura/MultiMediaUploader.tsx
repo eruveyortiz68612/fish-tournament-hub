@@ -8,7 +8,7 @@ import { Upload, X, Video, Image as ImageIcon, Calendar, Loader2 } from "lucide-
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 
-export const MAX_FILE_SIZE = 300 * 1024 * 1024; // 300 MB
+export const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500 MB
 
 export interface MediaFile {
   file: File;
@@ -98,12 +98,16 @@ export function MultiMediaUploader({
         continue;
       }
 
-      // Validate size (max 300MB)
+      // Validate size (max 500MB)
       if (file.size > MAX_FILE_SIZE) {
-        toast.error(`Archivo muy grande: ${file.name} (máx. 300 MB)`, {
-          description: "Recorta el video en tu teléfono y vuelve a intentarlo.",
-          duration: 8000,
-        });
+        toast.error(
+          `Archivo muy grande: ${file.name} (${Math.round(file.size / (1024 * 1024))} MB, máx. 500 MB)`,
+          {
+            description:
+              "Recorta el video en tu teléfono (deja solo el momento de la captura) o graba el siguiente en menor calidad, y vuelve a intentarlo.",
+            duration: 10000,
+          }
+        );
         continue;
       }
 
@@ -116,7 +120,7 @@ export function MultiMediaUploader({
         continue;
       }
 
-      if (file.type.startsWith('video/') && file.size > 150 * 1024 * 1024) {
+      if (file.type.startsWith('video/') && file.size > 250 * 1024 * 1024) {
         const conn = (navigator as any)?.connection?.effectiveType as string | undefined;
         const lenta = conn === "2g" || conn === "slow-2g" || conn === "3g";
         toast.warning(`El video ${file.name} es muy pesado (${Math.round(file.size / (1024 * 1024))} MB)`, {
@@ -179,7 +183,7 @@ export function MultiMediaUploader({
           )}
         </div>
         <p className="text-xs text-muted-foreground">
-          Puedes subir hasta {maxFiles} archivos (JPG, PNG, WEBP, MP4, MOV) • Máx. 300 MB cada uno.
+          Puedes subir hasta {maxFiles} archivos (JPG, PNG, WEBP, MP4, MOV) • Máx. 500 MB cada uno.
           El archivo comenzará a enviarse inmediatamente después de registrar la captura.
         </p>
       </div>
