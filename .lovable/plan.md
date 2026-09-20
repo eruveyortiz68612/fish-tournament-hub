@@ -14,7 +14,11 @@ Puntos de liberación (los mismos de la calculadora del juez): Marlín Azul 300,
 
 ## Quién entra
 
-Todos los equipos inscritos y pagados que hayan hecho liberaciones publicadas, **hayan comprado o no la polla de Catch & Release**. La polla de C&R sigue igual: su propio ranking, solo con sus inscritos, sin cambios.
+Todos los equipos inscritos y pagados que hayan hecho liberaciones publicadas, **hayan comprado o no la polla de Catch & Release**. La polla de C&R conserva su propio ranking, solo con sus inscritos.
+
+## Polla de Catch & Release
+
+Hoy, si dos equipos empatan en puntos dentro de la polla de C&R, quedan en el orden que salgan, sin criterio. Se aplicará el mismo desempate: gana el equipo que registró antes su **primera** liberación válida.
 
 ## Detalles visibles
 
@@ -31,4 +35,9 @@ Solo en `src/pages/Leaderboard.tsx`, rama `modalidadTorneo === 'MARLIN'`:
 - Nuevo campo por fila `tipo_valor: 'kg' | 'pts'`; `puntos` sigue siendo el valor que consume la UI para ordenar y mostrar.
 - Orden final: pesados (kg desc, hora asc) → liberaciones (puntos desc, hora asc) → equipos inscritos sin captura (0, alfabético). Un equipo que aparece en pesados también puede aparecer en la fila de liberaciones, ya que son criterios distintos.
 - En la tabla y el podio, sustituir el sufijo fijo `kg` de `esMarlinTorneo` por el sufijo de cada fila (`kg` o `pts`).
-- Sin cambios en base de datos, en `src/pages/Pollas.tsx` ni en las modalidades Junior y Sábalo.
+
+En `src/pages/Pollas.tsx`, dentro de `buildMarlinLeaderboards`:
+
+- En la rama de puntos (C&R), calcular `primeraHora` como el mínimo `hora_captura || updated_at` de las liberaciones del equipo, en lugar del `null` actual, para que el `sort` ya existente aplique el desempate.
+
+Sin cambios en base de datos ni en las modalidades Junior y Sábalo.
