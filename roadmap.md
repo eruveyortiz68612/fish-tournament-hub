@@ -25,7 +25,7 @@
 - [x] Verificar que la polla C&R siga siendo una competencia separada
 
 ## Recuperación de videos de liberaciones (2026-09-20)
-- [ ] Iniciar la subida del video original sin esperar la compresión ni el respaldo local
-- [ ] Detectar cuando el primer bloque no comienza y ofrecer reintento
-- [ ] Permitir reenviar el video en la captura existente, sin duplicarla
-- [ ] Diferenciar para el juez entre video en camino y video no recibido
+- [x] Iniciar la subida del video original sin esperar la compresión ni el respaldo local
+- [x] Detectar cuando el primer bloque no comienza y ofrecer reintento
+- [x] Permitir reenviar el video en la captura existente, sin duplicarla
+- [x] Diferenciar para el juez entre video en camino y video no recibido
