@@ -146,11 +146,14 @@ export function CapturaEditDialog({ captura, equipoNombre, modalidad, open, onOp
       const detalle = isPesaje
         ? `Nuevo peso registrado: ${numberOrNull(pesoKg) ?? 0} kg.`
         : `Nuevos puntos: ${numberOrNull(puntos) ?? 0} pts.`;
+      const cambioEspecie = captura.especie !== especieFinal
+        ? ` Especie corregida: ${captura.especie} → ${especieFinal}.`
+        : "";
       const errorAviso = await notificarEquipo({
         equipoId: captura.equipo_id,
         tipo: "ajuste_captura",
         titulo: "El juez ajustó una de tus capturas",
-        mensaje: `${captura.especie}: ${detalle} Motivo: ${motivo.trim()}`,
+        mensaje: `${especieFinal}:${cambioEspecie} ${detalle} Motivo: ${motivo.trim()}`,
       });
 
       toast.success(
