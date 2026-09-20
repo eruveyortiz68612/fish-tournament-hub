@@ -21,5 +21,5 @@
 ## Liberaciones abiertas (2026-09-20)
 - [x] Participantes pueden registrar liberaciones sin comprar la polla C&R
 - [x] Juez puede registrar liberaciones para equipos sin la polla C&R
-- [ ] Retirar el bloqueo de la base de datos
-- [ ] Verificar que la polla C&R siga siendo una competencia separada
+- [x] Retirar el bloqueo de la base de datos
+- [x] Verificar que la polla C&R siga siendo una competencia separada
