@@ -67,11 +67,18 @@ export function CapturaMediaGallery({ capturaId, primaryMediaUrl, allowUpload = 
 
   const describeUploadError = (error: unknown) => {
     const message = error instanceof Error ? error.message : String(error || "");
+    const status = message.match(/response code:\s*(\d{3})/i)?.[1];
+    const responseText = message.match(/response text:\s*([^,]+(?:,[^,]+)*?)(?:, request id:|$)/i)?.[1]?.trim();
+    const serverDetail = [status ? `Código ${status}` : null, responseText].filter(Boolean).join(" · ");
     if (/sesión|jwt|unauthorized|401/i.test(message)) return "Tu sesión venció. Vuelve a iniciar sesión y reintenta.";
-    if (/row-level|policy|forbidden|403/i.test(message)) return "El servidor rechazó el archivo. Comunícate con la organización.";
+    if (/row-level|policy|forbidden|403/i.test(message)) {
+      return serverDetail
+        ? `El servidor rechazó el archivo (${serverDetail}). Reintenta; si continúa, comunícate con la organización.`
+        : "El servidor rechazó el archivo. Reintenta; si continúa, comunícate con la organización.";
+    }
     if (/network|fetch|timeout|offline|stalled|detuvo/i.test(message)) return "La conexión se interrumpió. Puedes reintentar sin elegir el video otra vez.";
     if (/not found|404/i.test(message)) return "El intento anterior ya no existe. Reintenta para comenzar uno nuevo.";
-    return message || "No se pudo enviar el video. Reintenta con la app abierta.";
+    return serverDetail || message || "No se pudo enviar el video. Reintenta con la app abierta.";
   };
 
   const uploadFiles = async (files: File[]) => {

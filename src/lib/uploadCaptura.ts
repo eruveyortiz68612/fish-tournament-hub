@@ -2,6 +2,10 @@ import * as tus from "tus-js-client";
 import { supabase } from "@/integrations/supabase/client";
 
 const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string;
+const SUPABASE_PROJECT_ID = import.meta.env.VITE_SUPABASE_PROJECT_ID as string | undefined;
+const STORAGE_URL = SUPABASE_PROJECT_ID
+  ? `https://${SUPABASE_PROJECT_ID}.storage.supabase.co`
+  : SUPABASE_URL;
 const CHUNK_SIZE = 6 * 1024 * 1024; // requerido por Storage (6MB)
 const BUCKET = "capturas";
 const STALL_TIMEOUT_MS = 45000; // sin avance 45 s => reintentar desde el último bloque
@@ -93,11 +97,10 @@ export function uploadResumable(
       if (aborted) return reject(new Error("Subida cancelada"));
 
       upload = new tus.Upload(file, {
-        endpoint: `${SUPABASE_URL}/storage/v1/upload/resumable`,
+        endpoint: `${STORAGE_URL}/storage/v1/upload/resumable`,
         retryDelays: [0, 1000, 3000, 6000, 12000],
         headers: {
           authorization: `Bearer ${token}`,
-          "x-upsert": "true",
         },
         uploadDataDuringCreation: true,
         removeFingerprintOnSuccess: true,
