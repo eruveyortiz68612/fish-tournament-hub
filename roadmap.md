@@ -41,3 +41,10 @@
 - [x] Permitir al usuario leer únicamente los videos de su carpeta privada
 - [x] Usar la dirección directa de almacenamiento para videos grandes
 - [x] Mostrar el código y detalle real si el servidor vuelve a rechazar un archivo
+
+## Recuperación de aplicaciones instaladas (2026-09-20)
+- [x] Preparar una publicación que retire el actualizador y sus copias guardadas anteriores
+- [x] Conservar el icono instalado, la sesión y las capturas pendientes
+- [x] Separar las notificaciones en un alcance que no reemplace al actualizador
+- [ ] Publicar la recuperación y comprobarla en un teléfono afectado
+- [ ] Restaurar el modo sin señal con un único actualizador controlado en una segunda publicación
