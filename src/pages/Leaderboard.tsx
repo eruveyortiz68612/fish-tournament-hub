@@ -664,7 +664,7 @@ const Leaderboard = () => {
                           {eq.nombre}
                         </p>
                         <p className={`${isFirst ? 'text-sm' : 'text-xs'} text-muted-foreground`}>{eq.capitan}</p>
-                        <p className={`${isFirst ? 'text-3xl' : 'text-2xl'} font-bold text-primary mt-1`}>{formatValor(eq.puntos)}{esMarlinTorneo ? ' kg' : ''}</p>
+                        <p className={`${isFirst ? 'text-3xl' : 'text-2xl'} font-bold text-primary mt-1`}>{formatValor(eq.puntos, eq.tipo_valor)}{sufijoValor(eq)}</p>
                         {rank === 1 && <Badge className="bg-warning text-warning-foreground mt-1">🏆 1º Lugar</Badge>}
                         {rank === 2 && <Badge variant="secondary" className="mt-1">2º Lugar</Badge>}
                         {rank === 3 && <Badge variant="outline" className="mt-1">3º Lugar</Badge>}
