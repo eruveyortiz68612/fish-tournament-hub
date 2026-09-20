@@ -14,7 +14,11 @@ Puntos de liberación (los mismos de la calculadora del juez): Marlín Azul 300,
 
 ## Quién entra
 
-Todos los equipos inscritos y pagados que hayan hecho liberaciones publicadas, **hayan comprado o no la polla de Catch & Release**. La polla de C&R sigue igual: su propio ranking, solo con sus inscritos, sin cambios.
+Todos los equipos inscritos y pagados que hayan hecho liberaciones publicadas, **hayan comprado o no la polla de Catch & Release**. La polla de C&R conserva su propio ranking, solo con sus inscritos.
+
+## Polla de Catch & Release
+
+Hoy, si dos equipos empatan en puntos dentro de la polla de C&R, quedan en el orden que salgan, sin criterio. Se aplicará el mismo desempate: gana el equipo que registró antes su **primera** liberación válida.
 
 ## Detalles visibles
 
