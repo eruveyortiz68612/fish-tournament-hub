@@ -93,7 +93,7 @@ export function uploadResumable(
         },
         onProgress: (sent, total) => {
           armStall();
-          if (total > 0) onProgress?.(Math.round((sent / total) * 100));
+          if (total > 0) onProgress?.(Math.round((sent / total) * 100), sent, total);
         },
         onSuccess: () => {
           clearStall();
