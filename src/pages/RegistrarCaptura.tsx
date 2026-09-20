@@ -18,8 +18,11 @@ import { useAppBootstrap } from "@/context/AppBootstrapContext";
 import { isStaleVersionError, forceReloadAndClearCaches, isStaleClientBuild, withTimeout } from "@/lib/appVersion";
 import { isTestMode } from "@/lib/testMode";
 import { useUploadQueue } from "@/contexts/UploadQueueContext";
+import StaleBuildCard from "@/components/StaleBuildCard";
+import { useStaleBuild } from "@/lib/versionGate";
 
 export default function RegistrarCaptura() {
+  const buildViejo = useStaleBuild();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [equipoId, setEquipoId] = useState<string | null>(null);
