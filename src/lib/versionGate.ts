@@ -8,7 +8,6 @@
  */
 
 import { useEffect, useState } from "react";
-import { fullAppReset } from "./appReset";
 import { isOnCriticalRoute } from "./safeAutoUpdate";
 
 let stale = false;
@@ -71,14 +70,38 @@ async function fetchServerBuildId(): Promise<string | null> {
   }
 }
 
-/** Limpia todo el estado local (preservando sesión) y recarga. */
+/**
+ * Retira únicamente el app-shell anterior y recarga desde la red. Conserva
+ * sesión, IndexedDB, colas de subida y el worker separado de notificaciones.
+ */
 export async function applyUpdate(): Promise<void> {
   if (applying) return;
   applying = true;
   try {
-    await fullAppReset({ preserveAuth: true });
+    if ("serviceWorker" in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      const appRegistrations = registrations.filter((registration) => {
+        const scriptURL =
+          registration.active?.scriptURL ||
+          registration.waiting?.scriptURL ||
+          registration.installing?.scriptURL ||
+          "";
+        return scriptURL.endsWith("/sw.js");
+      });
+      await Promise.allSettled(appRegistrations.map((registration) => registration.unregister()));
+    }
+
+    if ("caches" in window) {
+      const cacheNames = await caches.keys();
+      const appCacheNames = cacheNames.filter((name) =>
+        /(^|-)precache-v\d+-|(^|-)runtime-|(^|-)googleAnalytics-/.test(name),
+      );
+      await Promise.allSettled(appCacheNames.map((name) => caches.delete(name)));
+    }
   } finally {
-    window.location.reload();
+    const url = new URL(window.location.href);
+    url.searchParams.set("updated", Date.now().toString());
+    window.location.replace(url.toString());
   }
 }
 
