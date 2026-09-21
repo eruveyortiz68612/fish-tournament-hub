@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Trophy, Clock, TrendingUp } from "lucide-react";
+import { Users, Trophy, Clock, TrendingUp, Fish, Scale } from "lucide-react";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 interface Stats {
@@ -10,6 +10,12 @@ interface Stats {
   capturasTotales: number | string;
   capturasPendientes: number | string;
   capturasValidadas: number | string;
+  marlinsLiberados: number | string;
+  marlinsBascula: number | string;
+  pezVelaLiberados: number | string;
+  dorados: number | string;
+  atunes: number | string;
+  wahoos: number | string;
   torneoNombre: string;
 }
 
@@ -30,6 +36,12 @@ export const DashboardStats = () => {
     capturasTotales: "—",
     capturasPendientes: "—",
     capturasValidadas: "—",
+    marlinsLiberados: "—",
+    marlinsBascula: "—",
+    pezVelaLiberados: "—",
+    dorados: "—",
+    atunes: "—",
+    wahoos: "—",
     torneoNombre: torneoActivo?.nombre || "No hay torneo activo",
   });
   const [loading, setLoading] = useState(!!torneoActivo && isOnline);
@@ -45,6 +57,12 @@ export const DashboardStats = () => {
         capturasTotales: 0,
         capturasPendientes: 0,
         capturasValidadas: 0,
+        marlinsLiberados: 0,
+        marlinsBascula: 0,
+        pezVelaLiberados: 0,
+        dorados: 0,
+        atunes: 0,
+        wahoos: 0,
         torneoNombre: "No hay torneo activo",
       });
       setLoading(false);
@@ -62,6 +80,12 @@ export const DashboardStats = () => {
         capturasTotales: "—",
         capturasPendientes: "—",
         capturasValidadas: "—",
+        marlinsLiberados: "—",
+        marlinsBascula: "—",
+        pezVelaLiberados: "—",
+        dorados: "—",
+        atunes: "—",
+        wahoos: "—",
         torneoNombre: torneoVigente.nombre,
       });
       setLoading(false);
@@ -101,6 +125,12 @@ export const DashboardStats = () => {
         capturasTotales: row?.capturas_totales ?? "—",
         capturasPendientes: row?.capturas_pendientes ?? "—",
         capturasValidadas: row?.capturas_validadas ?? "—",
+        marlinsLiberados: row?.marlins_liberados ?? "—",
+        marlinsBascula: row?.marlins_bascula ?? "—",
+        pezVelaLiberados: row?.pez_vela_liberados ?? "—",
+        dorados: row?.dorados ?? "—",
+        atunes: row?.atunes ?? "—",
+        wahoos: row?.wahoos ?? "—",
         torneoNombre,
       });
     } catch (error) {
@@ -157,6 +187,15 @@ export const DashboardStats = () => {
     },
   ];
 
+  const especieCards = [
+    { title: "Marlines liberados", value: stats.marlinsLiberados, icon: Fish, color: "text-sky-600", bgColor: "bg-sky-50" },
+    { title: "Marlines en báscula", value: stats.marlinsBascula, icon: Scale, color: "text-indigo-600", bgColor: "bg-indigo-50" },
+    { title: "Pez Vela liberados", value: stats.pezVelaLiberados, icon: Fish, color: "text-cyan-600", bgColor: "bg-cyan-50" },
+    { title: "Dorados", value: stats.dorados, icon: Fish, color: "text-amber-600", bgColor: "bg-amber-50" },
+    { title: "Atunes", value: stats.atunes, icon: Fish, color: "text-rose-600", bgColor: "bg-rose-50" },
+    { title: "Wahoos", value: stats.wahoos, icon: Fish, color: "text-emerald-600", bgColor: "bg-emerald-50" },
+  ];
+
   if (loading) {
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -201,6 +240,30 @@ export const DashboardStats = () => {
           </Card>
         ))}
       </div>
+
+      {!isJunior && torneoModalidad !== "SABALO" && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Fish className="h-5 w-5 text-primary" />
+            <h4 className="text-base font-semibold">Capturas por especie</h4>
+          </div>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+            {especieCards.map((item) => (
+              <Card key={item.title} className="hover:shadow-md transition-shadow">
+                <CardContent className="p-4 flex items-center gap-3">
+                  <div className={`p-2 rounded-full ${item.bgColor}`}>
+                    <item.icon className={`h-4 w-4 ${item.color}`} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-2xl font-bold leading-none">{item.value}</div>
+                    <p className="text-xs text-muted-foreground mt-1 truncate">{item.title}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

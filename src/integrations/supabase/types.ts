@@ -1983,11 +1983,17 @@ export type Database = {
       get_torneo_stats: {
         Args: { _torneo_id: string }
         Returns: {
+          atunes: number
           capturas_pendientes: number
           capturas_totales: number
           capturas_validadas: number
+          dorados: number
           equipos_inscritos: number
+          marlins_bascula: number
+          marlins_liberados: number
           participantes_inscritos: number
+          pez_vela_liberados: number
+          wahoos: number
         }[]
       }
       has_role: {
