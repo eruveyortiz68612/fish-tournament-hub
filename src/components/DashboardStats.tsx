@@ -57,6 +57,12 @@ export const DashboardStats = () => {
         capturasTotales: 0,
         capturasPendientes: 0,
         capturasValidadas: 0,
+        marlinsLiberados: 0,
+        marlinsBascula: 0,
+        pezVelaLiberados: 0,
+        dorados: 0,
+        atunes: 0,
+        wahoos: 0,
         torneoNombre: "No hay torneo activo",
       });
       setLoading(false);
