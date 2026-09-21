@@ -16,6 +16,8 @@ interface Stats {
   dorados: number | string;
   atunes: number | string;
   wahoos: number | string;
+  marlinsLiberadosTag: number | string;
+  pezVelaLiberadosTag: number | string;
   torneoNombre: string;
 }
 
@@ -42,6 +44,8 @@ export const DashboardStats = () => {
     dorados: "—",
     atunes: "—",
     wahoos: "—",
+    marlinsLiberadosTag: "—",
+    pezVelaLiberadosTag: "—",
     torneoNombre: torneoActivo?.nombre || "No hay torneo activo",
   });
   const [loading, setLoading] = useState(!!torneoActivo && isOnline);
@@ -63,6 +67,8 @@ export const DashboardStats = () => {
         dorados: 0,
         atunes: 0,
         wahoos: 0,
+        marlinsLiberadosTag: 0,
+        pezVelaLiberadosTag: 0,
         torneoNombre: "No hay torneo activo",
       });
       setLoading(false);
@@ -86,6 +92,8 @@ export const DashboardStats = () => {
         dorados: "—",
         atunes: "—",
         wahoos: "—",
+        marlinsLiberadosTag: "—",
+        pezVelaLiberadosTag: "—",
         torneoNombre: torneoVigente.nombre,
       });
       setLoading(false);
@@ -131,6 +139,8 @@ export const DashboardStats = () => {
         dorados: row?.dorados ?? "—",
         atunes: row?.atunes ?? "—",
         wahoos: row?.wahoos ?? "—",
+        marlinsLiberadosTag: row?.marlins_liberados_tag ?? "—",
+        pezVelaLiberadosTag: row?.pez_vela_liberados_tag ?? "—",
         torneoNombre,
       });
     } catch (error) {
@@ -188,12 +198,12 @@ export const DashboardStats = () => {
   ];
 
   const especieCards = [
-    { title: "Marlines liberados", value: stats.marlinsLiberados, icon: Fish, color: "text-sky-600", bgColor: "bg-sky-50" },
-    { title: "Marlines en báscula", value: stats.marlinsBascula, icon: Scale, color: "text-indigo-600", bgColor: "bg-indigo-50" },
-    { title: "Pez Vela liberados", value: stats.pezVelaLiberados, icon: Fish, color: "text-cyan-600", bgColor: "bg-cyan-50" },
-    { title: "Dorados", value: stats.dorados, icon: Fish, color: "text-amber-600", bgColor: "bg-amber-50" },
-    { title: "Atunes", value: stats.atunes, icon: Fish, color: "text-rose-600", bgColor: "bg-rose-50" },
-    { title: "Wahoos", value: stats.wahoos, icon: Fish, color: "text-emerald-600", bgColor: "bg-emerald-50" },
+    { title: "Marlines liberados", value: stats.marlinsLiberados, tag: stats.marlinsLiberadosTag, icon: Fish, color: "text-sky-600", bgColor: "bg-sky-50" },
+    { title: "Marlines en báscula", value: stats.marlinsBascula, tag: null, icon: Scale, color: "text-indigo-600", bgColor: "bg-indigo-50" },
+    { title: "Pez Vela liberados", value: stats.pezVelaLiberados, tag: stats.pezVelaLiberadosTag, icon: Fish, color: "text-cyan-600", bgColor: "bg-cyan-50" },
+    { title: "Dorados", value: stats.dorados, tag: null, icon: Fish, color: "text-amber-600", bgColor: "bg-amber-50" },
+    { title: "Atunes", value: stats.atunes, tag: null, icon: Fish, color: "text-rose-600", bgColor: "bg-rose-50" },
+    { title: "Wahoos", value: stats.wahoos, tag: null, icon: Fish, color: "text-emerald-600", bgColor: "bg-emerald-50" },
   ];
 
   if (loading) {
@@ -254,7 +264,12 @@ export const DashboardStats = () => {
               <Card key={item.title} className="hover:shadow-md transition-shadow">
                 <CardContent className="p-4 flex flex-col min-h-[110px]">
                   <div className="flex items-start justify-between">
-                    <span className="text-3xl font-bold leading-none">{item.value}</span>
+                    <div>
+                      <span className="text-3xl font-bold leading-none">{item.value}</span>
+                      {item.tag !== null && (
+                        <p className={`text-[11px] font-semibold mt-1 ${item.color}`}>{item.tag} con TAG</p>
+                      )}
+                    </div>
                     <item.icon className={`h-4 w-4 ${item.color} opacity-70`} />
                   </div>
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide leading-snug mt-auto pt-2">
