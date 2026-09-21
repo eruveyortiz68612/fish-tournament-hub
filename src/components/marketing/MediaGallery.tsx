@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -164,6 +164,13 @@ export function MediaGallery() {
 
   // Lightbox
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  // Descargas
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadPct, setDownloadPct] = useState(0);
+  const [zipProgress, setZipProgress] = useState<{ current: number; total: number } | null>(null);
+  const zipCancelRef = useRef(false);
   // Track media that failed to render
   const [failedMedia, setFailedMedia] = useState<Set<string>>(new Set());
 
