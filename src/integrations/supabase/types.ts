@@ -1991,8 +1991,10 @@ export type Database = {
           equipos_inscritos: number
           marlins_bascula: number
           marlins_liberados: number
+          marlins_liberados_tag: number
           participantes_inscritos: number
           pez_vela_liberados: number
+          pez_vela_liberados_tag: number
           wahoos: number
         }[]
       }
