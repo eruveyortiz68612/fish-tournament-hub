@@ -240,6 +240,30 @@ export const DashboardStats = () => {
           </Card>
         ))}
       </div>
+
+      {!isJunior && torneoModalidad !== "SABALO" && (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Fish className="h-5 w-5 text-primary" />
+            <h4 className="text-base font-semibold">Capturas por especie</h4>
+          </div>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+            {especieCards.map((item) => (
+              <Card key={item.title} className="hover:shadow-md transition-shadow">
+                <CardContent className="p-4 flex items-center gap-3">
+                  <div className={`p-2 rounded-full ${item.bgColor}`}>
+                    <item.icon className={`h-4 w-4 ${item.color}`} />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-2xl font-bold leading-none">{item.value}</div>
+                    <p className="text-xs text-muted-foreground mt-1 truncate">{item.title}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
