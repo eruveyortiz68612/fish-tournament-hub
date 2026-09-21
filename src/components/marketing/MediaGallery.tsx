@@ -501,29 +501,163 @@ export function MediaGallery() {
     return Array.from(set.values()).sort((a, b) => a.localeCompare(b));
   }, [items, torneoFilter]);
 
+  const slugify = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "archivo";
+
+  const buildFileName = (item: MediaRow) => {
+    if (item.original_filename) return item.original_filename;
+    const ext = item.media_type === "video" ? "mp4" : "jpg";
+    const fecha = format(
+      new Date(item.original_date || item.captura_created_at),
+      "ddMMMyy-HHmm",
+      { locale: es },
+    );
+    return `${slugify(item.equipo_nombre)}_${slugify(item.captura_especie)}_${fecha}_${item.id.slice(0, 6)}.${ext}`;
+  };
+
+  // Descarga con progreso; devuelve el Blob (o lanza error)
+  const fetchWithProgress = async (
+    url: string,
+    onPct: (pct: number) => void,
+    isCancelled?: () => boolean,
+  ): Promise<Blob> => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Error ${res.status} al descargar`);
+    const total = Number(res.headers.get("content-length")) || 0;
+    if (!res.body || !total) {
+      const blob = await res.blob();
+      onPct(100);
+      return blob;
+    }
+    const reader = res.body.getReader();
+    const chunks: BlobPart[] = [];
+    let received = 0;
+    for (;;) {
+      if (isCancelled?.()) {
+        await reader.cancel().catch(() => null);
+        throw new Error("__cancelado__");
+      }
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.length;
+      onPct(Math.min(99, Math.round((received / total) * 100)));
+    }
+    onPct(100);
+    return new Blob(chunks, {
+      type: res.headers.get("content-type") || undefined,
+    });
+  };
+
+  const saveBlob = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  };
+
   const handleDownload = async (item: MediaRow) => {
     if (!item.signedUrl) {
-      toast.error("La imagen aún se está cargando");
+      toast.error("El archivo aún se está cargando");
       return;
     }
+    if (downloadingId) return;
+    setDownloadingId(item.id);
+    setDownloadPct(0);
     try {
-      const res = await fetch(item.signedUrl);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      const ext = item.media_type === "video" ? "mp4" : "jpg";
-      a.download =
-        item.original_filename ||
-        `${item.equipo_nombre}_${item.captura_especie}_${item.id.slice(0, 8)}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      const blob = await fetchWithProgress(item.signedUrl, setDownloadPct);
+      saveBlob(blob, buildFileName(item));
+      toast.success("Descarga lista");
     } catch (e: any) {
-      toast.error(e.message || "Error al descargar");
+      console.error("Error al descargar:", e);
+      toast.error("No se pudo descargar directamente", {
+        description: "Puedes abrir el archivo en una pestaña nueva y guardarlo desde ahí.",
+        action: {
+          label: "Abrir",
+          onClick: () => window.open(item.signedUrl, "_blank"),
+        },
+        duration: 10000,
+      });
+    } finally {
+      setDownloadingId(null);
+      setDownloadPct(0);
     }
   };
+
+  const ensureSignedUrl = async (item: MediaRow): Promise<string | undefined> =>
+    item.signedUrl || (await getSignedUrl(item.media_url));
+
+  const handleZipDownload = async (list: MediaRow[], etiqueta: string) => {
+    if (zipProgress) return;
+    if (list.length === 0) {
+      toast.error("No hay archivos para descargar");
+      return;
+    }
+    if (list.length > 50) {
+      const ok = window.confirm(
+        `Vas a descargar ${list.length} archivos en un ZIP. Puede tardar varios minutos según tu conexión. ¿Continuar?`,
+      );
+      if (!ok) return;
+    }
+    zipCancelRef.current = false;
+    setZipProgress({ current: 0, total: list.length });
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = new JSZip();
+      const usedNames = new Set<string>();
+      let agregados = 0;
+      for (let i = 0; i < list.length; i++) {
+        if (zipCancelRef.current) throw new Error("__cancelado__");
+        const item = list[i];
+        setZipProgress({ current: i + 1, total: list.length });
+        const url = await ensureSignedUrl(item);
+        if (!url) continue;
+        const blob = await fetchWithProgress(url, () => {}, () => zipCancelRef.current);
+        let name = buildFileName(item);
+        while (usedNames.has(name)) name = name.replace(/(\.[^.]+)$/, `_${i}$1`);
+        usedNames.add(name);
+        zip.file(name, blob);
+        agregados++;
+      }
+      if (agregados === 0) throw new Error("No se pudo descargar ningún archivo");
+      const content = await zip.generateAsync(
+        { type: "blob", compression: "STORE" },
+        () => {},
+      );
+      const fecha = format(new Date(), "ddMMMyy-HHmm", { locale: es });
+      saveBlob(content, `galeria_${slugify(etiqueta)}_${fecha}.zip`);
+      toast.success(`ZIP listo con ${agregados} archivo(s)`);
+      setSelectedIds(new Set());
+      setSelectionMode(false);
+    } catch (e: any) {
+      if (e?.message === "__cancelado__") {
+        toast.info("Descarga cancelada");
+      } else {
+        console.error("Error generando ZIP:", e);
+        toast.error(e.message || "No se pudo generar el ZIP");
+      }
+    } finally {
+      setZipProgress(null);
+      zipCancelRef.current = false;
+    }
+  };
+
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const handleCopyUrl = async (item: MediaRow) => {
     if (!item.signedUrl) return;
