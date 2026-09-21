@@ -916,7 +916,9 @@ export function MediaGallery() {
             {visible.map((item, idx) => (
               <button
                 key={item.id}
-                onClick={() => setLightboxIndex(idx)}
+                onClick={() =>
+                  selectionMode ? toggleSelected(item.id) : setLightboxIndex(idx)
+                }
                 className="relative aspect-square bg-muted rounded-lg overflow-hidden group ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 {(() => {
