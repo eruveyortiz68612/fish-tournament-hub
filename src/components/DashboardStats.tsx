@@ -242,26 +242,34 @@ export const DashboardStats = () => {
       </div>
 
       {!isJunior && torneoModalidad !== "SABALO" && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Fish className="h-5 w-5 text-primary" />
-            <h4 className="text-base font-semibold">Capturas por especie</h4>
+        <div className="space-y-4">
+          <div className="flex items-center gap-3 border-b border-border pb-3">
+            <div className="p-2 bg-primary/10 rounded-lg">
+              <Fish className="h-5 w-5 text-primary" />
+            </div>
+            <h4 className="text-base font-semibold uppercase tracking-wider">Capturas por especie</h4>
           </div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
             {especieCards.map((item) => (
               <Card key={item.title} className="hover:shadow-md transition-shadow">
-                <CardContent className="p-4 flex items-center gap-3">
-                  <div className={`p-2 rounded-full ${item.bgColor}`}>
-                    <item.icon className={`h-4 w-4 ${item.color}`} />
+                <CardContent className="p-4 flex flex-col min-h-[110px]">
+                  <div className="flex items-start justify-between">
+                    <span className="text-3xl font-bold leading-none">{item.value}</span>
+                    <item.icon className={`h-4 w-4 ${item.color} opacity-70`} />
                   </div>
-                  <div className="min-w-0">
-                    <div className="text-2xl font-bold leading-none">{item.value}</div>
-                    <p className="text-xs text-muted-foreground mt-1 truncate">{item.title}</p>
+                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide leading-snug mt-auto pt-2">
+                    {item.title}
+                  </p>
+                  <div className={`mt-2 w-6 h-0.5 rounded-full ${item.bgColor}`}>
+                    <div className={`h-full w-full rounded-full ${item.color.replace("text-", "bg-")} opacity-60`} />
                   </div>
                 </CardContent>
               </Card>
             ))}
           </div>
+          <p className="text-center text-[10px] uppercase tracking-tight text-muted-foreground/60">
+            Estadísticas actualizadas en tiempo real
+          </p>
         </div>
       )}
     </div>
