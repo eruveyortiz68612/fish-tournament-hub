@@ -198,12 +198,12 @@ export const DashboardStats = () => {
   ];
 
   const especieCards = [
-    { title: "Marlines liberados", value: stats.marlinsLiberados, icon: Fish, color: "text-sky-600", bgColor: "bg-sky-50" },
-    { title: "Marlines en báscula", value: stats.marlinsBascula, icon: Scale, color: "text-indigo-600", bgColor: "bg-indigo-50" },
-    { title: "Pez Vela liberados", value: stats.pezVelaLiberados, icon: Fish, color: "text-cyan-600", bgColor: "bg-cyan-50" },
-    { title: "Dorados", value: stats.dorados, icon: Fish, color: "text-amber-600", bgColor: "bg-amber-50" },
-    { title: "Atunes", value: stats.atunes, icon: Fish, color: "text-rose-600", bgColor: "bg-rose-50" },
-    { title: "Wahoos", value: stats.wahoos, icon: Fish, color: "text-emerald-600", bgColor: "bg-emerald-50" },
+    { title: "Marlines liberados", value: stats.marlinsLiberados, tag: stats.marlinsLiberadosTag, icon: Fish, color: "text-sky-600", bgColor: "bg-sky-50" },
+    { title: "Marlines en báscula", value: stats.marlinsBascula, tag: null, icon: Scale, color: "text-indigo-600", bgColor: "bg-indigo-50" },
+    { title: "Pez Vela liberados", value: stats.pezVelaLiberados, tag: stats.pezVelaLiberadosTag, icon: Fish, color: "text-cyan-600", bgColor: "bg-cyan-50" },
+    { title: "Dorados", value: stats.dorados, tag: null, icon: Fish, color: "text-amber-600", bgColor: "bg-amber-50" },
+    { title: "Atunes", value: stats.atunes, tag: null, icon: Fish, color: "text-rose-600", bgColor: "bg-rose-50" },
+    { title: "Wahoos", value: stats.wahoos, tag: null, icon: Fish, color: "text-emerald-600", bgColor: "bg-emerald-50" },
   ];
 
   if (loading) {
