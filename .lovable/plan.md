@@ -4,8 +4,7 @@ Agregar al panel de estadísticas el desglose de capturas por especie: marlines 
 
 ## Datos actuales (torneo activo, capturas publicadas)
 
-- Marlín Azul liberado: 34 · Pez Vela liberada: 15
-- Dorado: 9 · Atún Aleta Amarilla: 2 · Wahoo: (en pesajes) — todo tipo PESAJE excepto liberaciones
+- Marlín Azul liberado: 34 · Pez Vela liberada: 15 · Dorado: 3 · Wahoo: 9 · Atún Aleta Amarilla: 2
 
 ## Cambios
 
