@@ -16,6 +16,8 @@ interface Stats {
   dorados: number | string;
   atunes: number | string;
   wahoos: number | string;
+  marlinsLiberadosTag: number | string;
+  pezVelaLiberadosTag: number | string;
   torneoNombre: string;
 }
 
