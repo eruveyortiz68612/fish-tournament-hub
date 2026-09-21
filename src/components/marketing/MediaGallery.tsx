@@ -1171,11 +1171,32 @@ export function MediaGallery() {
                     variant="default"
                     size="sm"
                     onClick={() => handleDownload(lightboxItem)}
+                    disabled={downloadingId === lightboxItem.id}
                     className="gap-2"
                   >
-                    <Download className="h-4 w-4" />
-                    Descargar
+                    {downloadingId === lightboxItem.id ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Descargando... {downloadPct}%
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-4 w-4" />
+                        Descargar
+                      </>
+                    )}
                   </Button>
+                  {lightboxItem.signedUrl && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => window.open(lightboxItem.signedUrl, "_blank")}
+                      className="gap-2"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      Abrir en pestaña
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
