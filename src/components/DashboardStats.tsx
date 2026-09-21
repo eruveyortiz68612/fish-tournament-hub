@@ -36,6 +36,12 @@ export const DashboardStats = () => {
     capturasTotales: "—",
     capturasPendientes: "—",
     capturasValidadas: "—",
+    marlinsLiberados: "—",
+    marlinsBascula: "—",
+    pezVelaLiberados: "—",
+    dorados: "—",
+    atunes: "—",
+    wahoos: "—",
     torneoNombre: torneoActivo?.nombre || "No hay torneo activo",
   });
   const [loading, setLoading] = useState(!!torneoActivo && isOnline);
