@@ -264,7 +264,12 @@ export const DashboardStats = () => {
               <Card key={item.title} className="hover:shadow-md transition-shadow">
                 <CardContent className="p-4 flex flex-col min-h-[110px]">
                   <div className="flex items-start justify-between">
-                    <span className="text-3xl font-bold leading-none">{item.value}</span>
+                    <div>
+                      <span className="text-3xl font-bold leading-none">{item.value}</span>
+                      {item.tag !== null && (
+                        <p className={`text-[11px] font-semibold mt-1 ${item.color}`}>{item.tag} con TAG</p>
+                      )}
+                    </div>
                     <item.icon className={`h-4 w-4 ${item.color} opacity-70`} />
                   </div>
                   <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide leading-snug mt-auto pt-2">
