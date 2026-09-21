@@ -817,6 +817,85 @@ export function MediaGallery() {
         </CardContent>
       </Card>
 
+      {/* Barra de descarga */}
+      <Card>
+        <CardContent className="pt-4 pb-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={selectionMode ? "default" : "outline"}
+              size="sm"
+              onClick={() => {
+                setSelectionMode((v) => !v);
+                setSelectedIds(new Set());
+              }}
+              className="gap-2"
+              disabled={zipProgress !== null}
+            >
+              {selectionMode ? (
+                <CheckSquare className="h-4 w-4" />
+              ) : (
+                <Square className="h-4 w-4" />
+              )}
+              {selectionMode ? "Salir de selección" : "Seleccionar"}
+            </Button>
+            {selectionMode && (
+              <>
+                <span className="text-sm text-muted-foreground">
+                  {selectedIds.size} seleccionado(s)
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2"
+                  disabled={selectedIds.size === 0 || zipProgress !== null}
+                  onClick={() =>
+                    handleZipDownload(
+                      filtered.filter((f) => selectedIds.has(f.id)),
+                      "seleccion",
+                    )
+                  }
+                >
+                  <Archive className="h-4 w-4" />
+                  Descargar seleccionados (ZIP)
+                </Button>
+              </>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              disabled={filtered.length === 0 || zipProgress !== null}
+              onClick={() => handleZipDownload(filtered, "filtrados")}
+            >
+              <Download className="h-4 w-4" />
+              Descargar todo lo filtrado (ZIP)
+            </Button>
+          </div>
+          {zipProgress && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">
+                  Preparando ZIP: archivo {zipProgress.current} de {zipProgress.total}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    zipCancelRef.current = true;
+                  }}
+                >
+                  Cancelar
+                </Button>
+              </div>
+              <Progress
+                value={(zipProgress.current / zipProgress.total) * 100}
+                className="h-2"
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Grid */}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
