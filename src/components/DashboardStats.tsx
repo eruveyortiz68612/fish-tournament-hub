@@ -80,6 +80,12 @@ export const DashboardStats = () => {
         capturasTotales: "—",
         capturasPendientes: "—",
         capturasValidadas: "—",
+        marlinsLiberados: "—",
+        marlinsBascula: "—",
+        pezVelaLiberados: "—",
+        dorados: "—",
+        atunes: "—",
+        wahoos: "—",
         torneoNombre: torneoVigente.nombre,
       });
       setLoading(false);
