@@ -997,6 +997,27 @@ export function MediaGallery() {
                   )}
                 </div>
 
+                {/* Checkbox de selección */}
+                {selectionMode && (
+                  <div className="absolute top-2 right-2 z-10">
+                    <div
+                      className={`rounded-md p-1 ${
+                        selectedIds.has(item.id)
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-black/50"
+                      }`}
+                    >
+                      <Checkbox
+                        checked={selectedIds.has(item.id)}
+                        className="pointer-events-none border-white data-[state=checked]:border-primary-foreground"
+                      />
+                    </div>
+                  </div>
+                )}
+                {selectionMode && selectedIds.has(item.id) && (
+                  <div className="absolute inset-0 rounded-lg ring-2 ring-primary pointer-events-none" />
+                )}
+
                 {/* Bottom overlay */}
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2 text-left opacity-0 group-hover:opacity-100 transition-opacity">
                   <p className="text-xs font-semibold text-white truncate">
