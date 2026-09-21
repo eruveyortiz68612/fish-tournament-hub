@@ -125,6 +125,12 @@ export const DashboardStats = () => {
         capturasTotales: row?.capturas_totales ?? "—",
         capturasPendientes: row?.capturas_pendientes ?? "—",
         capturasValidadas: row?.capturas_validadas ?? "—",
+        marlinsLiberados: row?.marlins_liberados ?? "—",
+        marlinsBascula: row?.marlins_bascula ?? "—",
+        pezVelaLiberados: row?.pez_vela_liberados ?? "—",
+        dorados: row?.dorados ?? "—",
+        atunes: row?.atunes ?? "—",
+        wahoos: row?.wahoos ?? "—",
         torneoNombre,
       });
     } catch (error) {
