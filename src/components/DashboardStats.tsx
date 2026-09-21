@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, Trophy, Clock, TrendingUp } from "lucide-react";
+import { Users, Trophy, Clock, TrendingUp, Fish, Scale } from "lucide-react";
 import { useAppBootstrap } from "@/context/AppBootstrapContext";
 
 interface Stats {
@@ -10,6 +10,12 @@ interface Stats {
   capturasTotales: number | string;
   capturasPendientes: number | string;
   capturasValidadas: number | string;
+  marlinsLiberados: number | string;
+  marlinsBascula: number | string;
+  pezVelaLiberados: number | string;
+  dorados: number | string;
+  atunes: number | string;
+  wahoos: number | string;
   torneoNombre: string;
 }
 
