@@ -44,6 +44,8 @@ export const DashboardStats = () => {
     dorados: "—",
     atunes: "—",
     wahoos: "—",
+    marlinsLiberadosTag: "—",
+    pezVelaLiberadosTag: "—",
     torneoNombre: torneoActivo?.nombre || "No hay torneo activo",
   });
   const [loading, setLoading] = useState(!!torneoActivo && isOnline);
@@ -65,6 +67,8 @@ export const DashboardStats = () => {
         dorados: 0,
         atunes: 0,
         wahoos: 0,
+        marlinsLiberadosTag: 0,
+        pezVelaLiberadosTag: 0,
         torneoNombre: "No hay torneo activo",
       });
       setLoading(false);
@@ -88,6 +92,8 @@ export const DashboardStats = () => {
         dorados: "—",
         atunes: "—",
         wahoos: "—",
+        marlinsLiberadosTag: "—",
+        pezVelaLiberadosTag: "—",
         torneoNombre: torneoVigente.nombre,
       });
       setLoading(false);
@@ -133,6 +139,8 @@ export const DashboardStats = () => {
         dorados: row?.dorados ?? "—",
         atunes: row?.atunes ?? "—",
         wahoos: row?.wahoos ?? "—",
+        marlinsLiberadosTag: row?.marlins_liberados_tag ?? "—",
+        pezVelaLiberadosTag: row?.pez_vela_liberados_tag ?? "—",
         torneoNombre,
       });
     } catch (error) {
