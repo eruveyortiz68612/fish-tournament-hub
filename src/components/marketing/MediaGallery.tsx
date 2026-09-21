@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Progress } from "@/components/ui/progress";
 import { toast } from "sonner";
 import {
   Image as ImageIcon,
@@ -31,6 +33,10 @@ import {
   Loader2,
   Filter,
   X,
+  CheckSquare,
+  Square,
+  Archive,
+  ExternalLink,
 } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -158,6 +164,13 @@ export function MediaGallery() {
 
   // Lightbox
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  // Descargas
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadPct, setDownloadPct] = useState(0);
+  const [zipProgress, setZipProgress] = useState<{ current: number; total: number } | null>(null);
+  const zipCancelRef = useRef(false);
   // Track media that failed to render
   const [failedMedia, setFailedMedia] = useState<Set<string>>(new Set());
 
@@ -488,29 +501,163 @@ export function MediaGallery() {
     return Array.from(set.values()).sort((a, b) => a.localeCompare(b));
   }, [items, torneoFilter]);
 
+  const slugify = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "archivo";
+
+  const buildFileName = (item: MediaRow) => {
+    if (item.original_filename) return item.original_filename;
+    const ext = item.media_type === "video" ? "mp4" : "jpg";
+    const fecha = format(
+      new Date(item.original_date || item.captura_created_at),
+      "ddMMMyy-HHmm",
+      { locale: es },
+    );
+    return `${slugify(item.equipo_nombre)}_${slugify(item.captura_especie)}_${fecha}_${item.id.slice(0, 6)}.${ext}`;
+  };
+
+  // Descarga con progreso; devuelve el Blob (o lanza error)
+  const fetchWithProgress = async (
+    url: string,
+    onPct: (pct: number) => void,
+    isCancelled?: () => boolean,
+  ): Promise<Blob> => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Error ${res.status} al descargar`);
+    const total = Number(res.headers.get("content-length")) || 0;
+    if (!res.body || !total) {
+      const blob = await res.blob();
+      onPct(100);
+      return blob;
+    }
+    const reader = res.body.getReader();
+    const chunks: BlobPart[] = [];
+    let received = 0;
+    for (;;) {
+      if (isCancelled?.()) {
+        await reader.cancel().catch(() => null);
+        throw new Error("__cancelado__");
+      }
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.length;
+      onPct(Math.min(99, Math.round((received / total) * 100)));
+    }
+    onPct(100);
+    return new Blob(chunks, {
+      type: res.headers.get("content-type") || undefined,
+    });
+  };
+
+  const saveBlob = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  };
+
   const handleDownload = async (item: MediaRow) => {
     if (!item.signedUrl) {
-      toast.error("La imagen aún se está cargando");
+      toast.error("El archivo aún se está cargando");
       return;
     }
+    if (downloadingId) return;
+    setDownloadingId(item.id);
+    setDownloadPct(0);
     try {
-      const res = await fetch(item.signedUrl);
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      const ext = item.media_type === "video" ? "mp4" : "jpg";
-      a.download =
-        item.original_filename ||
-        `${item.equipo_nombre}_${item.captura_especie}_${item.id.slice(0, 8)}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      const blob = await fetchWithProgress(item.signedUrl, setDownloadPct);
+      saveBlob(blob, buildFileName(item));
+      toast.success("Descarga lista");
     } catch (e: any) {
-      toast.error(e.message || "Error al descargar");
+      console.error("Error al descargar:", e);
+      toast.error("No se pudo descargar directamente", {
+        description: "Puedes abrir el archivo en una pestaña nueva y guardarlo desde ahí.",
+        action: {
+          label: "Abrir",
+          onClick: () => window.open(item.signedUrl, "_blank"),
+        },
+        duration: 10000,
+      });
+    } finally {
+      setDownloadingId(null);
+      setDownloadPct(0);
     }
   };
+
+  const ensureSignedUrl = async (item: MediaRow): Promise<string | undefined> =>
+    item.signedUrl || (await getSignedUrl(item.media_url));
+
+  const handleZipDownload = async (list: MediaRow[], etiqueta: string) => {
+    if (zipProgress) return;
+    if (list.length === 0) {
+      toast.error("No hay archivos para descargar");
+      return;
+    }
+    if (list.length > 50) {
+      const ok = window.confirm(
+        `Vas a descargar ${list.length} archivos en un ZIP. Puede tardar varios minutos según tu conexión. ¿Continuar?`,
+      );
+      if (!ok) return;
+    }
+    zipCancelRef.current = false;
+    setZipProgress({ current: 0, total: list.length });
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = new JSZip();
+      const usedNames = new Set<string>();
+      let agregados = 0;
+      for (let i = 0; i < list.length; i++) {
+        if (zipCancelRef.current) throw new Error("__cancelado__");
+        const item = list[i];
+        setZipProgress({ current: i + 1, total: list.length });
+        const url = await ensureSignedUrl(item);
+        if (!url) continue;
+        const blob = await fetchWithProgress(url, () => {}, () => zipCancelRef.current);
+        let name = buildFileName(item);
+        while (usedNames.has(name)) name = name.replace(/(\.[^.]+)$/, `_${i}$1`);
+        usedNames.add(name);
+        zip.file(name, blob);
+        agregados++;
+      }
+      if (agregados === 0) throw new Error("No se pudo descargar ningún archivo");
+      const content = await zip.generateAsync(
+        { type: "blob", compression: "STORE" },
+        () => {},
+      );
+      const fecha = format(new Date(), "ddMMMyy-HHmm", { locale: es });
+      saveBlob(content, `galeria_${slugify(etiqueta)}_${fecha}.zip`);
+      toast.success(`ZIP listo con ${agregados} archivo(s)`);
+      setSelectedIds(new Set());
+      setSelectionMode(false);
+    } catch (e: any) {
+      if (e?.message === "__cancelado__") {
+        toast.info("Descarga cancelada");
+      } else {
+        console.error("Error generando ZIP:", e);
+        toast.error(e.message || "No se pudo generar el ZIP");
+      }
+    } finally {
+      setZipProgress(null);
+      zipCancelRef.current = false;
+    }
+  };
+
+  const toggleSelected = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   const handleCopyUrl = async (item: MediaRow) => {
     if (!item.signedUrl) return;
@@ -670,6 +817,85 @@ export function MediaGallery() {
         </CardContent>
       </Card>
 
+      {/* Barra de descarga */}
+      <Card>
+        <CardContent className="pt-4 pb-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant={selectionMode ? "default" : "outline"}
+              size="sm"
+              onClick={() => {
+                setSelectionMode((v) => !v);
+                setSelectedIds(new Set());
+              }}
+              className="gap-2"
+              disabled={zipProgress !== null}
+            >
+              {selectionMode ? (
+                <CheckSquare className="h-4 w-4" />
+              ) : (
+                <Square className="h-4 w-4" />
+              )}
+              {selectionMode ? "Salir de selección" : "Seleccionar"}
+            </Button>
+            {selectionMode && (
+              <>
+                <span className="text-sm text-muted-foreground">
+                  {selectedIds.size} seleccionado(s)
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2"
+                  disabled={selectedIds.size === 0 || zipProgress !== null}
+                  onClick={() =>
+                    handleZipDownload(
+                      filtered.filter((f) => selectedIds.has(f.id)),
+                      "seleccion",
+                    )
+                  }
+                >
+                  <Archive className="h-4 w-4" />
+                  Descargar seleccionados (ZIP)
+                </Button>
+              </>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              disabled={filtered.length === 0 || zipProgress !== null}
+              onClick={() => handleZipDownload(filtered, "filtrados")}
+            >
+              <Download className="h-4 w-4" />
+              Descargar todo lo filtrado (ZIP)
+            </Button>
+          </div>
+          {zipProgress && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">
+                  Preparando ZIP: archivo {zipProgress.current} de {zipProgress.total}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    zipCancelRef.current = true;
+                  }}
+                >
+                  Cancelar
+                </Button>
+              </div>
+              <Progress
+                value={(zipProgress.current / zipProgress.total) * 100}
+                className="h-2"
+              />
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Grid */}
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
@@ -690,7 +916,9 @@ export function MediaGallery() {
             {visible.map((item, idx) => (
               <button
                 key={item.id}
-                onClick={() => setLightboxIndex(idx)}
+                onClick={() =>
+                  selectionMode ? toggleSelected(item.id) : setLightboxIndex(idx)
+                }
                 className="relative aspect-square bg-muted rounded-lg overflow-hidden group ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 {(() => {
@@ -768,6 +996,27 @@ export function MediaGallery() {
                     </Badge>
                   )}
                 </div>
+
+                {/* Checkbox de selección */}
+                {selectionMode && (
+                  <div className="absolute top-2 right-2 z-10">
+                    <div
+                      className={`rounded-md p-1 ${
+                        selectedIds.has(item.id)
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-black/50"
+                      }`}
+                    >
+                      <Checkbox
+                        checked={selectedIds.has(item.id)}
+                        className="pointer-events-none border-white data-[state=checked]:border-primary-foreground"
+                      />
+                    </div>
+                  </div>
+                )}
+                {selectionMode && selectedIds.has(item.id) && (
+                  <div className="absolute inset-0 rounded-lg ring-2 ring-primary pointer-events-none" />
+                )}
 
                 {/* Bottom overlay */}
                 <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2 text-left opacity-0 group-hover:opacity-100 transition-opacity">
@@ -922,11 +1171,32 @@ export function MediaGallery() {
                     variant="default"
                     size="sm"
                     onClick={() => handleDownload(lightboxItem)}
+                    disabled={downloadingId === lightboxItem.id}
                     className="gap-2"
                   >
-                    <Download className="h-4 w-4" />
-                    Descargar
+                    {downloadingId === lightboxItem.id ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Descargando... {downloadPct}%
+                      </>
+                    ) : (
+                      <>
+                        <Download className="h-4 w-4" />
+                        Descargar
+                      </>
+                    )}
                   </Button>
+                  {lightboxItem.signedUrl && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => window.open(lightboxItem.signedUrl, "_blank")}
+                      className="gap-2"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                      Abrir en pestaña
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
