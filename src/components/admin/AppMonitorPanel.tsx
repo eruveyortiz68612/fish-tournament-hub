@@ -43,8 +43,12 @@ interface Kpis {
   incidentes_resueltos: number;
   incidentes_reaparecidos: number;
   capturas_total: number;
+  capturas_total_liberacion?: number;
   capturas_sin_media: number;
+  capturas_sin_media_rechazadas?: number;
+  capturas_sin_media_validas?: number;
   capturas_rechazadas: number;
+  torneo_nombre?: string | null;
   validacion_min_promedio: number | null;
   validadas_bajo_30min: number;
   validadas_total: number;
@@ -136,6 +140,19 @@ function pct(parte: number, total: number): number | null {
   return Math.round((parte / total) * 1000) / 10;
 }
 
+interface Explicacion {
+  /** Qué mide el indicador, en una frase. */
+  que: string;
+  /** Cómo se calcula, en palabras. */
+  formula: string;
+  /** Qué queda fuera del cálculo y por qué. */
+  excluye?: string;
+  /** De dónde salen los datos y a qué periodo corresponden. */
+  fuente: string;
+  /** Números reales que forman el resultado. */
+  numeros?: string;
+}
+
 interface MetaProps {
   titulo: string;
   valor: number | null;
@@ -143,9 +160,11 @@ interface MetaProps {
   meta: number;
   mayorEsMejor: boolean;
   detalle?: string;
+  explica?: Explicacion;
 }
 
-function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle }: MetaProps) {
+function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, explica }: MetaProps) {
+  const [abierto, setAbierto] = useState(false);
   const sinDatos = valor === null || Number.isNaN(valor);
   const cumple = sinDatos ? null : mayorEsMejor ? valor! >= meta : valor! <= meta;
   const color = sinDatos
@@ -155,19 +174,76 @@ function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle }: 
       : "bg-destructive";
 
   return (
-    <div className="rounded-lg border p-3 flex flex-col gap-1">
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-2xl font-bold tabular-nums">
-          {sinDatos ? "—" : `${valor}${unidad}`}
+    <>
+      <button
+        type="button"
+        onClick={() => explica && setAbierto(true)}
+        className={`rounded-lg border p-3 flex flex-col gap-1 text-left w-full ${
+          explica ? "hover:border-primary hover:bg-muted/40 transition-colors" : "cursor-default"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2 w-full">
+          <span className="text-2xl font-bold tabular-nums">
+            {sinDatos ? "—" : `${valor}${unidad}`}
+          </span>
+          <span className={`h-2.5 w-2.5 rounded-full mt-2 ${color}`} />
+        </div>
+        <span className="text-xs font-medium uppercase tracking-wide leading-tight">{titulo}</span>
+        <span className="text-[11px] text-muted-foreground">
+          Meta: {mayorEsMejor ? "≥" : "≤"} {meta}{unidad}
+          {detalle ? ` · ${detalle}` : ""}
         </span>
-        <span className={`h-2.5 w-2.5 rounded-full mt-2 ${color}`} />
-      </div>
-      <span className="text-xs font-medium uppercase tracking-wide leading-tight">{titulo}</span>
-      <span className="text-[11px] text-muted-foreground">
-        Meta: {mayorEsMejor ? "≥" : "≤"} {meta}{unidad}
-        {detalle ? ` · ${detalle}` : ""}
-      </span>
-    </div>
+      </button>
+
+      {explica && (
+        <Dialog open={abierto} onOpenChange={setAbierto}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>{titulo}</DialogTitle>
+              <DialogDescription>{explica.que}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 text-sm">
+              <div className="rounded-lg border p-3 flex items-center justify-between">
+                <span className="text-muted-foreground">Resultado actual</span>
+                <span className="text-xl font-bold tabular-nums">
+                  {sinDatos ? "sin datos" : `${valor}${unidad}`}
+                </span>
+              </div>
+              <div>
+                <p className="font-medium mb-1">Cómo se calcula</p>
+                <p className="text-muted-foreground">{explica.formula}</p>
+              </div>
+              {explica.numeros && (
+                <div>
+                  <p className="font-medium mb-1">Números de este momento</p>
+                  <p className="text-muted-foreground">{explica.numeros}</p>
+                </div>
+              )}
+              {explica.excluye && (
+                <div>
+                  <p className="font-medium mb-1">Qué no se cuenta</p>
+                  <p className="text-muted-foreground">{explica.excluye}</p>
+                </div>
+              )}
+              <div>
+                <p className="font-medium mb-1">De dónde salen los datos</p>
+                <p className="text-muted-foreground">{explica.fuente}</p>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-3">
+                <p>
+                  Meta: {mayorEsMejor ? "mínimo" : "máximo"} {meta}{unidad}.{" "}
+                  {sinDatos
+                    ? "Todavía no hay datos suficientes."
+                    : cumple
+                      ? "La meta se está cumpliendo."
+                      : "La meta no se está cumpliendo."}
+                </p>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }
 
@@ -472,6 +548,10 @@ export function AppMonitorPanel() {
 
   const subidasTotal = (kpis?.subidas_ok ?? 0) + (kpis?.subidas_fallidas ?? 0);
 
+  const rangoLabel = (RANGOS.find((r) => r.horas === horas)?.label || "").toLowerCase();
+  const periodoTexto = `Se mide desde los teléfonos de quienes usaron la app en el periodo elegido arriba (${rangoLabel}). No depende del torneo.`;
+  const torneoTexto = `Sale de la base de datos del torneo${kpis?.torneo_nombre ? ` "${kpis.torneo_nombre}"` : " activo"}, con todas sus fechas completas. No incluye torneos de prueba ni torneos anteriores, y no depende del rango de fechas elegido arriba.`;
+
   return (
     <Card>
       <CardHeader>
@@ -482,7 +562,9 @@ export function AppMonitorPanel() {
               Rendimiento e incidentes de la app
             </CardTitle>
             <CardDescription>
-              Metas, fallas detectadas automáticamente y reportes técnicos listos para enviar.
+              Toca cualquier indicador para ver cómo se calcula. Los de capturas y jueceo son
+              del torneo{kpis?.torneo_nombre ? ` "${kpis.torneo_nombre}"` : " activo"}; los demás,
+              del periodo elegido.
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -527,6 +609,13 @@ export function AppMonitorPanel() {
               meta={90}
               mayorEsMejor
               detalle={`${kpis?.subidas_ok ?? 0} envíos`}
+              explica={{
+                que: "De los videos que sí terminaron de subirse, cuántos lo lograron sin tener que reintentar.",
+                formula: "Videos subidos al primer intento ÷ videos subidos en total.",
+                numeros: `${kpis?.subidas_primer_intento ?? 0} al primer intento de ${kpis?.subidas_ok ?? 0} envíos completados.`,
+                excluye: "Los videos que nunca llegaron a subirse no entran aquí; esos están en 'Subidas completadas'.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Subidas completadas"
@@ -534,6 +623,12 @@ export function AppMonitorPanel() {
               meta={95}
               mayorEsMejor
               detalle={`${kpis?.subidas_fallidas ?? 0} fallidas`}
+              explica={{
+                que: "Qué porcentaje de los envíos de video terminaron bien.",
+                formula: "Envíos completados ÷ (envíos completados + envíos fallidos).",
+                numeros: `${kpis?.subidas_ok ?? 0} completados y ${kpis?.subidas_fallidas ?? 0} fallidos.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Tiempo promedio de subida"
@@ -541,13 +636,27 @@ export function AppMonitorPanel() {
               unidad=" min"
               meta={3}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuánto tarda en promedio un video desde que empieza a enviarse hasta que queda guardado.",
+                formula: "Promedio del tiempo de los envíos que terminaron bien.",
+                excluye: "Los envíos que fallaron no cuentan, porque nunca terminaron.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
-              titulo="Capturas sin video"
-              valor={pct(kpis?.capturas_sin_media ?? 0, kpis?.capturas_total ?? 0)}
+              titulo="Liberaciones sin video"
+              valor={pct(kpis?.capturas_sin_media ?? 0, kpis?.capturas_total_liberacion ?? 0)}
               meta={5}
               mayorEsMejor={false}
-              detalle={`${kpis?.capturas_sin_media ?? 0} de ${kpis?.capturas_total ?? 0}`}
+              detalle={`${kpis?.capturas_sin_media ?? 0} de ${kpis?.capturas_total_liberacion ?? 0}`}
+              explica={{
+                que: "De todas las liberaciones del torneo, cuántas quedaron sin ningún video o foto adjunta.",
+                formula: "Liberaciones sin archivo ÷ total de liberaciones del torneo.",
+                numeros: `${kpis?.capturas_sin_media ?? 0} sin video de ${kpis?.capturas_total_liberacion ?? 0} liberaciones · ${kpis?.capturas_sin_media_rechazadas ?? 0} de ellas fueron rechazadas y ${kpis?.capturas_sin_media_validas ?? 0} siguen válidas.`,
+                excluye:
+                  "No se cuentan los pesajes: se validan en la báscula y no requieren video. Tampoco se cuentan otros torneos ni los torneos de prueba.",
+                fuente: torneoTexto,
+              }}
             />
             <MetaCard
               titulo="Sesiones sin ningún error"
@@ -555,6 +664,12 @@ export function AppMonitorPanel() {
               meta={98}
               mayorEsMejor
               detalle={`${kpis?.sesiones_total ?? 0} sesiones`}
+              explica={{
+                que: "De cada vez que alguien usó la app, en cuántas no ocurrió ninguna falla.",
+                formula: "(Sesiones totales − sesiones con al menos un error) ÷ sesiones totales.",
+                numeros: `${kpis?.sesiones_con_error ?? 0} con error de ${kpis?.sesiones_total ?? 0} sesiones.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Validadas en menos de 30 min"
@@ -562,12 +677,26 @@ export function AppMonitorPanel() {
               meta={90}
               mayorEsMejor
               detalle={`prom. ${kpis?.validacion_min_promedio ?? "—"} min`}
+              explica={{
+                que: "Qué tan rápido resuelve el juez las capturas que le llegan.",
+                formula:
+                  "Capturas resueltas en 30 minutos o menos ÷ capturas resueltas (publicadas, validadas o rechazadas). El tiempo se mide desde que se registró hasta la última vez que se tocó.",
+                numeros: `${kpis?.validadas_bajo_30min ?? 0} de ${kpis?.validadas_total ?? 0} resueltas · promedio ${kpis?.validacion_min_promedio ?? "—"} min.`,
+                excluye: "Las capturas que siguen en espera no cuentan hasta que el juez las resuelve.",
+                fuente: torneoTexto,
+              }}
             />
             <MetaCard
               titulo="Capturas rechazadas"
               valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
               meta={15}
               mayorEsMejor={false}
+              explica={{
+                que: "Qué proporción de las capturas del torneo terminó rechazada por el juez.",
+                formula: "Capturas rechazadas ÷ total de capturas del torneo (liberaciones y pesajes).",
+                numeros: `${kpis?.capturas_rechazadas ?? 0} de ${kpis?.capturas_total ?? 0}.`,
+                fuente: torneoTexto,
+              }}
             />
             <MetaCard
               titulo="Errores por sesión"
@@ -580,6 +709,12 @@ export function AppMonitorPanel() {
               meta={0.2}
               mayorEsMejor={false}
               detalle={`${kpis?.errores_total ?? 0} errores`}
+              explica={{
+                que: "Cuántas fallas ocurren, en promedio, cada vez que alguien usa la app.",
+                formula: "Errores registrados ÷ sesiones totales.",
+                numeros: `${kpis?.errores_total ?? 0} errores en ${kpis?.sesiones_total ?? 0} sesiones.`,
+                fuente: periodoTexto,
+              }}
             />
           </div>
         </div>
@@ -598,6 +733,12 @@ export function AppMonitorPanel() {
               meta={3}
               mayorEsMejor={false}
               detalle={kpis?.carga_inicial_p95 ? `lento: ${Math.round(kpis.carga_inicial_p95 / 100) / 10} s` : undefined}
+              explica={{
+                que: "Cuánto tarda la app en quedar lista al abrirla.",
+                formula:
+                  "Tiempo del usuario típico: la mitad de las aperturas tardó menos de este número. Aparte se muestra el caso lento (solo 5 de cada 100 tardan más).",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Respuesta del servidor"
@@ -606,6 +747,12 @@ export function AppMonitorPanel() {
               meta={2}
               mayorEsMejor={false}
               detalle={`${kpis?.api_lentas ?? 0} lentas`}
+              explica={{
+                que: "Cuánto tarda el servidor en contestar una operación (guardar, consultar, cobrar).",
+                formula: "Tiempo del caso típico de todas las operaciones medidas. 'Lentas' son las que pasaron de 3 segundos.",
+                numeros: `${kpis?.api_lentas ?? 0} operaciones lentas de ${kpis?.api_total ?? 0} medidas.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Operaciones con falla"
@@ -613,6 +760,12 @@ export function AppMonitorPanel() {
               meta={1}
               mayorEsMejor={false}
               detalle={`${kpis?.api_error ?? 0} de ${kpis?.api_total ?? 0}`}
+              explica={{
+                que: "Qué porcentaje de las operaciones contra el servidor terminó en error.",
+                formula: "Operaciones con error ÷ operaciones totales.",
+                numeros: `${kpis?.api_error ?? 0} con error de ${kpis?.api_total ?? 0}.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Teléfonos en la versión nueva"
@@ -620,12 +773,24 @@ export function AppMonitorPanel() {
               meta={95}
               mayorEsMejor
               detalle={kpis?.version_actual ? `v ${kpis.version_actual}` : undefined}
+              explica={{
+                que: "Cuántos usuarios traen la versión más reciente de la app.",
+                formula: "Usuarios con la última versión publicada ÷ usuarios activos.",
+                numeros: `${kpis?.usuarios_version_actual ?? 0} de ${kpis?.usuarios_activos ?? 0} usuarios${kpis?.version_actual ? ` · versión ${kpis.version_actual}` : ""}.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Sesiones sin pantalla rota"
               valor={pct((kpis?.sesiones_total ?? 0) - (kpis?.sesiones_con_pantalla_rota ?? 0), kpis?.sesiones_total ?? 0)}
               meta={99}
               mayorEsMejor
+              explica={{
+                que: "En cuántos usos de la app no se congeló ni se quedó en blanco ninguna pantalla.",
+                formula: "(Sesiones totales − sesiones con pantalla rota) ÷ sesiones totales.",
+                numeros: `${kpis?.sesiones_con_pantalla_rota ?? 0} con pantalla rota de ${kpis?.sesiones_total ?? 0} sesiones.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Pérdidas de señal"
@@ -633,6 +798,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={20}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas veces un teléfono se quedó sin internet mientras usaba la app.",
+                formula: "Conteo de avisos de conexión perdida.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Avisos de versión vieja"
@@ -640,6 +810,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={5}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas veces la app detectó que un teléfono traía una copia vieja guardada.",
+                formula: "Conteo de avisos de versión desactualizada.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Uso con la app instalada"
@@ -647,6 +822,12 @@ export function AppMonitorPanel() {
               meta={50}
               mayorEsMejor
               detalle={`${kpis?.sesiones_navegador ?? 0} en navegador`}
+              explica={{
+                que: "Cuántos entran con la app instalada en su pantalla de inicio y cuántos desde el navegador.",
+                formula: "Sesiones con la app instalada ÷ (instaladas + navegador).",
+                numeros: `${kpis?.sesiones_instalada ?? 0} instaladas y ${kpis?.sesiones_navegador ?? 0} en navegador.`,
+                fuente: periodoTexto,
+              }}
             />
           </div>
           {kpis?.pantallas && Object.keys(kpis.pantallas).length > 0 && (
@@ -673,6 +854,13 @@ export function AppMonitorPanel() {
               meta={5}
               mayorEsMejor={false}
               detalle={`${kpis?.pagos_intento ?? 0} intentos`}
+              explica={{
+                que: "De cada vez que alguien intentó pagar, en cuántas se cayó el proceso.",
+                formula: "Intentos de pago con error ÷ intentos de pago.",
+                numeros: `${kpis?.pagos_error ?? 0} con falla de ${kpis?.pagos_intento ?? 0} intentos.`,
+                excluye: "Un pago que el usuario abandona sin error no cuenta como falla.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Fallas registradas en dinero"
@@ -680,6 +868,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas fallas ocurrieron en pagos, comprobantes, reembolsos o transferencias.",
+                formula: "Conteo de errores marcados como del área de dinero.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Incidentes abiertos de dinero"
@@ -687,6 +880,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Problemas de dinero agrupados que siguen sin resolverse.",
+                formula: "Conteo de incidentes del área de dinero en estado Nuevo o En revisión.",
+                fuente: "Lista de incidentes de abajo. No depende del rango de fechas: cuenta todo lo que sigue abierto.",
+              }}
             />
             <MetaCard
               titulo="Incidentes abiertos de inscripción"
@@ -694,6 +892,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Problemas de inscripción agrupados que siguen sin resolverse.",
+                formula: "Conteo de incidentes del área de inscripción en estado Nuevo o En revisión.",
+                fuente: "Lista de incidentes de abajo. No depende del rango de fechas: cuenta todo lo que sigue abierto.",
+              }}
             />
           </div>
         </div>
@@ -711,6 +914,12 @@ export function AppMonitorPanel() {
               meta={70}
               mayorEsMejor
               detalle={`${kpis?.inscripcion_inicio ?? 0} iniciadas`}
+              explica={{
+                que: "De cada 100 personas que empiezan a inscribirse, cuántas llegan al pago confirmado.",
+                formula: "Personas que terminaron la inscripción ÷ personas que la empezaron.",
+                numeros: `${kpis?.inscripcion_exito ?? 0} terminadas de ${kpis?.inscripcion_inicio ?? 0} iniciadas.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Fallas al inscribirse"
@@ -718,6 +927,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas veces la inscripción no se pudo guardar.",
+                formula: "Conteo de errores durante el registro de equipo o integrantes.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Fallas al registrar captura"
@@ -725,12 +939,23 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas veces falló el registro de una captura o el envío de su video.",
+                formula: "Conteo de errores marcados como del área de capturas.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Capturas rechazadas"
               valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
               meta={15}
               mayorEsMejor={false}
+              explica={{
+                que: "Qué proporción de las capturas del torneo terminó rechazada por el juez.",
+                formula: "Capturas rechazadas ÷ total de capturas del torneo (liberaciones y pesajes).",
+                numeros: `${kpis?.capturas_rechazadas ?? 0} de ${kpis?.capturas_total ?? 0}.`,
+                fuente: torneoTexto,
+              }}
             />
           </div>
         </div>

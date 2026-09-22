@@ -2101,7 +2101,11 @@ export type Database = {
         Returns: number
       }
       equipo_editable: { Args: { _equipo_id: string }; Returns: boolean }
-      get_app_kpis: { Args: { _desde?: string }; Returns: Json }
+      get_app_kpis: {
+        Args: { _desde?: string; _torneo_id?: string }
+        Returns: Json
+      }
+      get_app_kpis_pick_torneo: { Args: never; Returns: string }
       get_inscripcion_estado_pago: {
         Args: { _id: string }
         Returns: Database["public"]["Enums"]["estado_pago"]
