@@ -972,19 +972,25 @@ export default function Inscripcion() {
           });
         }
 
-        const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
+        trackEvent("pago_intento", { area: "inscripcion", detalle: { inscripcion_id: inscripcionId, reintento: true } });
+        const { data: checkoutData, error: checkoutError } = await trackInvoke(
           "create-checkout",
-          { body: { inscripcionId, line_items: lineItems } }
+          () => supabase.functions.invoke("create-checkout", { body: { inscripcionId, line_items: lineItems } }),
+          { area: "inscripcion", detalle: { inscripcion_id: inscripcionId, reintento: true } },
         );
 
         if (checkoutError) throw new Error(checkoutError.message);
         if (!checkoutData?.url) throw new Error("No se recibió URL de pago");
 
         const paymentWindow = window.open(checkoutData.url, '_blank');
-        if (!paymentWindow) throw new Error("Permite ventanas emergentes para procesar el pago");
+        if (!paymentWindow) {
+          trackEvent("pago_ventana_bloqueada", { area: "inscripcion", nivel: "warn" });
+          throw new Error("Permite ventanas emergentes para procesar el pago");
+        }
 
         toast.success("Redirigiendo a la página de pago...");
       } catch (error: any) {
+        trackError("pago_error", error, { inscripcion_id: pendingPaymentInscripcion?.inscripcion?.id ?? null }, "dinero");
         toast.error("Error: " + (error.message || "Error desconocido"));
       } finally {
         setLoading(false);
