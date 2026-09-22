@@ -698,14 +698,17 @@ export default function Inscripcion() {
         }
 
         setPaymentOverlay((p) => ({ ...p, step: "linking" }));
-        const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
+        trackEvent("pago_intento", { area: "inscripcion", detalle: { inscripcion_id: inscripcion.id } });
+        const { data: checkoutData, error: checkoutError } = await trackInvoke(
           "create-checkout",
-          {
-            body: {
-              inscripcionId: inscripcion.id,
-              line_items: lineItems,
-            },
-          }
+          () =>
+            supabase.functions.invoke("create-checkout", {
+              body: {
+                inscripcionId: inscripcion.id,
+                line_items: lineItems,
+              },
+            }),
+          { area: "inscripcion", detalle: { inscripcion_id: inscripcion.id } },
         );
 
         console.log("Checkout response:", { checkoutData, checkoutError });
