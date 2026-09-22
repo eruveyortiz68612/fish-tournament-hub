@@ -145,6 +145,7 @@ export function trackEvent(
   tipo: string,
   opciones: {
     nivel?: Nivel;
+    area?: Area;
     mensaje?: string | null;
     detalle?: Record<string, unknown>;
     duracionMs?: number | null;
@@ -158,6 +159,7 @@ export function trackEvent(
     const evento: EventoPendiente = {
       tipo,
       nivel: opciones.nivel ?? "info",
+      area: opciones.area ?? "tecnico",
       pantalla: opciones.pantalla ?? (typeof window !== "undefined" ? window.location.pathname : null),
       mensaje: (opciones.mensaje ?? null)?.slice(0, 500) ?? null,
       detalle: opciones.detalle ?? {},
