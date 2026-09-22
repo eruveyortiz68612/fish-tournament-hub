@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Clock, Home, Users, CreditCard, Loader2, ExternalLink, Building2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { trackInvoke, trackEvent } from "@/lib/telemetry";
 import { toast } from "sonner";
 import { CambiarATransferencia } from "@/components/inscripcion/CambiarATransferencia";
 
@@ -66,9 +67,14 @@ export default function InscripcionPendiente() {
         },
       ];
 
-      const { data: checkoutData, error } = await supabase.functions.invoke("create-checkout", {
-        body: { inscripcionId: insc.id, line_items: lineItems },
-      });
+      trackEvent("pago_intento", { area: "inscripcion", detalle: { inscripcion_id: insc.id, origen: "pendiente" } });
+      const { data: checkoutData, error } = await trackInvoke(
+        "create-checkout",
+        () => supabase.functions.invoke("create-checkout", {
+          body: { inscripcionId: insc.id, line_items: lineItems },
+        }),
+        { area: "inscripcion", detalle: { inscripcion_id: insc.id, origen: "pendiente" } },
+      );
 
       if (error) throw error;
       if (!checkoutData?.url) throw new Error("No se recibió URL de pago");
@@ -78,6 +84,7 @@ export default function InscripcionPendiente() {
       setTimeout(() => {
         if (!win || win.closed || typeof win.closed === "undefined") {
           setFallbackUrl(checkoutData.url);
+          trackEvent("pago_ventana_bloqueada", { area: "inscripcion", nivel: "warn" });
           toast.warning("Tu navegador bloqueó la ventana. Usa el botón de abajo.");
         } else {
           toast.success("Página de pago abierta");

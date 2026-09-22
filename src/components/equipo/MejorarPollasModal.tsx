@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, TrendingUp, Plus, CreditCard, Building2, Upload, ArrowLeft, Clock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { trackInvoke } from "@/lib/telemetry";
 import { toast } from "sonner";
 import { fetchTorneoVigente, isTestMode } from "@/lib/testMode";
 import { DatosTransferencia } from "@/components/DatosTransferencia";
@@ -317,13 +318,17 @@ export function MejorarPollasModal({
         });
       }
 
-      const { data, error } = await supabase.functions.invoke("upgrade-pollas-checkout", {
-        body: {
-          inscripcionId,
-          pollaIds: Array.from(new Set(selectedPollas)),
-          line_items,
-        },
-      });
+      const { data, error } = await trackInvoke(
+        "upgrade-pollas-checkout",
+        () => supabase.functions.invoke("upgrade-pollas-checkout", {
+          body: {
+            inscripcionId,
+            pollaIds: Array.from(new Set(selectedPollas)),
+            line_items,
+          },
+        }),
+        { area: "dinero", detalle: { inscripcion_id: inscripcionId, pollas: selectedPollas.length } },
+      );
 
       if (error) {
         let message = "Error al procesar el pago. Intenta de nuevo.";

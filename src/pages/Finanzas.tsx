@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useMemo, Fragment } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { trackInvoke } from "@/lib/telemetry";
 import Layout from "@/components/Layout";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -1152,7 +1153,11 @@ const Finanzas = () => {
                     onClick={async () => {
                       try {
                         toast.info("Sincronizando con Stripe…", { description: "Consultando comisiones y payouts." });
-                        const { data, error } = await supabase.functions.invoke("stripe-payout-sync");
+                        const { data, error } = await trackInvoke(
+                          "stripe-payout-sync",
+                          () => supabase.functions.invoke("stripe-payout-sync"),
+                          { area: "dinero" },
+                        );
                         if (error) throw error;
                         toast.success("Sincronización completada", {
                           description: `Procesados: ${data?.processed ?? 0} · Actualizados: ${data?.updated ?? 0} · Backfill: ${data?.backfilled ?? 0}`,
