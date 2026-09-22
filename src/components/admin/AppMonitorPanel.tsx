@@ -683,7 +683,15 @@ export function AppMonitorPanel() {
   const subidasTotal = (kpis?.subidas_ok ?? 0) + (kpis?.subidas_fallidas ?? 0);
 
   const rangoLabel = (RANGOS.find((r) => r.horas === horas)?.label || "").toLowerCase();
-  const periodoTexto = `Se mide desde los teléfonos de quienes usaron la app en el periodo elegido arriba (${rangoLabel}). No depende del torneo.`;
+  const telemetriaFecha = telemetriaDesde
+    ? new Date(telemetriaDesde).toLocaleDateString("es-MX", { day: "numeric", month: "short" })
+    : null;
+  const origenLabel = telemetriaFecha ? `Desde el ${telemetriaFecha}` : "Registro de la app";
+  const periodoTexto = `Se mide desde los teléfonos de quienes usaron la app en el periodo elegido arriba (${rangoLabel}). No depende del torneo${
+    telemetriaFecha
+      ? ` y sólo existe desde el ${telemetriaFecha}, cuando se instaló el registro de la app: no cubre los días del torneo.`
+      : "."
+  }`;
   const torneoTexto = `Sale de la base de datos del torneo${kpis?.torneo_nombre ? ` "${kpis.torneo_nombre}"` : " activo"}, con todas sus fechas completas. No incluye torneos de prueba ni torneos anteriores, y no depende del rango de fechas elegido arriba.`;
 
   return (
