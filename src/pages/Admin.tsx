@@ -617,6 +617,11 @@ const Admin = () => {
           </p>
         </div>
 
+        {/* Rendimiento e incidentes de la app */}
+        <div className="mb-6">
+          <AppMonitorPanel />
+        </div>
+
         {/* Panel de Pruebas */}
         <div className="mb-6">
           <TestingPanel />
