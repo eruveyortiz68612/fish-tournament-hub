@@ -7,6 +7,7 @@ import { AppBootstrapProvider } from "@/context/AppBootstrapContext";
 import { UploadQueueProvider } from "@/contexts/UploadQueueContext";
 import { UploadProgressBar } from "@/components/captura/UploadProgressBar";
 import UpdateAvailableBanner from "@/components/UpdateAvailableBanner";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import Index from "./pages/Index";
 import Auth from "./pages/Auth";
 import Leaderboard from "./pages/Leaderboard";
@@ -41,6 +42,7 @@ import OAuthConsent from "./pages/OAuthConsent";
 const queryClient = new QueryClient();
 
 const App = () => (
+  <ErrorBoundary>
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
@@ -88,6 +90,7 @@ const App = () => (
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
+  </ErrorBoundary>
 );
 
 export default App;

@@ -18,6 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { ResumenEjecutivo } from "@/components/admin/ResumenEjecutivo";
 import { TestingPanel } from "@/components/admin/TestingPanel";
 import { StripeReconcilePanel } from "@/components/admin/StripeReconcilePanel";
+import { AppMonitorPanel } from "@/components/admin/AppMonitorPanel";
 import { ReembolsosHistorial } from "@/components/admin/ReembolsosHistorial";
 import { PreciosEscalonadosManager } from "@/components/admin/PreciosEscalonadosManager";
 import { CreateStaffUserDialog } from "@/components/admin/CreateStaffUserDialog";

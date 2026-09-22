@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import { startVersionWatch } from "./lib/versionGate";
+import { startTelemetry } from "./lib/telemetry";
 import {
   autoResetOnVersionChange,
   maybeHandleResetParam,
@@ -52,6 +53,7 @@ async function bootstrap() {
   // Esta publicación retira el actualizador anterior. La vigilancia contra
   // /index.html sigue activa y no borra sesión ni capturas pendientes.
   startVersionWatch();
+  startTelemetry();
   window.addEventListener("load", () => void installRecoveryWorker(), { once: true });
 
   const root = document.getElementById("root");
