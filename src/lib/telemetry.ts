@@ -12,10 +12,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { APP_VERSION } from "@/lib/appVersion";
 
 export type Nivel = "info" | "warn" | "error" | "critico";
+export type Area = "tecnico" | "dinero" | "inscripcion" | "captura" | "jueceo";
 
 interface EventoPendiente {
   tipo: string;
   nivel: Nivel;
+  area: Area;
   pantalla: string | null;
   mensaje: string | null;
   detalle: Record<string, unknown>;
