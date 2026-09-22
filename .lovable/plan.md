@@ -26,11 +26,17 @@ La sección de versiones deja de ser sólo un conteo: se puede abrir y ver **qui
 ### 5. Que las fallas de captura sí se registren
 Se empieza a anotar cada falla al registrar una captura o subir su video: qué falló, en qué paso, el tamaño del video, la conexión, el equipo y el usuario. A partir de ahí el indicador deja de salir en cero y cada falla aparece en la lista de incidentes con su detalle técnico para revisarla.
 
+### 6. Semáforo de tres colores
+Hoy cada indicador sólo dice "cumple" o "no cumple". Pasa a tener tres estados: **verde** cuando cumple la meta, **amarillo** cuando está cerca (hasta un 20% por debajo de la meta, o el doble del límite en los indicadores donde menos es mejor) y **rojo** cuando está claramente fuera. El color se ve en el número, el borde de la tarjeta y la etiqueta, y la ficha de cada indicador explica en qué rango cae y dónde empieza cada color.
+
+
+
 ## Detalle técnico
 
 - `get_app_kpis`: se agregan `capturas_rechazadas_app` y `capturas_rechazadas_reglamento` (clasificación por patrón sobre `motivo_rechazo`: `duplicad|repetid|ya (fué|fue) validad|ya validado|no permite subir|no subi(ó|eron) video` → app/duplicado; el resto reglamento), `capturas_juez` y `capturas_juez_base` (liberaciones en `VALIDADO`/`PUBLICADO` del torneo, comparando el primer segmento de `captura_media.media_url`/`capturas.media_url` contra `capturas.juez_id`), y `usuarios_desactualizados` (lista de `user_id`, versión, último uso y datos de `profiles`/`equipos`, tomando como versión vigente la más reciente vista en `app_eventos`).
 - `AppMonitorPanel.tsx`: se elimina la tarjeta duplicada de la sección de jueceo; se añaden las tarjetas de rechazos separados y de capturas del juez, cada una con su ficha `explica`; la sección "Versiones activas" gana un `Dialog` con la tabla de usuarios desactualizados y botón de copiar.
 - Telemetría de capturas, sin tocar la lógica de negocio: en `RegistrarCaptura.tsx` los `catch` existentes llaman `trackError(..., area: "captura")` con paso, tamaño, equipo y torneo; en `UploadQueueContext.tsx` los eventos `upload_inicio`/`upload_estancado`/`upload_exito`/error pasan `area: "captura"`; en `uploadCaptura.ts` se reportan `UploadNotStartedError` y `UploadStalledError`. El manejo de error que ve el usuario no cambia.
+- `MetaCard`: el booleano de cumplimiento se sustituye por `estado: "ok" | "alerta" | "falla"` calculado desde `meta`, `mayorEsMejor` y un umbral intermedio opcional (`metaAlerta`, por defecto meta × 0.8 cuando mayor es mejor y meta × 2 cuando menor es mejor). Colores por token semántico (`success`, `warning`, `destructive`); la ficha muestra los tres rangos.
 
 ## Alcance
 
