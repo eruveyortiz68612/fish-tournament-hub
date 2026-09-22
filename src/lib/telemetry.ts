@@ -123,7 +123,8 @@ export async function flushTelemetry(): Promise<void> {
         _sesion_id: sesionId(),
         _equipo_id: ev.equipo_id,
         _ocurrido_en: ev.ocurrido_en,
-      });
+        _area: ev.area ?? "tecnico",
+      } as never);
       if (error) fallidos.push(ev);
     } catch {
       fallidos.push(ev);
