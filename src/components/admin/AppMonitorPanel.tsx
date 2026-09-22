@@ -15,6 +15,11 @@ import {
   Download,
   Loader2,
   RefreshCw,
+  Search,
+  FileText,
+  Gauge,
+  CreditCard,
+  ClipboardList,
   Target,
 } from "lucide-react";
 import { format } from "date-fns";
@@ -291,6 +296,7 @@ export function AppMonitorPanel() {
       "",
       `- Identificador: ${inc.id}`,
       `- Huella de agrupación: ${inc.huella}`,
+      `- Área: ${AREAS[inc.area || "tecnico"] ?? "Técnico"}`,
       `- Tipo de evento: ${inc.tipo}`,
       `- Nivel: ${inc.nivel}`,
       `- Estado actual: ${ESTADOS[inc.estado]?.label ?? inc.estado}${inc.reaparecido ? " (reapareció después de darse por resuelto)" : ""}`,
@@ -492,6 +498,14 @@ export function AppMonitorPanel() {
                 ))}
               </SelectContent>
             </Select>
+            <Button variant="outline" size="sm" onClick={() => void analizarAhora()} disabled={analizando}>
+              {analizando ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Search className="h-4 w-4 mr-1" />}
+              Analizar ahora
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void generarReporteTorneo()} disabled={generandoReporte}>
+              {generandoReporte ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <FileText className="h-4 w-4 mr-1" />}
+              Reporte del torneo
+            </Button>
             <Button variant="outline" size="icon" onClick={() => void cargar()} disabled={cargando}>
               {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             </Button>
@@ -570,6 +584,157 @@ export function AppMonitorPanel() {
           </div>
         </div>
 
+        {/* Desempeño técnico */}
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <Gauge className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold uppercase tracking-wider">Desempeño técnico</h3>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <MetaCard
+              titulo="Apertura de la app"
+              valor={kpis?.carga_inicial_p50 ? Math.round(kpis.carga_inicial_p50 / 100) / 10 : null}
+              unidad=" s"
+              meta={3}
+              mayorEsMejor={false}
+              detalle={kpis?.carga_inicial_p95 ? `lento: ${Math.round(kpis.carga_inicial_p95 / 100) / 10} s` : undefined}
+            />
+            <MetaCard
+              titulo="Respuesta del servidor"
+              valor={kpis?.api_ms_p50 ? Math.round(kpis.api_ms_p50 / 100) / 10 : null}
+              unidad=" s"
+              meta={2}
+              mayorEsMejor={false}
+              detalle={`${kpis?.api_lentas ?? 0} lentas`}
+            />
+            <MetaCard
+              titulo="Operaciones con falla"
+              valor={pct(kpis?.api_error ?? 0, kpis?.api_total ?? 0)}
+              meta={1}
+              mayorEsMejor={false}
+              detalle={`${kpis?.api_error ?? 0} de ${kpis?.api_total ?? 0}`}
+            />
+            <MetaCard
+              titulo="Teléfonos en la versión nueva"
+              valor={pct(kpis?.usuarios_version_actual ?? 0, kpis?.usuarios_activos ?? 0)}
+              meta={95}
+              mayorEsMejor
+              detalle={kpis?.version_actual ? `v ${kpis.version_actual}` : undefined}
+            />
+            <MetaCard
+              titulo="Sesiones sin pantalla rota"
+              valor={pct((kpis?.sesiones_total ?? 0) - (kpis?.sesiones_con_pantalla_rota ?? 0), kpis?.sesiones_total ?? 0)}
+              meta={99}
+              mayorEsMejor
+            />
+            <MetaCard
+              titulo="Pérdidas de señal"
+              valor={kpis?.perdidas_senal ?? 0}
+              unidad=""
+              meta={20}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Avisos de versión vieja"
+              valor={kpis?.avisos_version_vieja ?? 0}
+              unidad=""
+              meta={5}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Uso con la app instalada"
+              valor={pct(kpis?.sesiones_instalada ?? 0, (kpis?.sesiones_instalada ?? 0) + (kpis?.sesiones_navegador ?? 0))}
+              meta={50}
+              mayorEsMejor
+              detalle={`${kpis?.sesiones_navegador ?? 0} en navegador`}
+            />
+          </div>
+          {kpis?.pantallas && Object.keys(kpis.pantallas).length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-3">
+              {Object.entries(kpis.pantallas).map(([nombre, ms]) => (
+                <Badge key={nombre} variant="outline">
+                  {nombre}: {Math.round(Number(ms) / 100) / 10} s
+                </Badge>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Dinero */}
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <CreditCard className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold uppercase tracking-wider">Dinero</h3>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <MetaCard
+              titulo="Intentos de pago con falla"
+              valor={pct(kpis?.pagos_error ?? 0, kpis?.pagos_intento ?? 0)}
+              meta={5}
+              mayorEsMejor={false}
+              detalle={`${kpis?.pagos_intento ?? 0} intentos`}
+            />
+            <MetaCard
+              titulo="Fallas registradas en dinero"
+              valor={kpis?.errores_por_area?.dinero ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Incidentes abiertos de dinero"
+              valor={kpis?.incidentes_por_area?.dinero ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Incidentes abiertos de inscripción"
+              valor={kpis?.incidentes_por_area?.inscripcion ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+          </div>
+        </div>
+
+        {/* Inscripciones y capturas */}
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <ClipboardList className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold uppercase tracking-wider">Inscripciones y capturas</h3>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <MetaCard
+              titulo="Inscripciones terminadas"
+              valor={pct(kpis?.inscripcion_exito ?? 0, kpis?.inscripcion_inicio ?? 0)}
+              meta={70}
+              mayorEsMejor
+              detalle={`${kpis?.inscripcion_inicio ?? 0} iniciadas`}
+            />
+            <MetaCard
+              titulo="Fallas al inscribirse"
+              valor={kpis?.inscripcion_error ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Fallas al registrar captura"
+              valor={kpis?.errores_por_area?.captura ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Capturas rechazadas"
+              valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
+              meta={15}
+              mayorEsMejor={false}
+            />
+          </div>
+        </div>
+
         {/* Versiones activas */}
         {kpis && Object.keys(kpis.versiones || {}).length > 0 && (
           <div>
@@ -592,6 +757,19 @@ export function AppMonitorPanel() {
               Incidentes
             </h3>
             <div className="flex flex-wrap items-center gap-2">
+              <Select value={filtroArea} onValueChange={setFiltroArea}>
+                <SelectTrigger className="w-[150px] h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="TODAS">Todas las áreas</SelectItem>
+                  {Object.entries(AREAS).map(([k, v]) => (
+                    <SelectItem key={k} value={k}>
+                      {v}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               {["ABIERTOS", "NUEVO", "EN_REVISION", "RESUELTO", "IGNORADO", "TODOS"].map((e) => (
                 <Button
                   key={e}
@@ -624,6 +802,7 @@ export function AppMonitorPanel() {
                 >
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <Badge className={ESTADOS[inc.estado]?.className}>{ESTADOS[inc.estado]?.label ?? inc.estado}</Badge>
+                    <Badge variant="outline">{AREAS[inc.area || "tecnico"] ?? "Técnico"}</Badge>
                     <Badge variant="outline">{inc.tipo}</Badge>
                     {inc.reaparecido && <Badge variant="destructive">Reapareció</Badge>}
                     <span className="text-xs text-muted-foreground ml-auto">
@@ -640,6 +819,32 @@ export function AppMonitorPanel() {
           )}
         </div>
       </CardContent>
+
+      <Dialog open={!!reporteTorneo} onOpenChange={(o) => !o && setReporteTorneo(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Reporte del torneo</DialogTitle>
+            <DialogDescription>Resumen armado con la información registrada en el sistema.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => void copiar(reporteTorneo || "")}>
+                <ClipboardCopy className="h-4 w-4 mr-1" />
+                Copiar
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => descargar(reporteTorneo || "", `reporte_torneo_${format(new Date(), "ddMMMyy")}.md`)}
+              >
+                <Download className="h-4 w-4 mr-1" />
+                Descargar
+              </Button>
+            </div>
+            <Textarea value={reporteTorneo || ""} readOnly rows={22} className="font-mono text-xs" />
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!seleccion} onOpenChange={(o) => !o && setSeleccion(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
