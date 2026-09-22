@@ -110,6 +110,7 @@ export default function InscripcionSuccess() {
           }
         }
 
+        trackEvent("inscripcion_exito", { area: "inscripcion", detalle: { inscripcion_id: inscripcionId } });
         toast.success("¡Pago confirmado exitosamente!");
       } catch (error: any) {
         console.error("Error general:", error);
