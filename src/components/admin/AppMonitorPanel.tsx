@@ -1036,14 +1036,34 @@ export function AppMonitorPanel() {
               }}
             />
             <MetaCard
-              titulo="Capturas rechazadas"
-              valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
-              meta={15}
+              titulo="Rechazos por falla o duplicado"
+              valor={pct(kpis?.capturas_rechazadas_app ?? 0, kpis?.capturas_total ?? 0)}
+              meta={5}
+              metaAlerta={10}
               mayorEsMejor={false}
+              detalle={`${kpis?.capturas_rechazadas_app ?? 0} de ${kpis?.capturas_total ?? 0}`}
               explica={{
-                que: "Qué proporción de las capturas del torneo terminó rechazada por el juez.",
-                formula: "Capturas rechazadas ÷ total de capturas del torneo (liberaciones y pesajes).",
-                numeros: `${kpis?.capturas_rechazadas ?? 0} de ${kpis?.capturas_total ?? 0}.`,
+                que: "Capturas que el juez rechazó porque el aviso se envió repetido o porque la app no dejó subir el video.",
+                formula:
+                  "Rechazos cuyo motivo habla de aviso duplicado, video ya validado o video que no se pudo subir ÷ total de capturas del torneo.",
+                numeros: `${kpis?.capturas_rechazadas_app ?? 0} de ${kpis?.capturas_total ?? 0} capturas.`,
+                excluye:
+                  "No cuentan los rechazos por reglamento (no presentarse a báscula, falta el objeto del día, especie no visible, talla menor): no son falla de la app.",
+                fuente: torneoTexto,
+              }}
+            />
+            <MetaCard
+              titulo="Rechazos por reglamento"
+              valor={pct(kpis?.capturas_rechazadas_reglamento ?? 0, kpis?.capturas_total ?? 0)}
+              meta={0}
+              mayorEsMejor={false}
+              informativo
+              detalle={`${kpis?.capturas_rechazadas_reglamento ?? 0} de ${kpis?.capturas_total ?? 0}`}
+              explica={{
+                que: "Capturas rechazadas por no cumplir el reglamento del torneo.",
+                formula:
+                  "Rechazos que no son por duplicado ni por falla al subir ÷ total de capturas del torneo.",
+                numeros: `${kpis?.capturas_rechazadas_reglamento ?? 0} de ${kpis?.capturas_total ?? 0} capturas · ${kpis?.capturas_rechazadas ?? 0} rechazos en total.`,
                 fuente: torneoTexto,
               }}
             />
@@ -1053,16 +1073,71 @@ export function AppMonitorPanel() {
         {/* Versiones activas */}
         {kpis && Object.keys(kpis.versiones || {}).length > 0 && (
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider mb-2">Versiones activas</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 className="text-sm font-semibold uppercase tracking-wider">Versiones activas</h3>
+              {(kpis.usuarios_desactualizados?.length ?? 0) > 0 && (
+                <Button size="sm" variant="outline" onClick={() => setVerDesactualizados(true)}>
+                  Ver quién tiene versión vieja ({kpis.usuarios_desactualizados!.length})
+                </Button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               {Object.entries(kpis.versiones).map(([v, c]) => (
-                <Badge key={v} variant="secondary">
+                <Badge key={v} variant={v === kpis.version_actual ? "default" : "secondary"}>
                   {v}: {c} usuarios
                 </Badge>
               ))}
             </div>
           </div>
         )}
+
+        <Dialog open={verDesactualizados} onOpenChange={setVerDesactualizados}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Usuarios con versión vieja</DialogTitle>
+              <DialogDescription>
+                Personas que usaron la app en el periodo elegido y no traen la versión más nueva.
+                Pídeles que abran la app y toquen "Actualizar ahora".
+              </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-[50vh] overflow-y-auto space-y-2">
+              {(kpis?.usuarios_desactualizados || []).map((u) => (
+                <div key={u.user_id} className="rounded-lg border p-3 text-sm">
+                  <p className="font-medium">
+                    {u.nombre}
+                    {u.equipo ? ` · ${u.equipo}` : ""}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {[u.telefono, u.email].filter(Boolean).join(" · ") || "Sin contacto registrado"}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Última vez: {format(new Date(u.ultima_vez), "d MMM HH:mm", { locale: es })}
+                  </p>
+                </div>
+              ))}
+              {(kpis?.usuarios_desactualizados?.length ?? 0) === 0 && (
+                <p className="text-sm text-muted-foreground">Todos están en la versión más nueva.</p>
+              )}
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => {
+                const texto = (kpis?.usuarios_desactualizados || [])
+                  .map(
+                    (u) =>
+                      `${u.nombre}${u.equipo ? ` (${u.equipo})` : ""} · ${u.telefono || "sin teléfono"} · ${u.email || "sin correo"} · última vez ${format(new Date(u.ultima_vez), "d MMM HH:mm", { locale: es })}`,
+                  )
+                  .join("\n");
+                void navigator.clipboard.writeText(texto);
+                toast.success("Lista copiada");
+              }}
+            >
+              <ClipboardCopy className="h-4 w-4 mr-2" />
+              Copiar lista
+            </Button>
+          </DialogContent>
+        </Dialog>
+
 
         {/* Incidentes */}
         <div>
