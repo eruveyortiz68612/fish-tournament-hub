@@ -257,6 +257,21 @@ function MetaCard({
       ? `Verde: ${meta}${unidad} o más. Amarillo: entre ${umbralAlertaTxt}${unidad} y ${meta}${unidad}. Rojo: menos de ${umbralAlertaTxt}${unidad}.`
       : `Verde: ${meta}${unidad} o menos. Amarillo: entre ${meta}${unidad} y ${umbralAlertaTxt}${unidad}. Rojo: más de ${umbralAlertaTxt}${unidad}.`;
 
+  const origenTexto =
+    origen === "torneo"
+      ? "Torneo"
+      : origen === "mixto"
+        ? "Mixto"
+        : origen === "telemetria"
+          ? origenLabel || "Registro de la app"
+          : null;
+  const origenClase =
+    origen === "torneo"
+      ? "border-primary/40 text-primary"
+      : origen === "mixto"
+        ? "border-muted-foreground/40 text-muted-foreground"
+        : "border-amber-500/40 text-amber-600 dark:text-amber-500";
+
   return (
     <>
       <button
