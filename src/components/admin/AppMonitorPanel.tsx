@@ -603,6 +603,13 @@ export function AppMonitorPanel() {
               meta={90}
               mayorEsMejor
               detalle={`${kpis?.subidas_ok ?? 0} envíos`}
+              explica={{
+                que: "De los videos que sí terminaron de subirse, cuántos lo lograron sin tener que reintentar.",
+                formula: "Videos subidos al primer intento ÷ videos subidos en total.",
+                numeros: `${kpis?.subidas_primer_intento ?? 0} al primer intento de ${kpis?.subidas_ok ?? 0} envíos completados.`,
+                excluye: "Los videos que nunca llegaron a subirse no entran aquí; esos están en 'Subidas completadas'.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Subidas completadas"
@@ -610,6 +617,12 @@ export function AppMonitorPanel() {
               meta={95}
               mayorEsMejor
               detalle={`${kpis?.subidas_fallidas ?? 0} fallidas`}
+              explica={{
+                que: "Qué porcentaje de los envíos de video terminaron bien.",
+                formula: "Envíos completados ÷ (envíos completados + envíos fallidos).",
+                numeros: `${kpis?.subidas_ok ?? 0} completados y ${kpis?.subidas_fallidas ?? 0} fallidos.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Tiempo promedio de subida"
@@ -617,13 +630,27 @@ export function AppMonitorPanel() {
               unidad=" min"
               meta={3}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuánto tarda en promedio un video desde que empieza a enviarse hasta que queda guardado.",
+                formula: "Promedio del tiempo de los envíos que terminaron bien.",
+                excluye: "Los envíos que fallaron no cuentan, porque nunca terminaron.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
-              titulo="Capturas sin video"
-              valor={pct(kpis?.capturas_sin_media ?? 0, kpis?.capturas_total ?? 0)}
+              titulo="Liberaciones sin video"
+              valor={pct(kpis?.capturas_sin_media ?? 0, kpis?.capturas_total_liberacion ?? 0)}
               meta={5}
               mayorEsMejor={false}
-              detalle={`${kpis?.capturas_sin_media ?? 0} de ${kpis?.capturas_total ?? 0}`}
+              detalle={`${kpis?.capturas_sin_media ?? 0} de ${kpis?.capturas_total_liberacion ?? 0}`}
+              explica={{
+                que: "De todas las liberaciones del torneo, cuántas quedaron sin ningún video o foto adjunta.",
+                formula: "Liberaciones sin archivo ÷ total de liberaciones del torneo.",
+                numeros: `${kpis?.capturas_sin_media ?? 0} sin video de ${kpis?.capturas_total_liberacion ?? 0} liberaciones · ${kpis?.capturas_sin_media_rechazadas ?? 0} de ellas fueron rechazadas y ${kpis?.capturas_sin_media_validas ?? 0} siguen válidas.`,
+                excluye:
+                  "No se cuentan los pesajes: se validan en la báscula y no requieren video. Tampoco se cuentan otros torneos ni los torneos de prueba.",
+                fuente: torneoTexto,
+              }}
             />
             <MetaCard
               titulo="Sesiones sin ningún error"
@@ -631,6 +658,12 @@ export function AppMonitorPanel() {
               meta={98}
               mayorEsMejor
               detalle={`${kpis?.sesiones_total ?? 0} sesiones`}
+              explica={{
+                que: "De cada vez que alguien usó la app, en cuántas no ocurrió ninguna falla.",
+                formula: "(Sesiones totales − sesiones con al menos un error) ÷ sesiones totales.",
+                numeros: `${kpis?.sesiones_con_error ?? 0} con error de ${kpis?.sesiones_total ?? 0} sesiones.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Validadas en menos de 30 min"
@@ -638,12 +671,26 @@ export function AppMonitorPanel() {
               meta={90}
               mayorEsMejor
               detalle={`prom. ${kpis?.validacion_min_promedio ?? "—"} min`}
+              explica={{
+                que: "Qué tan rápido resuelve el juez las capturas que le llegan.",
+                formula:
+                  "Capturas resueltas en 30 minutos o menos ÷ capturas resueltas (publicadas, validadas o rechazadas). El tiempo se mide desde que se registró hasta la última vez que se tocó.",
+                numeros: `${kpis?.validadas_bajo_30min ?? 0} de ${kpis?.validadas_total ?? 0} resueltas · promedio ${kpis?.validacion_min_promedio ?? "—"} min.`,
+                excluye: "Las capturas que siguen en espera no cuentan hasta que el juez las resuelve.",
+                fuente: torneoTexto,
+              }}
             />
             <MetaCard
               titulo="Capturas rechazadas"
               valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
               meta={15}
               mayorEsMejor={false}
+              explica={{
+                que: "Qué proporción de las capturas del torneo terminó rechazada por el juez.",
+                formula: "Capturas rechazadas ÷ total de capturas del torneo (liberaciones y pesajes).",
+                numeros: `${kpis?.capturas_rechazadas ?? 0} de ${kpis?.capturas_total ?? 0}.`,
+                fuente: torneoTexto,
+              }}
             />
             <MetaCard
               titulo="Errores por sesión"
@@ -656,6 +703,12 @@ export function AppMonitorPanel() {
               meta={0.2}
               mayorEsMejor={false}
               detalle={`${kpis?.errores_total ?? 0} errores`}
+              explica={{
+                que: "Cuántas fallas ocurren, en promedio, cada vez que alguien usa la app.",
+                formula: "Errores registrados ÷ sesiones totales.",
+                numeros: `${kpis?.errores_total ?? 0} errores en ${kpis?.sesiones_total ?? 0} sesiones.`,
+                fuente: periodoTexto,
+              }}
             />
           </div>
         </div>
