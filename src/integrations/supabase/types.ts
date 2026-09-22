@@ -2105,6 +2105,7 @@ export type Database = {
         Args: { _desde?: string; _torneo_id?: string }
         Returns: Json
       }
+      get_app_kpis_pick_torneo: { Args: never; Returns: string }
       get_inscripcion_estado_pago: {
         Args: { _id: string }
         Returns: Database["public"]["Enums"]["estado_pago"]
