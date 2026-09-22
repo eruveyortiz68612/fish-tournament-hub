@@ -241,7 +241,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
               tamano_mb: Math.round((file.size / (1024 * 1024)) * 10) / 10,
               extension: (file.name.split(".").pop() || "").toLowerCase(),
             };
-            trackEvent("upload_inicio", { detalle: baseTelemetria });
+            trackEvent("upload_inicio", { area: "captura", detalle: baseTelemetria });
             for (let attempt = 1; attempt <= maxAttempts && !ok; attempt++) {
               try {
                 const handle = uploadResumable(fileName, file, {
@@ -262,24 +262,31 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
                     }),
                   onStalled: () => {
                     update(id, { stalled: true });
-                    trackEvent("upload_estancado", { nivel: "warn", detalle: { ...baseTelemetria, intento: attempt } });
+                    trackEvent("upload_estancado", { nivel: "warn", area: "captura", detalle: { ...baseTelemetria, intento: attempt } });
                   },
                 });
                 abortRefs.current[id] = handle.abort;
                 await handle.promise;
                 ok = true;
                 trackEvent("upload_exito", {
+                  area: "captura",
                   detalle: { ...baseTelemetria, intento: attempt },
                   duracionMs: Date.now() - inicioSubida,
                 });
               } catch (err) {
                 if (cancelledRef.current[id]) return;
                 console.warn(`Fallo subiendo ${file.name} (intento ${attempt})`, err);
-                trackError(attempt < maxAttempts ? "upload_reintento" : "upload_error", err, {
-                  ...baseTelemetria,
-                  intento: attempt,
-                  transcurrido_ms: Date.now() - inicioSubida,
-                });
+                trackError(
+                  attempt < maxAttempts ? "upload_reintento" : "upload_error",
+                  err,
+                  {
+                    ...baseTelemetria,
+                    intento: attempt,
+                    transcurrido_ms: Date.now() - inicioSubida,
+                    conexion_online: typeof navigator !== "undefined" ? navigator.onLine : null,
+                  },
+                  "captura",
+                );
                 if (attempt < maxAttempts) await new Promise(r => setTimeout(r, 1500 * attempt));
               }
             }
