@@ -785,12 +785,12 @@ export function AppMonitorPanel() {
               mayorEsMejor={false}
               detalle={`${kpis?.capturas_juez ?? 0} de ${kpis?.capturas_juez_base ?? 0}`}
               explica={{
-                que: "De las liberaciones autorizadas, cuántas tuvo que subir el juez porque el equipo no pudo hacerlo desde su teléfono.",
+                que: "De todas las liberaciones que sí tienen video, en cuántas el juez tuvo que crear y subir todo manualmente porque el equipo no logró hacerlo desde su teléfono.",
                 formula:
-                  "Liberaciones autorizadas cuyo video fue subido por la cuenta del juez ÷ liberaciones autorizadas del torneo.",
-                numeros: `${kpis?.capturas_juez ?? 0} subidas por el juez de ${kpis?.capturas_juez_base ?? 0} liberaciones autorizadas.`,
+                  "Liberaciones con video cuyos archivos fueron subidos en su totalidad por la cuenta del juez ÷ liberaciones del torneo que tienen video (aprobadas o rechazadas).",
+                numeros: `${kpis?.capturas_juez ?? 0} subidas por completo por el juez de ${kpis?.capturas_juez_base ?? 0} liberaciones con video.`,
                 excluye:
-                  "No cuentan los pesajes ni las liberaciones rechazadas. Se identifica por la cuenta que subió el archivo.",
+                  "No cuentan las liberaciones sin video ni los videos complementarios que el juez agregó a capturas que el equipo sí subió. Se identifica por la cuenta que subió cada archivo.",
                 fuente: torneoTexto,
               }}
             />
