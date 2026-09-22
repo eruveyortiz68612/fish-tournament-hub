@@ -20,6 +20,7 @@ import { isTestMode } from "@/lib/testMode";
 import { useUploadQueue } from "@/contexts/UploadQueueContext";
 import StaleBuildCard from "@/components/StaleBuildCard";
 import { useStaleBuild } from "@/lib/versionGate";
+import { trackError } from "@/lib/telemetry";
 
 export default function RegistrarCaptura() {
   const buildViejo = useStaleBuild();
