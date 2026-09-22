@@ -731,6 +731,12 @@ export function AppMonitorPanel() {
               meta={3}
               mayorEsMejor={false}
               detalle={kpis?.carga_inicial_p95 ? `lento: ${Math.round(kpis.carga_inicial_p95 / 100) / 10} s` : undefined}
+              explica={{
+                que: "Cuánto tarda la app en quedar lista al abrirla.",
+                formula:
+                  "Tiempo del usuario típico: la mitad de las aperturas tardó menos de este número. Aparte se muestra el caso lento (solo 5 de cada 100 tardan más).",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Respuesta del servidor"
@@ -739,6 +745,12 @@ export function AppMonitorPanel() {
               meta={2}
               mayorEsMejor={false}
               detalle={`${kpis?.api_lentas ?? 0} lentas`}
+              explica={{
+                que: "Cuánto tarda el servidor en contestar una operación (guardar, consultar, cobrar).",
+                formula: "Tiempo del caso típico de todas las operaciones medidas. 'Lentas' son las que pasaron de 3 segundos.",
+                numeros: `${kpis?.api_lentas ?? 0} operaciones lentas de ${kpis?.api_total ?? 0} medidas.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Operaciones con falla"
@@ -746,6 +758,12 @@ export function AppMonitorPanel() {
               meta={1}
               mayorEsMejor={false}
               detalle={`${kpis?.api_error ?? 0} de ${kpis?.api_total ?? 0}`}
+              explica={{
+                que: "Qué porcentaje de las operaciones contra el servidor terminó en error.",
+                formula: "Operaciones con error ÷ operaciones totales.",
+                numeros: `${kpis?.api_error ?? 0} con error de ${kpis?.api_total ?? 0}.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Teléfonos en la versión nueva"
@@ -753,12 +771,24 @@ export function AppMonitorPanel() {
               meta={95}
               mayorEsMejor
               detalle={kpis?.version_actual ? `v ${kpis.version_actual}` : undefined}
+              explica={{
+                que: "Cuántos usuarios traen la versión más reciente de la app.",
+                formula: "Usuarios con la última versión publicada ÷ usuarios activos.",
+                numeros: `${kpis?.usuarios_version_actual ?? 0} de ${kpis?.usuarios_activos ?? 0} usuarios${kpis?.version_actual ? ` · versión ${kpis.version_actual}` : ""}.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Sesiones sin pantalla rota"
               valor={pct((kpis?.sesiones_total ?? 0) - (kpis?.sesiones_con_pantalla_rota ?? 0), kpis?.sesiones_total ?? 0)}
               meta={99}
               mayorEsMejor
+              explica={{
+                que: "En cuántos usos de la app no se congeló ni se quedó en blanco ninguna pantalla.",
+                formula: "(Sesiones totales − sesiones con pantalla rota) ÷ sesiones totales.",
+                numeros: `${kpis?.sesiones_con_pantalla_rota ?? 0} con pantalla rota de ${kpis?.sesiones_total ?? 0} sesiones.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Pérdidas de señal"
@@ -766,6 +796,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={20}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas veces un teléfono se quedó sin internet mientras usaba la app.",
+                formula: "Conteo de avisos de conexión perdida.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Avisos de versión vieja"
@@ -773,6 +808,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={5}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas veces la app detectó que un teléfono traía una copia vieja guardada.",
+                formula: "Conteo de avisos de versión desactualizada.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Uso con la app instalada"
@@ -780,6 +820,12 @@ export function AppMonitorPanel() {
               meta={50}
               mayorEsMejor
               detalle={`${kpis?.sesiones_navegador ?? 0} en navegador`}
+              explica={{
+                que: "Cuántos entran con la app instalada en su pantalla de inicio y cuántos desde el navegador.",
+                formula: "Sesiones con la app instalada ÷ (instaladas + navegador).",
+                numeros: `${kpis?.sesiones_instalada ?? 0} instaladas y ${kpis?.sesiones_navegador ?? 0} en navegador.`,
+                fuente: periodoTexto,
+              }}
             />
           </div>
           {kpis?.pantallas && Object.keys(kpis.pantallas).length > 0 && (
