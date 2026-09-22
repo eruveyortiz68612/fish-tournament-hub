@@ -91,6 +91,7 @@ export type Database = {
       app_eventos: {
         Row: {
           app_version: string | null
+          area: string
           conexion: string | null
           created_at: string
           detalle: Json
@@ -109,6 +110,7 @@ export type Database = {
         }
         Insert: {
           app_version?: string | null
+          area?: string
           conexion?: string | null
           created_at?: string
           detalle?: Json
@@ -127,6 +129,7 @@ export type Database = {
         }
         Update: {
           app_version?: string | null
+          area?: string
           conexion?: string | null
           created_at?: string
           detalle?: Json
@@ -182,6 +185,7 @@ export type Database = {
       }
       app_incidentes: {
         Row: {
+          area: string
           created_at: string
           detalle_ejemplo: Json
           estado: string
@@ -202,6 +206,7 @@ export type Database = {
           usuarios_afectados: number
         }
         Insert: {
+          area?: string
           created_at?: string
           detalle_ejemplo?: Json
           estado?: string
@@ -222,6 +227,7 @@ export type Database = {
           usuarios_afectados?: number
         }
         Update: {
+          area?: string
           created_at?: string
           detalle_ejemplo?: Json
           estado?: string
@@ -2088,6 +2094,7 @@ export type Database = {
         Args: { message_id: number; queue_name: string }
         Returns: boolean
       }
+      detectar_incidentes_datos: { Args: never; Returns: Json }
       email_queue_dispatch: { Args: never; Returns: undefined }
       enqueue_email: {
         Args: { payload: Json; queue_name: string }
@@ -2127,6 +2134,7 @@ export type Database = {
           nombre: string
         }[]
       }
+      get_reporte_torneo: { Args: { _torneo_id?: string }; Returns: Json }
       get_torneo_equipos_inscritos: {
         Args: { p_torneo_id: string }
         Returns: {
@@ -2191,24 +2199,44 @@ export type Database = {
           read_ct: number
         }[]
       }
-      registrar_evento_app: {
-        Args: {
-          _app_version?: string
-          _conexion?: string
-          _detalle?: Json
-          _duracion_ms?: number
-          _equipo_id?: string
-          _mensaje?: string
-          _nivel?: string
-          _ocurrido_en?: string
-          _pantalla?: string
-          _plataforma?: string
-          _sesion_id?: string
-          _tipo: string
-          _user_agent?: string
-        }
-        Returns: string
-      }
+      registrar_evento_app:
+        | {
+            Args: {
+              _app_version?: string
+              _conexion?: string
+              _detalle?: Json
+              _duracion_ms?: number
+              _equipo_id?: string
+              _mensaje?: string
+              _nivel?: string
+              _ocurrido_en?: string
+              _pantalla?: string
+              _plataforma?: string
+              _sesion_id?: string
+              _tipo: string
+              _user_agent?: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              _app_version?: string
+              _area?: string
+              _conexion?: string
+              _detalle?: Json
+              _duracion_ms?: number
+              _equipo_id?: string
+              _mensaje?: string
+              _nivel?: string
+              _ocurrido_en?: string
+              _pantalla?: string
+              _plataforma?: string
+              _sesion_id?: string
+              _tipo: string
+              _user_agent?: string
+            }
+            Returns: string
+          }
       torneo_acepta_capturas: { Args: { _torneo_id: string }; Returns: boolean }
     }
     Enums: {
