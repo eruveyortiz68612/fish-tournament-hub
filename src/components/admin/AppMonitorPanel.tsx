@@ -43,7 +43,40 @@ interface Kpis {
   validacion_min_promedio: number | null;
   validadas_bajo_30min: number;
   validadas_total: number;
+  // Desempeño técnico
+  sesiones_con_pantalla_rota?: number;
+  carga_inicial_p50?: number | null;
+  carga_inicial_p95?: number | null;
+  pantallas?: Record<string, number>;
+  api_total?: number;
+  api_error?: number;
+  api_lentas?: number;
+  api_ms_p50?: number | null;
+  api_ms_p95?: number | null;
+  errores_por_area?: Record<string, number>;
+  incidentes_por_area?: Record<string, number>;
+  perdidas_senal?: number;
+  sesiones_instalada?: number;
+  sesiones_navegador?: number;
+  version_actual?: string | null;
+  usuarios_version_actual?: number;
+  usuarios_activos?: number;
+  avisos_version_vieja?: number;
+  // Dinero e inscripciones
+  pagos_intento?: number;
+  pagos_error?: number;
+  inscripcion_inicio?: number;
+  inscripcion_exito?: number;
+  inscripcion_error?: number;
 }
+
+const AREAS: Record<string, string> = {
+  tecnico: "Técnico",
+  dinero: "Dinero",
+  inscripcion: "Inscripciones",
+  captura: "Capturas",
+  jueceo: "Jueceo",
+};
 
 interface Incidente {
   id: string;
