@@ -562,7 +562,9 @@ export function AppMonitorPanel() {
               Rendimiento e incidentes de la app
             </CardTitle>
             <CardDescription>
-              Metas, fallas detectadas automáticamente y reportes técnicos listos para enviar.
+              Toca cualquier indicador para ver cómo se calcula. Los de capturas y jueceo son
+              del torneo{kpis?.torneo_nombre ? ` "${kpis.torneo_nombre}"` : " activo"}; los demás,
+              del periodo elegido.
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
