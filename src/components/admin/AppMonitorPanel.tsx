@@ -178,6 +178,10 @@ interface MetaProps {
   explica?: Explicacion;
   /** Sin semáforo: el indicador sólo informa, no hay meta que cumplir. */
   informativo?: boolean;
+  /** De dónde salen los datos: del torneo, del registro de la app, o ambos. */
+  origen?: "torneo" | "telemetria" | "mixto";
+  /** Texto del badge cuando el origen es el registro de la app. */
+  origenLabel?: string;
 }
 
 function MetaCard({
@@ -190,6 +194,8 @@ function MetaCard({
   detalle,
   explica,
   informativo = false,
+  origen,
+  origenLabel,
 }: MetaProps) {
   const [abierto, setAbierto] = useState(false);
   const sinDatos = valor === null || Number.isNaN(valor);
