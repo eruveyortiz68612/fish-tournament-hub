@@ -48,6 +48,8 @@ const Finanzas = () => {
   const [ingresosPage, setIngresosPage] = useState(1);
   const INGRESOS_PER_PAGE = 20;
   const [expandedEquipos, setExpandedEquipos] = useState<Set<string>>(new Set());
+  const [ingresosFiltro, setIngresosFiltro] = useState<"todos" | "stripe" | "pendiente_deposito">("todos");
+
   const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   
   // Dialog states
@@ -403,9 +405,22 @@ const Finanzas = () => {
     return null;
   };
 
+  const ingresosFiltrados = useMemo(() => {
+    if (ingresosFiltro === "stripe") {
+      return ingresos.filter((i: any) => !!i.stripe_payment_intent_id || !!i.stripe_charge_id);
+    }
+    if (ingresosFiltro === "pendiente_deposito") {
+      return ingresos.filter((i: any) => {
+        const isStripe = !!i.stripe_payment_intent_id || !!i.stripe_charge_id;
+        return isStripe && i.stripe_payout_status !== "paid";
+      });
+    }
+    return ingresos;
+  }, [ingresos, ingresosFiltro]);
+
   const gruposIngresos = useMemo(() => {
     const grupos: Record<string, { key: string; nombre: string; items: any[]; ultimaFecha: number; totalNeto: number }> = {};
-    ingresos.forEach((ingreso: any) => {
+    ingresosFiltrados.forEach((ingreso: any) => {
       const nombre = resolveIngresoEquipo(ingreso);
       const key = nombre ?? OTROS_KEY;
       if (!grupos[key]) {
@@ -416,17 +431,37 @@ const Finanzas = () => {
       if (t > grupos[key].ultimaFecha) grupos[key].ultimaFecha = t;
       grupos[key].totalNeto += Number(ingreso.monto_neto ?? ingreso.monto ?? 0);
     });
+    const rank: Record<string, number> = { failed: 0, canceled: 0, pending: 1, in_transit: 2, paid: 3 };
     return Object.values(grupos)
-      .map((g) => ({
-        ...g,
-        items: [...g.items].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()),
-      }))
+      .map((g) => {
+        const stripeItems = g.items.filter((i: any) => !!i.stripe_payment_intent_id || !!i.stripe_charge_id);
+        const verificados = stripeItems.filter((i: any) => i.stripe_verified).length;
+        let payoutEstado: string | null = null;
+        if (stripeItems.length > 0) {
+          payoutEstado = stripeItems.reduce((peor: string, i: any) => {
+            const st = i.stripe_payout_status || "pending";
+            return rank[st] < rank[peor ?? "pending"] ? st : peor;
+          }, "paid");
+        }
+        const payoutCount = stripeItems.filter(
+          (i: any) => (i.stripe_payout_status || "pending") === payoutEstado
+        ).length;
+        return {
+          ...g,
+          items: [...g.items].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()),
+          stripeCount: stripeItems.length,
+          verificadosCount: verificados,
+          payoutEstado,
+          payoutCount,
+        };
+      })
       .sort((a, b) => {
         if (a.key === OTROS_KEY) return 1;
         if (b.key === OTROS_KEY) return -1;
         return b.ultimaFecha - a.ultimaFecha;
       });
-  }, [ingresos, ingresoEquipoMap]);
+  }, [ingresosFiltrados, ingresoEquipoMap]);
+
 
   const toggleEquipo = (key: string) => {
     setExpandedEquipos((prev) => {
@@ -1140,6 +1175,23 @@ const Finanzas = () => {
                 </div>
               </CardHeader>
               <CardContent>
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {([
+                    { v: "todos", label: "Todos" },
+                    { v: "stripe", label: "Solo tarjeta" },
+                    { v: "pendiente_deposito", label: "Pendientes de depósito" },
+                  ] as const).map((op) => (
+                    <Button
+                      key={op.v}
+                      size="sm"
+                      variant={ingresosFiltro === op.v ? "default" : "outline"}
+                      onClick={() => { setIngresosFiltro(op.v); setIngresosPage(1); }}
+                    >
+                      {op.label}
+                    </Button>
+                  ))}
+                </div>
+
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -1180,7 +1232,35 @@ const Finanzas = () => {
                             <TableCell className="text-right font-semibold text-success">
                               {formatCurrency(grupo.totalNeto)}
                             </TableCell>
-                            <TableCell colSpan={3} />
+                            <TableCell className="text-center">
+                              {grupo.stripeCount === 0 ? (
+                                <Badge variant="outline" className="text-muted-foreground text-xs">Manual</Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className={`text-xs ${grupo.verificadosCount === grupo.stripeCount ? "border-success text-success" : "border-warning text-warning"}`}
+                                >
+                                  Tarjeta {grupo.verificadosCount}/{grupo.stripeCount} verificados
+                                </Badge>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              {grupo.payoutEstado === null ? (
+                                <span className="text-muted-foreground text-xs">—</span>
+                              ) : grupo.payoutEstado === "paid" ? (
+                                <Badge variant="outline" className="border-success text-success text-xs">Depositado ({grupo.payoutCount})</Badge>
+                              ) : grupo.payoutEstado === "in_transit" ? (
+                                <Badge variant="outline" className="border-primary text-primary text-xs">En tránsito ({grupo.payoutCount})</Badge>
+                              ) : grupo.payoutEstado === "failed" || grupo.payoutEstado === "canceled" ? (
+                                <Badge variant="destructive" className="text-xs">
+                                  {grupo.payoutEstado === "failed" ? "Falló" : "Cancelado"} ({grupo.payoutCount})
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="border-warning text-warning text-xs">Pendiente ({grupo.payoutCount})</Badge>
+                              )}
+                            </TableCell>
+                            <TableCell />
+
                           </TableRow>
                           {expanded && grupo.items.map((ingreso) => renderIngresoRow(ingreso))}
                         </Fragment>
