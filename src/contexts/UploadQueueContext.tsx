@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { uploadResumable } from "@/lib/uploadCaptura";
 import { offlineDB, PersistedUploadJob } from "@/lib/offlineDB";
+import { trackError, trackEvent } from "@/lib/telemetry";
 
 export interface CapturaPayload {
   equipo_id: string;
@@ -234,6 +235,13 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
 
             let ok = false;
             const maxAttempts = 3;
+            const inicioSubida = Date.now();
+            const baseTelemetria = {
+              archivo_tipo: qf.type,
+              tamano_mb: Math.round((file.size / (1024 * 1024)) * 10) / 10,
+              extension: (file.name.split(".").pop() || "").toLowerCase(),
+            };
+            trackEvent("upload_inicio", { detalle: baseTelemetria });
             for (let attempt = 1; attempt <= maxAttempts && !ok; attempt++) {
               try {
                 const handle = uploadResumable(fileName, file, {
@@ -252,14 +260,26 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
                       notStarted: true,
                       errorMessage: "El video está tardando en comenzar. Mantén la app abierta; el envío continúa.",
                     }),
-                  onStalled: () => update(id, { stalled: true }),
+                  onStalled: () => {
+                    update(id, { stalled: true });
+                    trackEvent("upload_estancado", { nivel: "warn", detalle: { ...baseTelemetria, intento: attempt } });
+                  },
                 });
                 abortRefs.current[id] = handle.abort;
                 await handle.promise;
                 ok = true;
+                trackEvent("upload_exito", {
+                  detalle: { ...baseTelemetria, intento: attempt },
+                  duracionMs: Date.now() - inicioSubida,
+                });
               } catch (err) {
                 if (cancelledRef.current[id]) return;
                 console.warn(`Fallo subiendo ${file.name} (intento ${attempt})`, err);
+                trackError(attempt < maxAttempts ? "upload_reintento" : "upload_error", err, {
+                  ...baseTelemetria,
+                  intento: attempt,
+                  transcurrido_ms: Date.now() - inicioSubida,
+                });
                 if (attempt < maxAttempts) await new Promise(r => setTimeout(r, 1500 * attempt));
               }
             }

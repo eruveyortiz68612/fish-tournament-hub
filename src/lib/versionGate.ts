@@ -120,6 +120,12 @@ export async function checkForNewVersion(): Promise<boolean> {
   if (!server || server === current) return false;
 
   setStale(true);
+  void import("./telemetry").then(({ trackEvent }) =>
+    trackEvent("version_desactualizada", {
+      nivel: "warn",
+      detalle: { build_local: current, build_servidor: server, ruta_critica: isOnCriticalRoute() },
+    }),
+  );
 
   if (!isOnCriticalRoute()) {
     void applyUpdate();

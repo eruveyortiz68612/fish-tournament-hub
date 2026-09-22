@@ -1,0 +1,576 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { toast } from "sonner";
+import {
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  ClipboardCopy,
+  Download,
+  Loader2,
+  RefreshCw,
+  Target,
+} from "lucide-react";
+import { format } from "date-fns";
+import { es } from "date-fns/locale";
+
+interface Kpis {
+  desde: string;
+  eventos_total: number;
+  errores_total: number;
+  sesiones_total: number;
+  sesiones_con_error: number;
+  usuarios_afectados: number;
+  subidas_ok: number;
+  subidas_primer_intento: number;
+  subidas_fallidas: number;
+  subidas_reintento: number;
+  upload_ms_promedio: number | null;
+  versiones: Record<string, number>;
+  incidentes_nuevos: number;
+  incidentes_revision: number;
+  incidentes_resueltos: number;
+  incidentes_reaparecidos: number;
+  capturas_total: number;
+  capturas_sin_media: number;
+  capturas_rechazadas: number;
+  validacion_min_promedio: number | null;
+  validadas_bajo_30min: number;
+  validadas_total: number;
+}
+
+interface Incidente {
+  id: string;
+  huella: string;
+  tipo: string;
+  nivel: string;
+  titulo: string;
+  pantalla: string | null;
+  mensaje: string | null;
+  detalle_ejemplo: Record<string, unknown> | null;
+  estado: string;
+  ocurrencias: number;
+  usuarios_afectados: number;
+  primera_vez: string;
+  ultima_vez: string;
+  reaparecido: boolean;
+}
+
+interface EventoDetalle {
+  id: string;
+  created_at: string;
+  tipo: string;
+  nivel: string;
+  pantalla: string | null;
+  mensaje: string | null;
+  detalle: Record<string, unknown> | null;
+  app_version: string | null;
+  plataforma: string | null;
+  conexion: string | null;
+  user_agent: string | null;
+  user_id: string | null;
+  equipo_id: string | null;
+}
+
+const ESTADOS: Record<string, { label: string; className: string }> = {
+  NUEVO: { label: "Nuevo", className: "bg-destructive text-destructive-foreground" },
+  EN_REVISION: { label: "En revisión", className: "bg-amber-500 text-white" },
+  RESUELTO: { label: "Resuelto", className: "bg-emerald-600 text-white" },
+  IGNORADO: { label: "Ignorado", className: "bg-muted text-muted-foreground" },
+};
+
+const RANGOS = [
+  { label: "Últimas 24 horas", horas: 24 },
+  { label: "Últimos 7 días", horas: 24 * 7 },
+  { label: "Últimos 30 días", horas: 24 * 30 },
+  { label: "Últimos 90 días", horas: 24 * 90 },
+];
+
+function pct(parte: number, total: number): number | null {
+  if (!total) return null;
+  return Math.round((parte / total) * 1000) / 10;
+}
+
+interface MetaProps {
+  titulo: string;
+  valor: number | null;
+  unidad?: string;
+  meta: number;
+  mayorEsMejor: boolean;
+  detalle?: string;
+}
+
+function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle }: MetaProps) {
+  const sinDatos = valor === null || Number.isNaN(valor);
+  const cumple = sinDatos ? null : mayorEsMejor ? valor! >= meta : valor! <= meta;
+  const color = sinDatos
+    ? "bg-muted"
+    : cumple
+      ? "bg-emerald-500"
+      : "bg-destructive";
+
+  return (
+    <div className="rounded-lg border p-3 flex flex-col gap-1">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-2xl font-bold tabular-nums">
+          {sinDatos ? "—" : `${valor}${unidad}`}
+        </span>
+        <span className={`h-2.5 w-2.5 rounded-full mt-2 ${color}`} />
+      </div>
+      <span className="text-xs font-medium uppercase tracking-wide leading-tight">{titulo}</span>
+      <span className="text-[11px] text-muted-foreground">
+        Meta: {mayorEsMejor ? "≥" : "≤"} {meta}{unidad}
+        {detalle ? ` · ${detalle}` : ""}
+      </span>
+    </div>
+  );
+}
+
+export function AppMonitorPanel() {
+  const [horas, setHoras] = useState(24 * 7);
+  const [kpis, setKpis] = useState<Kpis | null>(null);
+  const [incidentes, setIncidentes] = useState<Incidente[]>([]);
+  const [filtroEstado, setFiltroEstado] = useState<string>("ABIERTOS");
+  const [cargando, setCargando] = useState(false);
+  const [seleccion, setSeleccion] = useState<Incidente | null>(null);
+  const [eventos, setEventos] = useState<EventoDetalle[]>([]);
+  const [reporte, setReporte] = useState("");
+  const [nota, setNota] = useState("");
+  const [guardando, setGuardando] = useState(false);
+
+  const desde = useMemo(
+    () => new Date(Date.now() - horas * 3600 * 1000).toISOString(),
+    [horas],
+  );
+
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    try {
+      const [kpiRes, incRes] = await Promise.all([
+        supabase.rpc("get_app_kpis", { _desde: desde }),
+        supabase
+          .from("app_incidentes")
+          .select("*")
+          .order("ultima_vez", { ascending: false })
+          .limit(200),
+      ]);
+
+      if (kpiRes.error) throw kpiRes.error;
+      if (incRes.error) throw incRes.error;
+
+      setKpis(kpiRes.data as unknown as Kpis);
+      setIncidentes((incRes.data || []) as unknown as Incidente[]);
+    } catch (e) {
+      const err = e as { message?: string };
+      toast.error(err?.message || "No se pudo cargar el monitoreo");
+    } finally {
+      setCargando(false);
+    }
+  }, [desde]);
+
+  useEffect(() => {
+    void cargar();
+  }, [cargar]);
+
+  const incidentesFiltrados = useMemo(() => {
+    if (filtroEstado === "TODOS") return incidentes;
+    if (filtroEstado === "ABIERTOS") return incidentes.filter((i) => i.estado === "NUEVO" || i.estado === "EN_REVISION");
+    return incidentes.filter((i) => i.estado === filtroEstado);
+  }, [incidentes, filtroEstado]);
+
+  const abrirIncidente = async (inc: Incidente) => {
+    setSeleccion(inc);
+    setNota("");
+    setEventos([]);
+    setReporte("");
+    const { data, error } = await supabase
+      .from("app_eventos")
+      .select("*")
+      .eq("incidente_id", inc.id)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) {
+      toast.error("No se pudieron cargar los eventos del incidente");
+      return;
+    }
+    const evs = (data || []) as unknown as EventoDetalle[];
+    setEventos(evs);
+    setReporte(construirReporte(inc, evs));
+  };
+
+  const construirReporte = (inc: Incidente, evs: EventoDetalle[]): string => {
+    const ultimo = evs[0];
+    const versiones = Array.from(new Set(evs.map((e) => e.app_version || "desconocida")));
+    const plataformas = Array.from(new Set(evs.map((e) => e.plataforma || "desconocida")));
+    const conexiones = Array.from(new Set(evs.map((e) => e.conexion || "desconocida")));
+    const equipos = Array.from(new Set(evs.map((e) => e.equipo_id).filter(Boolean)));
+    const usuarios = Array.from(new Set(evs.map((e) => e.user_id).filter(Boolean)));
+
+    return [
+      `# Reporte de incidente — ${inc.titulo}`,
+      "",
+      `- Identificador: ${inc.id}`,
+      `- Huella de agrupación: ${inc.huella}`,
+      `- Tipo de evento: ${inc.tipo}`,
+      `- Nivel: ${inc.nivel}`,
+      `- Estado actual: ${ESTADOS[inc.estado]?.label ?? inc.estado}${inc.reaparecido ? " (reapareció después de darse por resuelto)" : ""}`,
+      `- Pantalla: ${inc.pantalla || "no reportada"}`,
+      `- Primera vez: ${format(new Date(inc.primera_vez), "dd MMM yyyy HH:mm", { locale: es })}`,
+      `- Última vez: ${format(new Date(inc.ultima_vez), "dd MMM yyyy HH:mm", { locale: es })}`,
+      `- Ocurrencias: ${inc.ocurrencias} · Usuarios afectados: ${inc.usuarios_afectados}`,
+      `- Versiones de la app: ${versiones.join(", ") || "n/d"}`,
+      `- Plataformas: ${plataformas.join(", ") || "n/d"}`,
+      `- Conexión: ${conexiones.join(", ") || "n/d"}`,
+      `- Equipos afectados (ids): ${equipos.join(", ") || "n/d"}`,
+      `- Usuarios afectados (ids): ${usuarios.join(", ") || "n/d"}`,
+      "",
+      "## Mensaje de error",
+      "```",
+      inc.mensaje || "(sin mensaje)",
+      "```",
+      "",
+      "## Detalle técnico del último evento",
+      "```json",
+      JSON.stringify(ultimo?.detalle ?? inc.detalle_ejemplo ?? {}, null, 2),
+      "```",
+      "",
+      "## Navegador / dispositivo",
+      "```",
+      ultimo?.user_agent || "n/d",
+      "```",
+      "",
+      "## Últimos eventos de la misma sesión y tipo",
+      ...evs.slice(0, 10).map(
+        (e) =>
+          `- ${format(new Date(e.created_at), "dd MMM HH:mm:ss", { locale: es })} · ${e.tipo} · ${e.pantalla || "-"} · ${e.mensaje || "-"}`,
+      ),
+      "",
+      "## Qué se necesita",
+      "Corregir la causa de esta falla y confirmar que deja de reproducirse.",
+    ].join("\n");
+  };
+
+  const reporteGeneral = (): string => {
+    const abiertos = incidentes.filter((i) => i.estado === "NUEVO" || i.estado === "EN_REVISION");
+    return [
+      `# Reporte general de incidentes — ${format(new Date(), "dd MMM yyyy HH:mm", { locale: es })}`,
+      `Periodo analizado: últimas ${horas} horas`,
+      "",
+      "## Indicadores",
+      `- Eventos registrados: ${kpis?.eventos_total ?? 0}`,
+      `- Errores: ${kpis?.errores_total ?? 0}`,
+      `- Sesiones: ${kpis?.sesiones_total ?? 0} (con error: ${kpis?.sesiones_con_error ?? 0})`,
+      `- Subidas de video exitosas: ${kpis?.subidas_ok ?? 0} · fallidas: ${kpis?.subidas_fallidas ?? 0} · reintentos: ${kpis?.subidas_reintento ?? 0}`,
+      `- Capturas sin video: ${kpis?.capturas_sin_media ?? 0} de ${kpis?.capturas_total ?? 0}`,
+      "",
+      `## Incidentes abiertos (${abiertos.length})`,
+      ...abiertos.map(
+        (i) =>
+          `- [${i.tipo}] ${i.titulo} · ${i.ocurrencias} veces · ${i.usuarios_afectados} usuarios · última vez ${format(new Date(i.ultima_vez), "dd MMM HH:mm", { locale: es })}${i.reaparecido ? " · REAPARECIÓ" : ""}`,
+      ),
+      "",
+      `## Resueltos: ${incidentes.filter((i) => i.estado === "RESUELTO").length}`,
+    ].join("\n");
+  };
+
+  const copiar = async (texto: string) => {
+    try {
+      await navigator.clipboard.writeText(texto);
+      toast.success("Reporte copiado. Pégalo en el chat de Lovable.");
+    } catch {
+      toast.error("No se pudo copiar; descarga el archivo.");
+    }
+  };
+
+  const descargar = (texto: string, nombre: string) => {
+    const blob = new Blob([texto], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nombre;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const cambiarEstado = async (estado: string) => {
+    if (!seleccion) return;
+    setGuardando(true);
+    try {
+      const { data: userData } = await supabase.auth.getUser();
+      const update: Record<string, unknown> = { estado };
+      if (estado === "RESUELTO") {
+        update.resuelto_en = new Date().toISOString();
+        update.resuelto_por = userData.user?.id ?? null;
+        update.reaparecido = false;
+      }
+      const { error } = await supabase.from("app_incidentes").update(update).eq("id", seleccion.id);
+      if (error) throw error;
+
+      await supabase.from("app_incidente_notas").insert({
+        incidente_id: seleccion.id,
+        user_id: userData.user?.id ?? null,
+        nota: nota || null,
+        estado_nuevo: estado,
+      });
+
+      toast.success("Incidente actualizado");
+      setSeleccion({ ...seleccion, estado });
+      setNota("");
+      void cargar();
+    } catch (e) {
+      const err = e as { message?: string };
+      toast.error(err?.message || "No se pudo actualizar");
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const subidasTotal = (kpis?.subidas_ok ?? 0) + (kpis?.subidas_fallidas ?? 0);
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <Activity className="h-5 w-5" />
+              Rendimiento e incidentes de la app
+            </CardTitle>
+            <CardDescription>
+              Metas, fallas detectadas automáticamente y reportes técnicos listos para enviar.
+            </CardDescription>
+          </div>
+          <div className="flex items-center gap-2">
+            <Select value={String(horas)} onValueChange={(v) => setHoras(Number(v))}>
+              <SelectTrigger className="w-[170px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {RANGOS.map((r) => (
+                  <SelectItem key={r.horas} value={String(r.horas)}>
+                    {r.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button variant="outline" size="icon" onClick={() => void cargar()} disabled={cargando}>
+              {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            </Button>
+          </div>
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-6">
+        {/* Tablero de metas */}
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <Target className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold uppercase tracking-wider">Tablero de metas</h3>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <MetaCard
+              titulo="Videos enviados al primer intento"
+              valor={pct(kpis?.subidas_primer_intento ?? 0, kpis?.subidas_ok ?? 0)}
+              meta={90}
+              mayorEsMejor
+              detalle={`${kpis?.subidas_ok ?? 0} envíos`}
+            />
+            <MetaCard
+              titulo="Subidas completadas"
+              valor={pct(kpis?.subidas_ok ?? 0, subidasTotal)}
+              meta={95}
+              mayorEsMejor
+              detalle={`${kpis?.subidas_fallidas ?? 0} fallidas`}
+            />
+            <MetaCard
+              titulo="Tiempo promedio de subida"
+              valor={kpis?.upload_ms_promedio ? Math.round(kpis.upload_ms_promedio / 600) / 100 : null}
+              unidad=" min"
+              meta={3}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Capturas sin video"
+              valor={pct(kpis?.capturas_sin_media ?? 0, kpis?.capturas_total ?? 0)}
+              meta={5}
+              mayorEsMejor={false}
+              detalle={`${kpis?.capturas_sin_media ?? 0} de ${kpis?.capturas_total ?? 0}`}
+            />
+            <MetaCard
+              titulo="Sesiones sin ningún error"
+              valor={pct((kpis?.sesiones_total ?? 0) - (kpis?.sesiones_con_error ?? 0), kpis?.sesiones_total ?? 0)}
+              meta={98}
+              mayorEsMejor
+              detalle={`${kpis?.sesiones_total ?? 0} sesiones`}
+            />
+            <MetaCard
+              titulo="Validadas en menos de 30 min"
+              valor={pct(kpis?.validadas_bajo_30min ?? 0, kpis?.validadas_total ?? 0)}
+              meta={90}
+              mayorEsMejor
+              detalle={`prom. ${kpis?.validacion_min_promedio ?? "—"} min`}
+            />
+            <MetaCard
+              titulo="Capturas rechazadas"
+              valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
+              meta={15}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Errores por sesión"
+              valor={
+                kpis?.sesiones_total
+                  ? Math.round(((kpis.errores_total ?? 0) / kpis.sesiones_total) * 100) / 100
+                  : null
+              }
+              unidad=""
+              meta={0.2}
+              mayorEsMejor={false}
+              detalle={`${kpis?.errores_total ?? 0} errores`}
+            />
+          </div>
+        </div>
+
+        {/* Versiones activas */}
+        {kpis && Object.keys(kpis.versiones || {}).length > 0 && (
+          <div>
+            <h3 className="text-sm font-semibold uppercase tracking-wider mb-2">Versiones activas</h3>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(kpis.versiones).map(([v, c]) => (
+                <Badge key={v} variant="secondary">
+                  {v}: {c} usuarios
+                </Badge>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Incidentes */}
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 className="text-sm font-semibold uppercase tracking-wider flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-destructive" />
+              Incidentes
+            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              {["ABIERTOS", "NUEVO", "EN_REVISION", "RESUELTO", "IGNORADO", "TODOS"].map((e) => (
+                <Button
+                  key={e}
+                  size="sm"
+                  variant={filtroEstado === e ? "default" : "outline"}
+                  onClick={() => setFiltroEstado(e)}
+                >
+                  {e === "ABIERTOS" ? "Abiertos" : e === "TODOS" ? "Todos" : ESTADOS[e]?.label ?? e}
+                </Button>
+              ))}
+              <Button size="sm" variant="secondary" onClick={() => void copiar(reporteGeneral())}>
+                <ClipboardCopy className="h-4 w-4 mr-1" />
+                Reporte general
+              </Button>
+            </div>
+          </div>
+
+          {incidentesFiltrados.length === 0 ? (
+            <div className="text-sm text-muted-foreground border rounded-lg p-6 text-center flex flex-col items-center gap-2">
+              <CheckCircle2 className="h-6 w-6 text-emerald-600" />
+              No hay incidentes en este filtro.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {incidentesFiltrados.map((inc) => (
+                <button
+                  key={inc.id}
+                  onClick={() => void abrirIncidente(inc)}
+                  className="w-full text-left rounded-lg border p-3 hover:bg-muted/50 transition-colors"
+                >
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <Badge className={ESTADOS[inc.estado]?.className}>{ESTADOS[inc.estado]?.label ?? inc.estado}</Badge>
+                    <Badge variant="outline">{inc.tipo}</Badge>
+                    {inc.reaparecido && <Badge variant="destructive">Reapareció</Badge>}
+                    <span className="text-xs text-muted-foreground ml-auto">
+                      {format(new Date(inc.ultima_vez), "dd MMM HH:mm", { locale: es })}
+                    </span>
+                  </div>
+                  <p className="text-sm font-medium break-words">{inc.titulo}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {inc.ocurrencias} veces · {inc.usuarios_afectados} usuarios · {inc.pantalla || "sin pantalla"}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </CardContent>
+
+      <Dialog open={!!seleccion} onOpenChange={(o) => !o && setSeleccion(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="break-words pr-6">{seleccion?.titulo}</DialogTitle>
+            <DialogDescription>
+              {seleccion?.ocurrencias} ocurrencias · {seleccion?.usuarios_afectados} usuarios afectados
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => void copiar(reporte)}>
+                <ClipboardCopy className="h-4 w-4 mr-1" />
+                Copiar reporte técnico
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => descargar(reporte, `incidente_${seleccion?.id.slice(0, 8)}.md`)}
+              >
+                <Download className="h-4 w-4 mr-1" />
+                Descargar
+              </Button>
+            </div>
+
+            <Textarea value={reporte} readOnly rows={16} className="font-mono text-xs" />
+
+            <div className="space-y-2">
+              <Textarea
+                placeholder="Nota de seguimiento (opcional)"
+                value={nota}
+                onChange={(e) => setNota(e.target.value)}
+                rows={2}
+              />
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" disabled={guardando} onClick={() => void cambiarEstado("EN_REVISION")}>
+                  Marcar en revisión
+                </Button>
+                <Button size="sm" disabled={guardando} onClick={() => void cambiarEstado("RESUELTO")}>
+                  Marcar resuelto
+                </Button>
+                <Button size="sm" variant="ghost" disabled={guardando} onClick={() => void cambiarEstado("IGNORADO")}>
+                  Ignorar
+                </Button>
+              </div>
+            </div>
+
+            <div>
+              <h4 className="text-xs font-semibold uppercase tracking-wider mb-2">Últimos eventos</h4>
+              <div className="space-y-1 text-xs text-muted-foreground">
+                {eventos.map((e) => (
+                  <div key={e.id} className="border-b pb-1">
+                    {format(new Date(e.created_at), "dd MMM HH:mm:ss", { locale: es })} · {e.app_version || "n/d"} ·{" "}
+                    {e.plataforma || "n/d"} · {e.conexion || "n/d"}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  );
+}
+
+export default AppMonitorPanel;
