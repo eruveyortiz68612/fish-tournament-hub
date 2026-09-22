@@ -178,6 +178,10 @@ interface MetaProps {
   explica?: Explicacion;
   /** Sin semáforo: el indicador sólo informa, no hay meta que cumplir. */
   informativo?: boolean;
+  /** De dónde salen los datos: del torneo, del registro de la app, o ambos. */
+  origen?: "torneo" | "telemetria" | "mixto";
+  /** Texto del badge cuando el origen es el registro de la app. */
+  origenLabel?: string;
 }
 
 function MetaCard({
@@ -190,6 +194,8 @@ function MetaCard({
   detalle,
   explica,
   informativo = false,
+  origen,
+  origenLabel,
 }: MetaProps) {
   const [abierto, setAbierto] = useState(false);
   const sinDatos = valor === null || Number.isNaN(valor);
@@ -251,6 +257,21 @@ function MetaCard({
       ? `Verde: ${meta}${unidad} o más. Amarillo: entre ${umbralAlertaTxt}${unidad} y ${meta}${unidad}. Rojo: menos de ${umbralAlertaTxt}${unidad}.`
       : `Verde: ${meta}${unidad} o menos. Amarillo: entre ${meta}${unidad} y ${umbralAlertaTxt}${unidad}. Rojo: más de ${umbralAlertaTxt}${unidad}.`;
 
+  const origenTexto =
+    origen === "torneo"
+      ? "Torneo"
+      : origen === "mixto"
+        ? "Mixto"
+        : origen === "telemetria"
+          ? origenLabel || "Registro de la app"
+          : null;
+  const origenClase =
+    origen === "torneo"
+      ? "border-primary/40 text-primary"
+      : origen === "mixto"
+        ? "border-muted-foreground/40 text-muted-foreground"
+        : "border-amber-500/40 text-amber-600 dark:text-amber-500";
+
   return (
     <>
       <button
@@ -272,6 +293,13 @@ function MetaCard({
           {etiqueta ? ` · ${etiqueta}` : ""}
           {detalle ? ` · ${detalle}` : ""}
         </span>
+        {origenTexto && (
+          <span
+            className={`mt-1 self-start rounded-full border px-2 py-0.5 text-[10px] leading-none ${origenClase}`}
+          >
+            {origenTexto}
+          </span>
+        )}
       </button>
 
       {explica && (
@@ -306,6 +334,13 @@ function MetaCard({
               )}
               <div>
                 <p className="font-medium mb-1">De dónde salen los datos</p>
+                {origenTexto && (
+                  <p className="mb-1">
+                    <span className={`rounded-full border px-2 py-0.5 text-[11px] ${origenClase}`}>
+                      {origenTexto}
+                    </span>
+                  </p>
+                )}
                 <p className="text-muted-foreground">{explica.fuente}</p>
               </div>
               <div className="rounded-lg bg-muted/50 p-3 space-y-1">
@@ -353,6 +388,7 @@ export function AppMonitorPanel() {
   const [reporte, setReporte] = useState("");
   const [nota, setNota] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [telemetriaDesde, setTelemetriaDesde] = useState<string | null>(null);
 
   const desde = useMemo(
     () => new Date(Date.now() - horas * 3600 * 1000).toISOString(),
@@ -362,13 +398,19 @@ export function AppMonitorPanel() {
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      const [kpiRes, incRes] = await Promise.all([
+      const [kpiRes, incRes, primerEvento] = await Promise.all([
         supabase.rpc("get_app_kpis", { _desde: desde }),
         supabase
           .from("app_incidentes")
           .select("*")
           .order("ultima_vez", { ascending: false })
           .limit(200),
+        supabase
+          .from("app_eventos")
+          .select("created_at")
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle(),
       ]);
 
       if (kpiRes.error) throw kpiRes.error;
@@ -376,6 +418,7 @@ export function AppMonitorPanel() {
 
       setKpis(kpiRes.data as unknown as Kpis);
       setIncidentes((incRes.data || []) as unknown as Incidente[]);
+      setTelemetriaDesde(primerEvento.data?.created_at ?? null);
     } catch (e) {
       const err = e as { message?: string };
       toast.error(err?.message || "No se pudo cargar el monitoreo");
@@ -640,7 +683,15 @@ export function AppMonitorPanel() {
   const subidasTotal = (kpis?.subidas_ok ?? 0) + (kpis?.subidas_fallidas ?? 0);
 
   const rangoLabel = (RANGOS.find((r) => r.horas === horas)?.label || "").toLowerCase();
-  const periodoTexto = `Se mide desde los teléfonos de quienes usaron la app en el periodo elegido arriba (${rangoLabel}). No depende del torneo.`;
+  const telemetriaFecha = telemetriaDesde
+    ? new Date(telemetriaDesde).toLocaleDateString("es-MX", { day: "numeric", month: "short" })
+    : null;
+  const origenLabel = telemetriaFecha ? `Desde el ${telemetriaFecha}` : "Registro de la app";
+  const periodoTexto = `Se mide desde los teléfonos de quienes usaron la app en el periodo elegido arriba (${rangoLabel}). No depende del torneo${
+    telemetriaFecha
+      ? ` y sólo existe desde el ${telemetriaFecha}, cuando se instaló el registro de la app: no cubre los días del torneo.`
+      : "."
+  }`;
   const torneoTexto = `Sale de la base de datos del torneo${kpis?.torneo_nombre ? ` "${kpis.torneo_nombre}"` : " activo"}, con todas sus fechas completas. No incluye torneos de prueba ni torneos anteriores, y no depende del rango de fechas elegido arriba.`;
 
   return (
@@ -696,6 +747,8 @@ export function AppMonitorPanel() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <MetaCard
               titulo="Videos enviados al primer intento"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={pct(kpis?.subidas_primer_intento ?? 0, kpis?.subidas_ok ?? 0)}
               meta={90}
               mayorEsMejor
@@ -710,6 +763,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Subidas completadas"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={pct(kpis?.subidas_ok ?? 0, subidasTotal)}
               meta={95}
               mayorEsMejor
@@ -723,6 +778,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Tiempo promedio de subida"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={kpis?.upload_ms_promedio ? Math.round(kpis.upload_ms_promedio / 600) / 100 : null}
               unidad=" min"
               meta={3}
@@ -736,6 +793,7 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Liberaciones sin video"
+              origen="torneo"
               valor={pct(kpis?.capturas_sin_media ?? 0, kpis?.capturas_total_liberacion ?? 0)}
               meta={5}
               mayorEsMejor={false}
@@ -751,6 +809,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Sesiones sin ningún error"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={pct((kpis?.sesiones_total ?? 0) - (kpis?.sesiones_con_error ?? 0), kpis?.sesiones_total ?? 0)}
               meta={98}
               mayorEsMejor
@@ -764,6 +824,7 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Validadas en menos de 30 min"
+              origen="torneo"
               valor={pct(kpis?.validadas_bajo_30min ?? 0, kpis?.validadas_total ?? 0)}
               meta={90}
               mayorEsMejor
@@ -779,6 +840,7 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Liberaciones que subió el juez"
+              origen="torneo"
               valor={pct(kpis?.capturas_juez ?? 0, kpis?.capturas_juez_base ?? 0)}
               meta={10}
               metaAlerta={25}
@@ -797,6 +859,8 @@ export function AppMonitorPanel() {
 
             <MetaCard
               titulo="Errores por sesión"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={
                 kpis?.sesiones_total
                   ? Math.round(((kpis.errores_total ?? 0) / kpis.sesiones_total) * 100) / 100
@@ -822,9 +886,16 @@ export function AppMonitorPanel() {
             <Gauge className="h-4 w-4 text-primary" />
             <h3 className="text-sm font-semibold uppercase tracking-wider">Desempeño técnico</h3>
           </div>
+          <p className="text-xs text-muted-foreground mb-3">
+            {telemetriaFecha
+              ? `Todo este bloque se empezó a medir el ${telemetriaFecha}, cuando se instaló el registro de la app: no cubre los días del torneo.`
+              : "Este bloque se mide desde el registro de la app, no desde los datos del torneo."}
+          </p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <MetaCard
               titulo="Apertura de la app"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={kpis?.carga_inicial_p50 ? Math.round(kpis.carga_inicial_p50 / 100) / 10 : null}
               unidad=" s"
               meta={3}
@@ -839,6 +910,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Respuesta del servidor"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={kpis?.api_ms_p50 ? Math.round(kpis.api_ms_p50 / 100) / 10 : null}
               unidad=" s"
               meta={2}
@@ -853,6 +926,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Operaciones con falla"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={pct(kpis?.api_error ?? 0, kpis?.api_total ?? 0)}
               meta={1}
               mayorEsMejor={false}
@@ -866,6 +941,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Teléfonos en la versión nueva"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={pct(kpis?.usuarios_version_actual ?? 0, kpis?.usuarios_activos ?? 0)}
               meta={95}
               mayorEsMejor
@@ -879,6 +956,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Sesiones sin pantalla rota"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={pct((kpis?.sesiones_total ?? 0) - (kpis?.sesiones_con_pantalla_rota ?? 0), kpis?.sesiones_total ?? 0)}
               meta={99}
               mayorEsMejor
@@ -891,6 +970,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Pérdidas de señal"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={kpis?.perdidas_senal ?? 0}
               unidad=""
               meta={20}
@@ -903,6 +984,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Avisos de versión vieja"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={kpis?.avisos_version_vieja ?? 0}
               unidad=""
               meta={5}
@@ -915,6 +998,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Uso con la app instalada"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={pct(kpis?.sesiones_instalada ?? 0, (kpis?.sesiones_instalada ?? 0) + (kpis?.sesiones_navegador ?? 0))}
               meta={50}
               mayorEsMejor
@@ -947,6 +1032,8 @@ export function AppMonitorPanel() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <MetaCard
               titulo="Intentos de pago con falla"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={pct(kpis?.pagos_error ?? 0, kpis?.pagos_intento ?? 0)}
               meta={5}
               mayorEsMejor={false}
@@ -961,6 +1048,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Fallas registradas en dinero"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={kpis?.errores_por_area?.dinero ?? 0}
               unidad=""
               meta={0}
@@ -973,6 +1062,7 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Incidentes abiertos de dinero"
+              origen="mixto"
               valor={kpis?.incidentes_por_area?.dinero ?? 0}
               unidad=""
               meta={0}
@@ -985,6 +1075,7 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Incidentes abiertos de inscripción"
+              origen="mixto"
               valor={kpis?.incidentes_por_area?.inscripcion ?? 0}
               unidad=""
               meta={0}
@@ -1007,6 +1098,8 @@ export function AppMonitorPanel() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <MetaCard
               titulo="Inscripciones terminadas"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={pct(kpis?.inscripcion_exito ?? 0, kpis?.inscripcion_inicio ?? 0)}
               meta={70}
               mayorEsMejor
@@ -1020,6 +1113,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Fallas al inscribirse"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={kpis?.inscripcion_error ?? 0}
               unidad=""
               meta={0}
@@ -1032,6 +1127,8 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Fallas al registrar captura"
+              origen="telemetria"
+              origenLabel={origenLabel}
               valor={kpis?.errores_por_area?.captura ?? 0}
               unidad=""
               meta={0}
@@ -1044,6 +1141,7 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Rechazos por falla o duplicado"
+              origen="torneo"
               valor={pct(kpis?.capturas_rechazadas_app ?? 0, kpis?.capturas_total ?? 0)}
               meta={5}
               metaAlerta={10}
@@ -1061,6 +1159,7 @@ export function AppMonitorPanel() {
             />
             <MetaCard
               titulo="Rechazos por reglamento"
+              origen="torneo"
               valor={pct(kpis?.capturas_rechazadas_reglamento ?? 0, kpis?.capturas_total ?? 0)}
               meta={0}
               mayorEsMejor={false}
