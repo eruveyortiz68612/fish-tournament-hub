@@ -159,38 +159,104 @@ interface MetaProps {
   unidad?: string;
   meta: number;
   mayorEsMejor: boolean;
+  /** Umbral intermedio (amarillo). Por omisión: meta × 0.8 o meta × 2. */
+  metaAlerta?: number;
   detalle?: string;
   explica?: Explicacion;
+  /** Sin semáforo: el indicador sólo informa, no hay meta que cumplir. */
+  informativo?: boolean;
 }
 
-function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, explica }: MetaProps) {
+function MetaCard({
+  titulo,
+  valor,
+  unidad = "%",
+  meta,
+  mayorEsMejor,
+  metaAlerta,
+  detalle,
+  explica,
+  informativo = false,
+}: MetaProps) {
   const [abierto, setAbierto] = useState(false);
   const sinDatos = valor === null || Number.isNaN(valor);
-  const cumple = sinDatos ? null : mayorEsMejor ? valor! >= meta : valor! <= meta;
-  const color = sinDatos
-    ? "bg-muted"
-    : cumple
+  const umbralAlerta = metaAlerta ?? (mayorEsMejor ? meta * 0.8 : meta === 0 ? 1 : meta * 2);
+  const umbralAlertaTxt = Math.round(umbralAlerta * 100) / 100;
+
+  const estado: "ok" | "alerta" | "falla" | null = sinDatos
+    ? null
+    : informativo
+      ? null
+      : mayorEsMejor
+        ? valor! >= meta
+          ? "ok"
+          : valor! >= umbralAlerta
+            ? "alerta"
+            : "falla"
+        : valor! <= meta
+          ? "ok"
+          : valor! <= umbralAlerta
+            ? "alerta"
+            : "falla";
+
+  const color =
+    estado === "ok"
       ? "bg-emerald-500"
-      : "bg-destructive";
+      : estado === "alerta"
+        ? "bg-amber-500"
+        : estado === "falla"
+          ? "bg-destructive"
+          : "bg-muted";
+  const textoColor =
+    estado === "ok"
+      ? "text-emerald-500"
+      : estado === "alerta"
+        ? "text-amber-500"
+        : estado === "falla"
+          ? "text-destructive"
+          : "";
+  const bordeColor =
+    estado === "ok"
+      ? "border-emerald-500/40"
+      : estado === "alerta"
+        ? "border-amber-500/50"
+        : estado === "falla"
+          ? "border-destructive/50"
+          : "";
+  const etiqueta =
+    estado === "ok"
+      ? "Bien"
+      : estado === "alerta"
+        ? "Atención"
+        : estado === "falla"
+          ? "Fuera de meta"
+          : null;
+
+  const rangos = informativo
+    ? null
+    : mayorEsMejor
+      ? `Verde: ${meta}${unidad} o más. Amarillo: entre ${umbralAlertaTxt}${unidad} y ${meta}${unidad}. Rojo: menos de ${umbralAlertaTxt}${unidad}.`
+      : `Verde: ${meta}${unidad} o menos. Amarillo: entre ${meta}${unidad} y ${umbralAlertaTxt}${unidad}. Rojo: más de ${umbralAlertaTxt}${unidad}.`;
 
   return (
     <>
       <button
         type="button"
         onClick={() => explica && setAbierto(true)}
-        className={`rounded-lg border p-3 flex flex-col gap-1 text-left w-full ${
+        className={`rounded-lg border p-3 flex flex-col gap-1 text-left w-full ${bordeColor} ${
           explica ? "hover:border-primary hover:bg-muted/40 transition-colors" : "cursor-default"
         }`}
       >
         <div className="flex items-start justify-between gap-2 w-full">
-          <span className="text-2xl font-bold tabular-nums">
+          <span className={`text-2xl font-bold tabular-nums ${textoColor}`}>
             {sinDatos ? "—" : `${valor}${unidad}`}
           </span>
-          <span className={`h-2.5 w-2.5 rounded-full mt-2 ${color}`} />
+          {!informativo && <span className={`h-2.5 w-2.5 rounded-full mt-2 ${color}`} />}
         </div>
         <span className="text-xs font-medium uppercase tracking-wide leading-tight">{titulo}</span>
         <span className="text-[11px] text-muted-foreground">
-          Meta: {mayorEsMejor ? "≥" : "≤"} {meta}{unidad}
+          {informativo ? "Informativo" : `Meta: ${mayorEsMejor ? "≥" : "≤"} ${meta}${unidad}`}
+          {etiqueta ? ` · ${etiqueta}` : ""}
           {detalle ? ` · ${detalle}` : ""}
         </span>
       </button>
@@ -205,7 +271,7 @@ function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, ex
             <div className="space-y-3 text-sm">
               <div className="rounded-lg border p-3 flex items-center justify-between">
                 <span className="text-muted-foreground">Resultado actual</span>
-                <span className="text-xl font-bold tabular-nums">
+                <span className={`text-xl font-bold tabular-nums ${textoColor}`}>
                   {sinDatos ? "sin datos" : `${valor}${unidad}`}
                 </span>
               </div>
@@ -229,15 +295,25 @@ function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, ex
                 <p className="font-medium mb-1">De dónde salen los datos</p>
                 <p className="text-muted-foreground">{explica.fuente}</p>
               </div>
-              <div className="rounded-lg bg-muted/50 p-3">
-                <p>
-                  Meta: {mayorEsMejor ? "mínimo" : "máximo"} {meta}{unidad}.{" "}
-                  {sinDatos
-                    ? "Todavía no hay datos suficientes."
-                    : cumple
-                      ? "La meta se está cumpliendo."
-                      : "La meta no se está cumpliendo."}
-                </p>
+              <div className="rounded-lg bg-muted/50 p-3 space-y-1">
+                {informativo ? (
+                  <p>Este indicador es informativo: no tiene meta ni semáforo.</p>
+                ) : (
+                  <>
+                    <p>
+                      Meta: {mayorEsMejor ? "mínimo" : "máximo"} {meta}
+                      {unidad}.{" "}
+                      {sinDatos
+                        ? "Todavía no hay datos suficientes."
+                        : estado === "ok"
+                          ? "La meta se está cumpliendo."
+                          : estado === "alerta"
+                            ? "Está cerca de la meta, conviene vigilarlo."
+                            : "Está claramente fuera de la meta."}
+                    </p>
+                    <p className="text-muted-foreground">{rangos}</p>
+                  </>
+                )}
               </div>
             </div>
           </DialogContent>
@@ -246,6 +322,7 @@ function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, ex
     </>
   );
 }
+
 
 export function AppMonitorPanel() {
   const [horas, setHoras] = useState(24 * 7);
