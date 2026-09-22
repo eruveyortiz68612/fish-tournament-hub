@@ -777,17 +777,23 @@ export function AppMonitorPanel() {
               }}
             />
             <MetaCard
-              titulo="Capturas rechazadas"
-              valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
-              meta={15}
+              titulo="Liberaciones que subió el juez"
+              valor={pct(kpis?.capturas_juez ?? 0, kpis?.capturas_juez_base ?? 0)}
+              meta={10}
+              metaAlerta={25}
               mayorEsMejor={false}
+              detalle={`${kpis?.capturas_juez ?? 0} de ${kpis?.capturas_juez_base ?? 0}`}
               explica={{
-                que: "Qué proporción de las capturas del torneo terminó rechazada por el juez.",
-                formula: "Capturas rechazadas ÷ total de capturas del torneo (liberaciones y pesajes).",
-                numeros: `${kpis?.capturas_rechazadas ?? 0} de ${kpis?.capturas_total ?? 0}.`,
+                que: "De las liberaciones autorizadas, cuántas tuvo que subir el juez porque el equipo no pudo hacerlo desde su teléfono.",
+                formula:
+                  "Liberaciones autorizadas cuyo video fue subido por la cuenta del juez ÷ liberaciones autorizadas del torneo.",
+                numeros: `${kpis?.capturas_juez ?? 0} subidas por el juez de ${kpis?.capturas_juez_base ?? 0} liberaciones autorizadas.`,
+                excluye:
+                  "No cuentan los pesajes ni las liberaciones rechazadas. Se identifica por la cuenta que subió el archivo.",
                 fuente: torneoTexto,
               }}
             />
+
             <MetaCard
               titulo="Errores por sesión"
               valor={
