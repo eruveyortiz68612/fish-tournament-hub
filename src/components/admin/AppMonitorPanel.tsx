@@ -852,6 +852,13 @@ export function AppMonitorPanel() {
               meta={5}
               mayorEsMejor={false}
               detalle={`${kpis?.pagos_intento ?? 0} intentos`}
+              explica={{
+                que: "De cada vez que alguien intentó pagar, en cuántas se cayó el proceso.",
+                formula: "Intentos de pago con error ÷ intentos de pago.",
+                numeros: `${kpis?.pagos_error ?? 0} con falla de ${kpis?.pagos_intento ?? 0} intentos.`,
+                excluye: "Un pago que el usuario abandona sin error no cuenta como falla.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Fallas registradas en dinero"
@@ -859,6 +866,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas fallas ocurrieron en pagos, comprobantes, reembolsos o transferencias.",
+                formula: "Conteo de errores marcados como del área de dinero.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Incidentes abiertos de dinero"
@@ -866,6 +878,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Problemas de dinero agrupados que siguen sin resolverse.",
+                formula: "Conteo de incidentes del área de dinero en estado Nuevo o En revisión.",
+                fuente: "Lista de incidentes de abajo. No depende del rango de fechas: cuenta todo lo que sigue abierto.",
+              }}
             />
             <MetaCard
               titulo="Incidentes abiertos de inscripción"
@@ -873,6 +890,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Problemas de inscripción agrupados que siguen sin resolverse.",
+                formula: "Conteo de incidentes del área de inscripción en estado Nuevo o En revisión.",
+                fuente: "Lista de incidentes de abajo. No depende del rango de fechas: cuenta todo lo que sigue abierto.",
+              }}
             />
           </div>
         </div>
