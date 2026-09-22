@@ -48,6 +48,19 @@ interface Kpis {
   capturas_sin_media_rechazadas?: number;
   capturas_sin_media_validas?: number;
   capturas_rechazadas: number;
+  capturas_rechazadas_app?: number;
+  capturas_rechazadas_reglamento?: number;
+  capturas_juez?: number;
+  capturas_juez_base?: number;
+  usuarios_desactualizados?: {
+    user_id: string;
+    nombre: string;
+    email: string | null;
+    telefono: string | null;
+    equipo: string | null;
+    version: string | null;
+    ultima_vez: string;
+  }[];
   torneo_nombre?: string | null;
   validacion_min_promedio: number | null;
   validadas_bajo_30min: number;
@@ -159,38 +172,104 @@ interface MetaProps {
   unidad?: string;
   meta: number;
   mayorEsMejor: boolean;
+  /** Umbral intermedio (amarillo). Por omisión: meta × 0.8 o meta × 2. */
+  metaAlerta?: number;
   detalle?: string;
   explica?: Explicacion;
+  /** Sin semáforo: el indicador sólo informa, no hay meta que cumplir. */
+  informativo?: boolean;
 }
 
-function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, explica }: MetaProps) {
+function MetaCard({
+  titulo,
+  valor,
+  unidad = "%",
+  meta,
+  mayorEsMejor,
+  metaAlerta,
+  detalle,
+  explica,
+  informativo = false,
+}: MetaProps) {
   const [abierto, setAbierto] = useState(false);
   const sinDatos = valor === null || Number.isNaN(valor);
-  const cumple = sinDatos ? null : mayorEsMejor ? valor! >= meta : valor! <= meta;
-  const color = sinDatos
-    ? "bg-muted"
-    : cumple
+  const umbralAlerta = metaAlerta ?? (mayorEsMejor ? meta * 0.8 : meta === 0 ? 1 : meta * 2);
+  const umbralAlertaTxt = Math.round(umbralAlerta * 100) / 100;
+
+  const estado: "ok" | "alerta" | "falla" | null = sinDatos
+    ? null
+    : informativo
+      ? null
+      : mayorEsMejor
+        ? valor! >= meta
+          ? "ok"
+          : valor! >= umbralAlerta
+            ? "alerta"
+            : "falla"
+        : valor! <= meta
+          ? "ok"
+          : valor! <= umbralAlerta
+            ? "alerta"
+            : "falla";
+
+  const color =
+    estado === "ok"
       ? "bg-emerald-500"
-      : "bg-destructive";
+      : estado === "alerta"
+        ? "bg-amber-500"
+        : estado === "falla"
+          ? "bg-destructive"
+          : "bg-muted";
+  const textoColor =
+    estado === "ok"
+      ? "text-emerald-500"
+      : estado === "alerta"
+        ? "text-amber-500"
+        : estado === "falla"
+          ? "text-destructive"
+          : "";
+  const bordeColor =
+    estado === "ok"
+      ? "border-emerald-500/40"
+      : estado === "alerta"
+        ? "border-amber-500/50"
+        : estado === "falla"
+          ? "border-destructive/50"
+          : "";
+  const etiqueta =
+    estado === "ok"
+      ? "Bien"
+      : estado === "alerta"
+        ? "Atención"
+        : estado === "falla"
+          ? "Fuera de meta"
+          : null;
+
+  const rangos = informativo
+    ? null
+    : mayorEsMejor
+      ? `Verde: ${meta}${unidad} o más. Amarillo: entre ${umbralAlertaTxt}${unidad} y ${meta}${unidad}. Rojo: menos de ${umbralAlertaTxt}${unidad}.`
+      : `Verde: ${meta}${unidad} o menos. Amarillo: entre ${meta}${unidad} y ${umbralAlertaTxt}${unidad}. Rojo: más de ${umbralAlertaTxt}${unidad}.`;
 
   return (
     <>
       <button
         type="button"
         onClick={() => explica && setAbierto(true)}
-        className={`rounded-lg border p-3 flex flex-col gap-1 text-left w-full ${
+        className={`rounded-lg border p-3 flex flex-col gap-1 text-left w-full ${bordeColor} ${
           explica ? "hover:border-primary hover:bg-muted/40 transition-colors" : "cursor-default"
         }`}
       >
         <div className="flex items-start justify-between gap-2 w-full">
-          <span className="text-2xl font-bold tabular-nums">
+          <span className={`text-2xl font-bold tabular-nums ${textoColor}`}>
             {sinDatos ? "—" : `${valor}${unidad}`}
           </span>
-          <span className={`h-2.5 w-2.5 rounded-full mt-2 ${color}`} />
+          {!informativo && <span className={`h-2.5 w-2.5 rounded-full mt-2 ${color}`} />}
         </div>
         <span className="text-xs font-medium uppercase tracking-wide leading-tight">{titulo}</span>
         <span className="text-[11px] text-muted-foreground">
-          Meta: {mayorEsMejor ? "≥" : "≤"} {meta}{unidad}
+          {informativo ? "Informativo" : `Meta: ${mayorEsMejor ? "≥" : "≤"} ${meta}${unidad}`}
+          {etiqueta ? ` · ${etiqueta}` : ""}
           {detalle ? ` · ${detalle}` : ""}
         </span>
       </button>
@@ -205,7 +284,7 @@ function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, ex
             <div className="space-y-3 text-sm">
               <div className="rounded-lg border p-3 flex items-center justify-between">
                 <span className="text-muted-foreground">Resultado actual</span>
-                <span className="text-xl font-bold tabular-nums">
+                <span className={`text-xl font-bold tabular-nums ${textoColor}`}>
                   {sinDatos ? "sin datos" : `${valor}${unidad}`}
                 </span>
               </div>
@@ -229,15 +308,25 @@ function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, ex
                 <p className="font-medium mb-1">De dónde salen los datos</p>
                 <p className="text-muted-foreground">{explica.fuente}</p>
               </div>
-              <div className="rounded-lg bg-muted/50 p-3">
-                <p>
-                  Meta: {mayorEsMejor ? "mínimo" : "máximo"} {meta}{unidad}.{" "}
-                  {sinDatos
-                    ? "Todavía no hay datos suficientes."
-                    : cumple
-                      ? "La meta se está cumpliendo."
-                      : "La meta no se está cumpliendo."}
-                </p>
+              <div className="rounded-lg bg-muted/50 p-3 space-y-1">
+                {informativo ? (
+                  <p>Este indicador es informativo: no tiene meta ni semáforo.</p>
+                ) : (
+                  <>
+                    <p>
+                      Meta: {mayorEsMejor ? "mínimo" : "máximo"} {meta}
+                      {unidad}.{" "}
+                      {sinDatos
+                        ? "Todavía no hay datos suficientes."
+                        : estado === "ok"
+                          ? "La meta se está cumpliendo."
+                          : estado === "alerta"
+                            ? "Está cerca de la meta, conviene vigilarlo."
+                            : "Está claramente fuera de la meta."}
+                    </p>
+                    <p className="text-muted-foreground">{rangos}</p>
+                  </>
+                )}
               </div>
             </div>
           </DialogContent>
@@ -247,12 +336,14 @@ function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, ex
   );
 }
 
+
 export function AppMonitorPanel() {
   const [horas, setHoras] = useState(24 * 7);
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [incidentes, setIncidentes] = useState<Incidente[]>([]);
   const [filtroEstado, setFiltroEstado] = useState<string>("ABIERTOS");
   const [filtroArea, setFiltroArea] = useState<string>("TODAS");
+  const [verDesactualizados, setVerDesactualizados] = useState(false);
   const [analizando, setAnalizando] = useState(false);
   const [reporteTorneo, setReporteTorneo] = useState<string | null>(null);
   const [generandoReporte, setGenerandoReporte] = useState(false);
@@ -687,17 +778,23 @@ export function AppMonitorPanel() {
               }}
             />
             <MetaCard
-              titulo="Capturas rechazadas"
-              valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
-              meta={15}
+              titulo="Liberaciones que subió el juez"
+              valor={pct(kpis?.capturas_juez ?? 0, kpis?.capturas_juez_base ?? 0)}
+              meta={10}
+              metaAlerta={25}
               mayorEsMejor={false}
+              detalle={`${kpis?.capturas_juez ?? 0} de ${kpis?.capturas_juez_base ?? 0}`}
               explica={{
-                que: "Qué proporción de las capturas del torneo terminó rechazada por el juez.",
-                formula: "Capturas rechazadas ÷ total de capturas del torneo (liberaciones y pesajes).",
-                numeros: `${kpis?.capturas_rechazadas ?? 0} de ${kpis?.capturas_total ?? 0}.`,
+                que: "De las liberaciones autorizadas, cuántas tuvo que subir el juez porque el equipo no pudo hacerlo desde su teléfono.",
+                formula:
+                  "Liberaciones autorizadas cuyo video fue subido por la cuenta del juez ÷ liberaciones autorizadas del torneo.",
+                numeros: `${kpis?.capturas_juez ?? 0} subidas por el juez de ${kpis?.capturas_juez_base ?? 0} liberaciones autorizadas.`,
+                excluye:
+                  "No cuentan los pesajes ni las liberaciones rechazadas. Se identifica por la cuenta que subió el archivo.",
                 fuente: torneoTexto,
               }}
             />
+
             <MetaCard
               titulo="Errores por sesión"
               valor={
@@ -946,14 +1043,34 @@ export function AppMonitorPanel() {
               }}
             />
             <MetaCard
-              titulo="Capturas rechazadas"
-              valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
-              meta={15}
+              titulo="Rechazos por falla o duplicado"
+              valor={pct(kpis?.capturas_rechazadas_app ?? 0, kpis?.capturas_total ?? 0)}
+              meta={5}
+              metaAlerta={10}
               mayorEsMejor={false}
+              detalle={`${kpis?.capturas_rechazadas_app ?? 0} de ${kpis?.capturas_total ?? 0}`}
               explica={{
-                que: "Qué proporción de las capturas del torneo terminó rechazada por el juez.",
-                formula: "Capturas rechazadas ÷ total de capturas del torneo (liberaciones y pesajes).",
-                numeros: `${kpis?.capturas_rechazadas ?? 0} de ${kpis?.capturas_total ?? 0}.`,
+                que: "Capturas que el juez rechazó porque el aviso se envió repetido o porque la app no dejó subir el video.",
+                formula:
+                  "Rechazos cuyo motivo habla de aviso duplicado, video ya validado o video que no se pudo subir ÷ total de capturas del torneo.",
+                numeros: `${kpis?.capturas_rechazadas_app ?? 0} de ${kpis?.capturas_total ?? 0} capturas.`,
+                excluye:
+                  "No cuentan los rechazos por reglamento (no presentarse a báscula, falta el objeto del día, especie no visible, talla menor): no son falla de la app.",
+                fuente: torneoTexto,
+              }}
+            />
+            <MetaCard
+              titulo="Rechazos por reglamento"
+              valor={pct(kpis?.capturas_rechazadas_reglamento ?? 0, kpis?.capturas_total ?? 0)}
+              meta={0}
+              mayorEsMejor={false}
+              informativo
+              detalle={`${kpis?.capturas_rechazadas_reglamento ?? 0} de ${kpis?.capturas_total ?? 0}`}
+              explica={{
+                que: "Capturas rechazadas por no cumplir el reglamento del torneo.",
+                formula:
+                  "Rechazos que no son por duplicado ni por falla al subir ÷ total de capturas del torneo.",
+                numeros: `${kpis?.capturas_rechazadas_reglamento ?? 0} de ${kpis?.capturas_total ?? 0} capturas · ${kpis?.capturas_rechazadas ?? 0} rechazos en total.`,
                 fuente: torneoTexto,
               }}
             />
@@ -963,16 +1080,71 @@ export function AppMonitorPanel() {
         {/* Versiones activas */}
         {kpis && Object.keys(kpis.versiones || {}).length > 0 && (
           <div>
-            <h3 className="text-sm font-semibold uppercase tracking-wider mb-2">Versiones activas</h3>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <h3 className="text-sm font-semibold uppercase tracking-wider">Versiones activas</h3>
+              {(kpis.usuarios_desactualizados?.length ?? 0) > 0 && (
+                <Button size="sm" variant="outline" onClick={() => setVerDesactualizados(true)}>
+                  Ver quién tiene versión vieja ({kpis.usuarios_desactualizados!.length})
+                </Button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-2">
               {Object.entries(kpis.versiones).map(([v, c]) => (
-                <Badge key={v} variant="secondary">
+                <Badge key={v} variant={v === kpis.version_actual ? "default" : "secondary"}>
                   {v}: {c} usuarios
                 </Badge>
               ))}
             </div>
           </div>
         )}
+
+        <Dialog open={verDesactualizados} onOpenChange={setVerDesactualizados}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Usuarios con versión vieja</DialogTitle>
+              <DialogDescription>
+                Personas que usaron la app en el periodo elegido y no traen la versión más nueva.
+                Pídeles que abran la app y toquen "Actualizar ahora".
+              </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-[50vh] overflow-y-auto space-y-2">
+              {(kpis?.usuarios_desactualizados || []).map((u) => (
+                <div key={u.user_id} className="rounded-lg border p-3 text-sm">
+                  <p className="font-medium">
+                    {u.nombre}
+                    {u.equipo ? ` · ${u.equipo}` : ""}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {[u.telefono, u.email].filter(Boolean).join(" · ") || "Sin contacto registrado"}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Última vez: {format(new Date(u.ultima_vez), "d MMM HH:mm", { locale: es })}
+                  </p>
+                </div>
+              ))}
+              {(kpis?.usuarios_desactualizados?.length ?? 0) === 0 && (
+                <p className="text-sm text-muted-foreground">Todos están en la versión más nueva.</p>
+              )}
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => {
+                const texto = (kpis?.usuarios_desactualizados || [])
+                  .map(
+                    (u) =>
+                      `${u.nombre}${u.equipo ? ` (${u.equipo})` : ""} · ${u.telefono || "sin teléfono"} · ${u.email || "sin correo"} · última vez ${format(new Date(u.ultima_vez), "d MMM HH:mm", { locale: es })}`,
+                  )
+                  .join("\n");
+                void navigator.clipboard.writeText(texto);
+                toast.success("Lista copiada");
+              }}
+            >
+              <ClipboardCopy className="h-4 w-4 mr-2" />
+              Copiar lista
+            </Button>
+          </DialogContent>
+        </Dialog>
+
 
         {/* Incidentes */}
         <div>

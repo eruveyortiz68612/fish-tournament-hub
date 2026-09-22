@@ -20,6 +20,7 @@ import { isTestMode } from "@/lib/testMode";
 import { useUploadQueue } from "@/contexts/UploadQueueContext";
 import StaleBuildCard from "@/components/StaleBuildCard";
 import { useStaleBuild } from "@/lib/versionGate";
+import { trackError } from "@/lib/telemetry";
 
 export default function RegistrarCaptura() {
   const buildViejo = useStaleBuild();
@@ -329,6 +330,18 @@ export default function RegistrarCaptura() {
       setTimeout(() => navigate("/leaderboard"), 1200);
     } catch (error: any) {
       console.error("Error al registrar captura:", error);
+      trackError(
+        "captura_registro_fallo",
+        error,
+        {
+          especie: formData.especie,
+          tipo: formData.tipo,
+          archivos: mediaFiles.length,
+          conexion_online: isOnline,
+        },
+        "captura",
+      );
+
       
       if (error?.message === "timeout-registro") {
         toast.error("No se pudo guardar la captura", {
