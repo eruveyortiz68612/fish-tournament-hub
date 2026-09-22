@@ -136,6 +136,19 @@ function pct(parte: number, total: number): number | null {
   return Math.round((parte / total) * 1000) / 10;
 }
 
+interface Explicacion {
+  /** Qué mide el indicador, en una frase. */
+  que: string;
+  /** Cómo se calcula, en palabras. */
+  formula: string;
+  /** Qué queda fuera del cálculo y por qué. */
+  excluye?: string;
+  /** De dónde salen los datos y a qué periodo corresponden. */
+  fuente: string;
+  /** Números reales que forman el resultado. */
+  numeros?: string;
+}
+
 interface MetaProps {
   titulo: string;
   valor: number | null;
@@ -143,9 +156,11 @@ interface MetaProps {
   meta: number;
   mayorEsMejor: boolean;
   detalle?: string;
+  explica?: Explicacion;
 }
 
-function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle }: MetaProps) {
+function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle, explica }: MetaProps) {
+  const [abierto, setAbierto] = useState(false);
   const sinDatos = valor === null || Number.isNaN(valor);
   const cumple = sinDatos ? null : mayorEsMejor ? valor! >= meta : valor! <= meta;
   const color = sinDatos
@@ -155,19 +170,76 @@ function MetaCard({ titulo, valor, unidad = "%", meta, mayorEsMejor, detalle }: 
       : "bg-destructive";
 
   return (
-    <div className="rounded-lg border p-3 flex flex-col gap-1">
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-2xl font-bold tabular-nums">
-          {sinDatos ? "—" : `${valor}${unidad}`}
+    <>
+      <button
+        type="button"
+        onClick={() => explica && setAbierto(true)}
+        className={`rounded-lg border p-3 flex flex-col gap-1 text-left w-full ${
+          explica ? "hover:border-primary hover:bg-muted/40 transition-colors" : "cursor-default"
+        }`}
+      >
+        <div className="flex items-start justify-between gap-2 w-full">
+          <span className="text-2xl font-bold tabular-nums">
+            {sinDatos ? "—" : `${valor}${unidad}`}
+          </span>
+          <span className={`h-2.5 w-2.5 rounded-full mt-2 ${color}`} />
+        </div>
+        <span className="text-xs font-medium uppercase tracking-wide leading-tight">{titulo}</span>
+        <span className="text-[11px] text-muted-foreground">
+          Meta: {mayorEsMejor ? "≥" : "≤"} {meta}{unidad}
+          {detalle ? ` · ${detalle}` : ""}
         </span>
-        <span className={`h-2.5 w-2.5 rounded-full mt-2 ${color}`} />
-      </div>
-      <span className="text-xs font-medium uppercase tracking-wide leading-tight">{titulo}</span>
-      <span className="text-[11px] text-muted-foreground">
-        Meta: {mayorEsMejor ? "≥" : "≤"} {meta}{unidad}
-        {detalle ? ` · ${detalle}` : ""}
-      </span>
-    </div>
+      </button>
+
+      {explica && (
+        <Dialog open={abierto} onOpenChange={setAbierto}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>{titulo}</DialogTitle>
+              <DialogDescription>{explica.que}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-3 text-sm">
+              <div className="rounded-lg border p-3 flex items-center justify-between">
+                <span className="text-muted-foreground">Resultado actual</span>
+                <span className="text-xl font-bold tabular-nums">
+                  {sinDatos ? "sin datos" : `${valor}${unidad}`}
+                </span>
+              </div>
+              <div>
+                <p className="font-medium mb-1">Cómo se calcula</p>
+                <p className="text-muted-foreground">{explica.formula}</p>
+              </div>
+              {explica.numeros && (
+                <div>
+                  <p className="font-medium mb-1">Números de este momento</p>
+                  <p className="text-muted-foreground">{explica.numeros}</p>
+                </div>
+              )}
+              {explica.excluye && (
+                <div>
+                  <p className="font-medium mb-1">Qué no se cuenta</p>
+                  <p className="text-muted-foreground">{explica.excluye}</p>
+                </div>
+              )}
+              <div>
+                <p className="font-medium mb-1">De dónde salen los datos</p>
+                <p className="text-muted-foreground">{explica.fuente}</p>
+              </div>
+              <div className="rounded-lg bg-muted/50 p-3">
+                <p>
+                  Meta: {mayorEsMejor ? "mínimo" : "máximo"} {meta}{unidad}.{" "}
+                  {sinDatos
+                    ? "Todavía no hay datos suficientes."
+                    : cumple
+                      ? "La meta se está cumpliendo."
+                      : "La meta no se está cumpliendo."}
+                </p>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </>
   );
 }
 
