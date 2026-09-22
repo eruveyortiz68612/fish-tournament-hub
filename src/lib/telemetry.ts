@@ -184,10 +184,12 @@ export function trackError(
   tipo: string,
   error: unknown,
   detalleExtra: Record<string, unknown> = {},
+  area: Area = "tecnico",
 ): void {
   const err = error as { message?: string; name?: string; stack?: string; code?: string; status?: number; details?: string; hint?: string };
   trackEvent(tipo, {
     nivel: "error",
+    area,
     mensaje: err?.message || String(error ?? "Error desconocido"),
     detalle: {
       nombre: err?.name ?? null,
