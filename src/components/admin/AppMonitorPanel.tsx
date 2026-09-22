@@ -48,6 +48,19 @@ interface Kpis {
   capturas_sin_media_rechazadas?: number;
   capturas_sin_media_validas?: number;
   capturas_rechazadas: number;
+  capturas_rechazadas_app?: number;
+  capturas_rechazadas_reglamento?: number;
+  capturas_juez?: number;
+  capturas_juez_base?: number;
+  usuarios_desactualizados?: {
+    user_id: string;
+    nombre: string;
+    email: string | null;
+    telefono: string | null;
+    equipo: string | null;
+    version: string | null;
+    ultima_vez: string;
+  }[];
   torneo_nombre?: string | null;
   validacion_min_promedio: number | null;
   validadas_bajo_30min: number;
