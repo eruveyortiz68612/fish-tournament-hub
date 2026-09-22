@@ -886,6 +886,13 @@ export function AppMonitorPanel() {
             <Gauge className="h-4 w-4 text-primary" />
             <h3 className="text-sm font-semibold uppercase tracking-wider">Desempeño técnico</h3>
           </div>
+          <p className="text-xs text-muted-foreground mb-3">
+            {telemetriaFecha
+              ? `Todo este bloque se empezó a medir el ${telemetriaFecha}, cuando se instaló el registro de la app: no cubre los días del torneo.`
+              : "Este bloque se mide desde el registro de la app, no desde los datos del torneo."}
+          </p>
+          <div className="hidden">
+          </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <MetaCard
               titulo="Apertura de la app"
