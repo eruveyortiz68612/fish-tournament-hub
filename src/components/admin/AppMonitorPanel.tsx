@@ -334,6 +334,13 @@ function MetaCard({
               )}
               <div>
                 <p className="font-medium mb-1">De dónde salen los datos</p>
+                {origenTexto && (
+                  <p className="mb-1">
+                    <span className={`rounded-full border px-2 py-0.5 text-[11px] ${origenClase}`}>
+                      {origenTexto}
+                    </span>
+                  </p>
+                )}
                 <p className="text-muted-foreground">{explica.fuente}</p>
               </div>
               <div className="rounded-lg bg-muted/50 p-3 space-y-1">
