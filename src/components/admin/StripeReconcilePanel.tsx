@@ -333,6 +333,119 @@ export function StripeReconcilePanel() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
+            <CreditCard className="h-5 w-5" />
+            Auditoría de pagos con tarjeta
+          </CardTitle>
+          <CardDescription>
+            Compara todos los cobros con tarjeta contra el reporte de ingresos y
+            muestra los que no estén registrados. Solo lectura, no modifica nada.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <Button onClick={handleAuditar} disabled={auditando} variant="outline">
+            {auditando ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                Auditando...
+              </>
+            ) : (
+              <>
+                <CreditCard className="h-4 w-4 mr-2" />
+                Auditar pagos con tarjeta
+              </>
+            )}
+          </Button>
+
+          {auditoria && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+                <div className="rounded-md border p-3">
+                  <div className="text-muted-foreground text-xs">Cobros</div>
+                  <div className="text-2xl font-semibold">
+                    {auditoria.cobros}
+                  </div>
+                </div>
+                <div className="rounded-md border p-3">
+                  <div className="text-muted-foreground text-xs">Cobrado</div>
+                  <div className="text-xl font-semibold">
+                    ${(auditoria.bruto_total / 100).toLocaleString("es-MX")}
+                  </div>
+                </div>
+                <div className="rounded-md border p-3">
+                  <div className="text-muted-foreground text-xs">
+                    Comisiones
+                  </div>
+                  <div className="text-xl font-semibold">
+                    ${(auditoria.fee_total / 100).toLocaleString("es-MX")}
+                  </div>
+                </div>
+                <div className="rounded-md border p-3 border-success/40">
+                  <div className="text-muted-foreground text-xs">
+                    Neto al banco
+                  </div>
+                  <div className="text-xl font-semibold text-success">
+                    ${(auditoria.neto_total / 100).toLocaleString("es-MX")}
+                  </div>
+                </div>
+              </div>
+
+              {auditoria.faltantes_count > 0 && (
+                <div className="rounded-md border border-destructive/40 p-3 text-sm">
+                  <div className="font-medium text-destructive">
+                    {auditoria.faltantes_count} cobro(s) sin registrar · $
+                    {(auditoria.faltantes_neto / 100).toLocaleString("es-MX")}
+                  </div>
+                </div>
+              )}
+
+              <div className="border rounded-md divide-y max-h-80 overflow-y-auto">
+                {auditoria.detalle.map((c) => (
+                  <div
+                    key={c.charge_id}
+                    className="p-3 text-sm flex items-start gap-2"
+                  >
+                    {c.registrado ? (
+                      <CheckCircle2 className="h-4 w-4 text-success mt-0.5 shrink-0" />
+                    ) : (
+                      <AlertCircle className="h-4 w-4 text-destructive mt-0.5 shrink-0" />
+                    )}
+                    <div className="flex-1">
+                      <div className="font-medium flex items-center gap-2 flex-wrap">
+                        {c.equipo || "(equipo no identificado)"}
+                        <Badge variant="outline" className="text-[10px]">
+                          {c.tipo === "polla" ? "Pollas" : "Inscripción"}
+                        </Badge>
+                        {!c.registrado && (
+                          <Badge variant="destructive" className="text-[10px]">
+                            Sin registrar
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        {new Date(c.fecha).toLocaleString("es-MX", {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
+                        {" · "}
+                        Cobrado ${(c.bruto / 100).toLocaleString("es-MX")}
+                        {" · "}
+                        Comisión ${(c.fee / 100).toLocaleString("es-MX")}
+                        {" · "}
+                        Neto ${(c.neto / 100).toLocaleString("es-MX")}
+                        {c.marca ? ` · ${c.marca}` : ""}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
             <AlertTriangle className="h-5 w-5 text-warning" />
             Posibles pagos duplicados
             {visibleDups.length > 0 && (
