@@ -66,6 +66,13 @@ La lista de incidentes gana un filtro por área (Técnico / Dinero / Inscripcion
 Capturas) y el reporte para copiar incluye ahora el equipo, el monto y la referencia de
 pago cuando el incidente es de dinero.
 
+## 5. Reporte de cierre del torneo
+
+El reporte que te acabo de dar en el chat queda como botón fijo en el panel: "Reporte del
+torneo", que lo arma solo desde la base (participación, capturas por día y especie,
+rechazos y sus motivos, archivos y peso enviado, tiempos de validación, dinero y
+conciliación, equipos líderes) y se puede copiar o descargar.
+
 ## Detalle técnico
 
 - `src/lib/telemetry.ts`: nuevas funciones `trackTiming` (duración de pantalla u
