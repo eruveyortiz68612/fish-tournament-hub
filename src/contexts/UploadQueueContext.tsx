@@ -234,6 +234,13 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
 
             let ok = false;
             const maxAttempts = 3;
+            const inicioSubida = Date.now();
+            const baseTelemetria = {
+              archivo_tipo: qf.type,
+              tamano_mb: Math.round((file.size / (1024 * 1024)) * 10) / 10,
+              extension: (file.name.split(".").pop() || "").toLowerCase(),
+            };
+            trackEvent("upload_inicio", { detalle: baseTelemetria });
             for (let attempt = 1; attempt <= maxAttempts && !ok; attempt++) {
               try {
                 const handle = uploadResumable(fileName, file, {
