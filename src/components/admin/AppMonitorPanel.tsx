@@ -912,6 +912,12 @@ export function AppMonitorPanel() {
               meta={70}
               mayorEsMejor
               detalle={`${kpis?.inscripcion_inicio ?? 0} iniciadas`}
+              explica={{
+                que: "De cada 100 personas que empiezan a inscribirse, cuántas llegan al pago confirmado.",
+                formula: "Personas que terminaron la inscripción ÷ personas que la empezaron.",
+                numeros: `${kpis?.inscripcion_exito ?? 0} terminadas de ${kpis?.inscripcion_inicio ?? 0} iniciadas.`,
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Fallas al inscribirse"
@@ -919,6 +925,11 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas veces la inscripción no se pudo guardar.",
+                formula: "Conteo de errores durante el registro de equipo o integrantes.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Fallas al registrar captura"
@@ -926,12 +937,23 @@ export function AppMonitorPanel() {
               unidad=""
               meta={0}
               mayorEsMejor={false}
+              explica={{
+                que: "Cuántas veces falló el registro de una captura o el envío de su video.",
+                formula: "Conteo de errores marcados como del área de capturas.",
+                fuente: periodoTexto,
+              }}
             />
             <MetaCard
               titulo="Capturas rechazadas"
               valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
               meta={15}
               mayorEsMejor={false}
+              explica={{
+                que: "Qué proporción de las capturas del torneo terminó rechazada por el juez.",
+                formula: "Capturas rechazadas ÷ total de capturas del torneo (liberaciones y pesajes).",
+                numeros: `${kpis?.capturas_rechazadas ?? 0} de ${kpis?.capturas_total ?? 0}.`,
+                fuente: torneoTexto,
+              }}
             />
           </div>
         </div>
