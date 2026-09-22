@@ -388,6 +388,7 @@ export function AppMonitorPanel() {
   const [reporte, setReporte] = useState("");
   const [nota, setNota] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [telemetriaDesde, setTelemetriaDesde] = useState<string | null>(null);
 
   const desde = useMemo(
     () => new Date(Date.now() - horas * 3600 * 1000).toISOString(),
@@ -397,13 +398,19 @@ export function AppMonitorPanel() {
   const cargar = useCallback(async () => {
     setCargando(true);
     try {
-      const [kpiRes, incRes] = await Promise.all([
+      const [kpiRes, incRes, primerEvento] = await Promise.all([
         supabase.rpc("get_app_kpis", { _desde: desde }),
         supabase
           .from("app_incidentes")
           .select("*")
           .order("ultima_vez", { ascending: false })
           .limit(200),
+        supabase
+          .from("app_eventos")
+          .select("created_at")
+          .order("created_at", { ascending: true })
+          .limit(1)
+          .maybeSingle(),
       ]);
 
       if (kpiRes.error) throw kpiRes.error;
@@ -411,6 +418,7 @@ export function AppMonitorPanel() {
 
       setKpis(kpiRes.data as unknown as Kpis);
       setIncidentes((incRes.data || []) as unknown as Incidente[]);
+      setTelemetriaDesde(primerEvento.data?.created_at ?? null);
     } catch (e) {
       const err = e as { message?: string };
       toast.error(err?.message || "No se pudo cargar el monitoreo");
