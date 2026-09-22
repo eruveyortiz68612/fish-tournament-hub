@@ -143,6 +143,17 @@ serve(async (req) => {
 
   for (const ing of ingresos ?? []) {
     try {
+      // Los renglones de pollas sólo se sincronizan cuando su referencia es un
+      // cobro real de Stripe (pi_*). Si apuntan a una inscripción, el cobro de
+      // Stripe corresponde a OTRO concepto y no debe tocarse.
+      if (
+        ing.tipo === "polla" &&
+        !(typeof ing.referencia === "string" && ing.referencia.startsWith("pi_"))
+      ) {
+        skippedManual++;
+        continue;
+      }
+
       const insc = ing.referencia ? inscMap.get(ing.referencia) : undefined;
 
       // Sólo procesar pagos Stripe
