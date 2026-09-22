@@ -339,6 +339,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
               return;
             }
             console.error("Error registrando archivo:", mediaError);
+            trackError("captura_media_error", mediaError, { archivo_tipo: meta.type }, "captura");
           }
 
           attached.add(qf.file.name);
@@ -359,6 +360,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
         }, 6000);
       } catch (error: any) {
         console.error("Error al registrar captura:", error);
+        trackError("captura_registro_error", error, { archivos: totalFiles }, "captura");
         update(id, {
           status: "error",
           errorMessage: error?.message || "Error al registrar la captura",
