@@ -88,6 +88,161 @@ export type Database = {
           },
         ]
       }
+      app_eventos: {
+        Row: {
+          app_version: string | null
+          conexion: string | null
+          created_at: string
+          detalle: Json
+          duracion_ms: number | null
+          equipo_id: string | null
+          id: string
+          incidente_id: string | null
+          mensaje: string | null
+          nivel: string
+          pantalla: string | null
+          plataforma: string | null
+          sesion_id: string | null
+          tipo: string
+          user_agent: string | null
+          user_id: string | null
+        }
+        Insert: {
+          app_version?: string | null
+          conexion?: string | null
+          created_at?: string
+          detalle?: Json
+          duracion_ms?: number | null
+          equipo_id?: string | null
+          id?: string
+          incidente_id?: string | null
+          mensaje?: string | null
+          nivel?: string
+          pantalla?: string | null
+          plataforma?: string | null
+          sesion_id?: string | null
+          tipo: string
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          app_version?: string | null
+          conexion?: string | null
+          created_at?: string
+          detalle?: Json
+          duracion_ms?: number | null
+          equipo_id?: string | null
+          id?: string
+          incidente_id?: string | null
+          mensaje?: string | null
+          nivel?: string
+          pantalla?: string | null
+          plataforma?: string | null
+          sesion_id?: string | null
+          tipo?: string
+          user_agent?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      app_incidente_notas: {
+        Row: {
+          created_at: string
+          estado_nuevo: string | null
+          id: string
+          incidente_id: string
+          nota: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          estado_nuevo?: string | null
+          id?: string
+          incidente_id: string
+          nota?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          estado_nuevo?: string | null
+          id?: string
+          incidente_id?: string
+          nota?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "app_incidente_notas_incidente_id_fkey"
+            columns: ["incidente_id"]
+            isOneToOne: false
+            referencedRelation: "app_incidentes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      app_incidentes: {
+        Row: {
+          created_at: string
+          detalle_ejemplo: Json
+          estado: string
+          huella: string
+          id: string
+          mensaje: string | null
+          nivel: string
+          ocurrencias: number
+          pantalla: string | null
+          primera_vez: string
+          reaparecido: boolean
+          resuelto_en: string | null
+          resuelto_por: string | null
+          tipo: string
+          titulo: string
+          ultima_vez: string
+          updated_at: string
+          usuarios_afectados: number
+        }
+        Insert: {
+          created_at?: string
+          detalle_ejemplo?: Json
+          estado?: string
+          huella: string
+          id?: string
+          mensaje?: string | null
+          nivel?: string
+          ocurrencias?: number
+          pantalla?: string | null
+          primera_vez?: string
+          reaparecido?: boolean
+          resuelto_en?: string | null
+          resuelto_por?: string | null
+          tipo: string
+          titulo: string
+          ultima_vez?: string
+          updated_at?: string
+          usuarios_afectados?: number
+        }
+        Update: {
+          created_at?: string
+          detalle_ejemplo?: Json
+          estado?: string
+          huella?: string
+          id?: string
+          mensaje?: string | null
+          nivel?: string
+          ocurrencias?: number
+          pantalla?: string | null
+          primera_vez?: string
+          reaparecido?: boolean
+          resuelto_en?: string | null
+          resuelto_por?: string | null
+          tipo?: string
+          titulo?: string
+          ultima_vez?: string
+          updated_at?: string
+          usuarios_afectados?: number
+        }
+        Relationships: []
+      }
       audit_log: {
         Row: {
           accion: string
@@ -1939,6 +2094,7 @@ export type Database = {
         Returns: number
       }
       equipo_editable: { Args: { _equipo_id: string }; Returns: boolean }
+      get_app_kpis: { Args: { _desde?: string }; Returns: Json }
       get_inscripcion_estado_pago: {
         Args: { _id: string }
         Returns: Database["public"]["Enums"]["estado_pago"]
@@ -2026,6 +2182,7 @@ export type Database = {
         Args: { _torneo_id: string; _user_id: string }
         Returns: boolean
       }
+      purgar_app_eventos: { Args: never; Returns: number }
       read_email_batch: {
         Args: { batch_size: number; queue_name: string; vt: number }
         Returns: {
@@ -2033,6 +2190,24 @@ export type Database = {
           msg_id: number
           read_ct: number
         }[]
+      }
+      registrar_evento_app: {
+        Args: {
+          _app_version?: string
+          _conexion?: string
+          _detalle?: Json
+          _duracion_ms?: number
+          _equipo_id?: string
+          _mensaje?: string
+          _nivel?: string
+          _ocurrido_en?: string
+          _pantalla?: string
+          _plataforma?: string
+          _sesion_id?: string
+          _tipo: string
+          _user_agent?: string
+        }
+        Returns: string
       }
       torneo_acepta_capturas: { Args: { _torneo_id: string }; Returns: boolean }
     }
