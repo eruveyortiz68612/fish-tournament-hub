@@ -403,9 +403,22 @@ const Finanzas = () => {
     return null;
   };
 
+  const ingresosFiltrados = useMemo(() => {
+    if (ingresosFiltro === "stripe") {
+      return ingresos.filter((i: any) => !!i.stripe_payment_intent_id || !!i.stripe_charge_id);
+    }
+    if (ingresosFiltro === "pendiente_deposito") {
+      return ingresos.filter((i: any) => {
+        const isStripe = !!i.stripe_payment_intent_id || !!i.stripe_charge_id;
+        return isStripe && i.stripe_payout_status !== "paid";
+      });
+    }
+    return ingresos;
+  }, [ingresos, ingresosFiltro]);
+
   const gruposIngresos = useMemo(() => {
     const grupos: Record<string, { key: string; nombre: string; items: any[]; ultimaFecha: number; totalNeto: number }> = {};
-    ingresos.forEach((ingreso: any) => {
+    ingresosFiltrados.forEach((ingreso: any) => {
       const nombre = resolveIngresoEquipo(ingreso);
       const key = nombre ?? OTROS_KEY;
       if (!grupos[key]) {
@@ -416,17 +429,37 @@ const Finanzas = () => {
       if (t > grupos[key].ultimaFecha) grupos[key].ultimaFecha = t;
       grupos[key].totalNeto += Number(ingreso.monto_neto ?? ingreso.monto ?? 0);
     });
+    const rank: Record<string, number> = { failed: 0, canceled: 0, pending: 1, in_transit: 2, paid: 3 };
     return Object.values(grupos)
-      .map((g) => ({
-        ...g,
-        items: [...g.items].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()),
-      }))
+      .map((g) => {
+        const stripeItems = g.items.filter((i: any) => !!i.stripe_payment_intent_id || !!i.stripe_charge_id);
+        const verificados = stripeItems.filter((i: any) => i.stripe_verified).length;
+        let payoutEstado: string | null = null;
+        if (stripeItems.length > 0) {
+          payoutEstado = stripeItems.reduce((peor: string, i: any) => {
+            const st = i.stripe_payout_status || "pending";
+            return rank[st] < rank[peor ?? "pending"] ? st : peor;
+          }, "paid");
+        }
+        const payoutCount = stripeItems.filter(
+          (i: any) => (i.stripe_payout_status || "pending") === payoutEstado
+        ).length;
+        return {
+          ...g,
+          items: [...g.items].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime()),
+          stripeCount: stripeItems.length,
+          verificadosCount: verificados,
+          payoutEstado,
+          payoutCount,
+        };
+      })
       .sort((a, b) => {
         if (a.key === OTROS_KEY) return 1;
         if (b.key === OTROS_KEY) return -1;
         return b.ultimaFecha - a.ultimaFecha;
       });
-  }, [ingresos, ingresoEquipoMap]);
+  }, [ingresosFiltrados, ingresoEquipoMap]);
+
 
   const toggleEquipo = (key: string) => {
     setExpandedEquipos((prev) => {
