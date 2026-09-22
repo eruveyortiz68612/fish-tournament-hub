@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Loader2, Download, CheckCircle2, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { trackInvoke, trackEvent } from "@/lib/telemetry";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -38,9 +39,11 @@ export default function InscripcionSuccess() {
 
         // Verificar el pago y preferir la respuesta del backend para no depender de la sesión del navegador
         try {
-          const { data: verifyData, error: verifyError } = await supabase.functions.invoke("verificar-pago", {
-            body: { sessionId, inscripcionId },
-          });
+          const { data: verifyData, error: verifyError } = await trackInvoke(
+            "verificar-pago",
+            () => supabase.functions.invoke("verificar-pago", { body: { sessionId, inscripcionId } }),
+            { area: "dinero", detalle: { inscripcion_id: inscripcionId } },
+          );
 
           if (verifyError) {
             throw verifyError;
@@ -94,15 +97,20 @@ export default function InscripcionSuccess() {
         
         if (emailContacto) {
           try {
-            await supabase.functions.invoke("enviar-confirmacion-inscripcion", {
-              body: { inscripcionId, email: emailContacto },
-            });
+            await trackInvoke(
+              "enviar-confirmacion-inscripcion",
+              () => supabase.functions.invoke("enviar-confirmacion-inscripcion", {
+                body: { inscripcionId, email: emailContacto },
+              }),
+              { area: "dinero", detalle: { inscripcion_id: inscripcionId } },
+            );
             toast.success("¡Recibo enviado a tu correo!");
           } catch (emailErr) {
             console.error("Error enviando email:", emailErr);
           }
         }
 
+        trackEvent("inscripcion_exito", { area: "inscripcion", detalle: { inscripcion_id: inscripcionId } });
         toast.success("¡Pago confirmado exitosamente!");
       } catch (error: any) {
         console.error("Error general:", error);

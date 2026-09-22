@@ -15,6 +15,11 @@ import {
   Download,
   Loader2,
   RefreshCw,
+  Search,
+  FileText,
+  Gauge,
+  CreditCard,
+  ClipboardList,
   Target,
 } from "lucide-react";
 import { format } from "date-fns";
@@ -43,7 +48,40 @@ interface Kpis {
   validacion_min_promedio: number | null;
   validadas_bajo_30min: number;
   validadas_total: number;
+  // Desempeño técnico
+  sesiones_con_pantalla_rota?: number;
+  carga_inicial_p50?: number | null;
+  carga_inicial_p95?: number | null;
+  pantallas?: Record<string, number>;
+  api_total?: number;
+  api_error?: number;
+  api_lentas?: number;
+  api_ms_p50?: number | null;
+  api_ms_p95?: number | null;
+  errores_por_area?: Record<string, number>;
+  incidentes_por_area?: Record<string, number>;
+  perdidas_senal?: number;
+  sesiones_instalada?: number;
+  sesiones_navegador?: number;
+  version_actual?: string | null;
+  usuarios_version_actual?: number;
+  usuarios_activos?: number;
+  avisos_version_vieja?: number;
+  // Dinero e inscripciones
+  pagos_intento?: number;
+  pagos_error?: number;
+  inscripcion_inicio?: number;
+  inscripcion_exito?: number;
+  inscripcion_error?: number;
 }
+
+const AREAS: Record<string, string> = {
+  tecnico: "Técnico",
+  dinero: "Dinero",
+  inscripcion: "Inscripciones",
+  captura: "Capturas",
+  jueceo: "Jueceo",
+};
 
 interface Incidente {
   id: string;
@@ -60,6 +98,7 @@ interface Incidente {
   primera_vez: string;
   ultima_vez: string;
   reaparecido: boolean;
+  area?: string | null;
 }
 
 interface EventoDetalle {
@@ -137,6 +176,10 @@ export function AppMonitorPanel() {
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [incidentes, setIncidentes] = useState<Incidente[]>([]);
   const [filtroEstado, setFiltroEstado] = useState<string>("ABIERTOS");
+  const [filtroArea, setFiltroArea] = useState<string>("TODAS");
+  const [analizando, setAnalizando] = useState(false);
+  const [reporteTorneo, setReporteTorneo] = useState<string | null>(null);
+  const [generandoReporte, setGenerandoReporte] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [seleccion, setSeleccion] = useState<Incidente | null>(null);
   const [eventos, setEventos] = useState<EventoDetalle[]>([]);
@@ -179,10 +222,46 @@ export function AppMonitorPanel() {
   }, [cargar]);
 
   const incidentesFiltrados = useMemo(() => {
-    if (filtroEstado === "TODOS") return incidentes;
-    if (filtroEstado === "ABIERTOS") return incidentes.filter((i) => i.estado === "NUEVO" || i.estado === "EN_REVISION");
-    return incidentes.filter((i) => i.estado === filtroEstado);
-  }, [incidentes, filtroEstado]);
+    let lista = incidentes;
+    if (filtroArea !== "TODAS") lista = lista.filter((i) => (i.area || "tecnico") === filtroArea);
+    if (filtroEstado === "TODOS") return lista;
+    if (filtroEstado === "ABIERTOS") return lista.filter((i) => i.estado === "NUEVO" || i.estado === "EN_REVISION");
+    return lista.filter((i) => i.estado === filtroEstado);
+  }, [incidentes, filtroEstado, filtroArea]);
+
+  const analizarAhora = async () => {
+    setAnalizando(true);
+    try {
+      const { data, error } = await supabase.rpc("detectar_incidentes_datos" as never);
+      if (error) throw error;
+      const res = data as unknown as { hallazgos?: number };
+      toast.success(
+        res?.hallazgos
+          ? `Revisión terminada: ${res.hallazgos} situaciones detectadas`
+          : "Revisión terminada: sin hallazgos nuevos",
+      );
+      void cargar();
+    } catch (e) {
+      const err = e as { message?: string };
+      toast.error(err?.message || "No se pudo correr la revisión");
+    } finally {
+      setAnalizando(false);
+    }
+  };
+
+  const generarReporteTorneo = async () => {
+    setGenerandoReporte(true);
+    try {
+      const { data, error } = await supabase.rpc("get_reporte_torneo" as never, { _torneo_id: null } as never);
+      if (error) throw error;
+      setReporteTorneo(construirReporteTorneo(data as unknown as Record<string, any>));
+    } catch (e) {
+      const err = e as { message?: string };
+      toast.error(err?.message || "No se pudo generar el reporte del torneo");
+    } finally {
+      setGenerandoReporte(false);
+    }
+  };
 
   const abrirIncidente = async (inc: Incidente) => {
     setSeleccion(inc);
@@ -217,6 +296,7 @@ export function AppMonitorPanel() {
       "",
       `- Identificador: ${inc.id}`,
       `- Huella de agrupación: ${inc.huella}`,
+      `- Área: ${AREAS[inc.area || "tecnico"] ?? "Técnico"}`,
       `- Tipo de evento: ${inc.tipo}`,
       `- Nivel: ${inc.nivel}`,
       `- Estado actual: ${ESTADOS[inc.estado]?.label ?? inc.estado}${inc.reaparecido ? " (reapareció después de darse por resuelto)" : ""}`,
@@ -331,6 +411,65 @@ export function AppMonitorPanel() {
     }
   };
 
+  const construirReporteTorneo = (d: Record<string, any>): string => {
+    if (!d || d.error) return "No se encontró un torneo para reportar.";
+    const t = d.torneo || {};
+    const p = d.participacion || {};
+    const c = d.capturas || {};
+    const m = d.media || {};
+    const j = d.jueceo || {};
+    const $ = (n: number) => `$${((n || 0) / 100).toLocaleString("es-MX")}`;
+    return [
+      `# Reporte del torneo — ${t.nombre || ""}`,
+      `${t.fechas || ""} · ${t.sede || ""} · generado ${format(new Date(), "dd MMM yyyy HH:mm", { locale: es })}`,
+      "",
+      "## Participación",
+      `- Inscripciones pagadas: ${p.inscripciones_pagadas ?? 0} de ${p.inscripciones_total ?? 0}`,
+      `- Rechazadas: ${p.inscripciones_rechazadas ?? 0} · sin completar pago: ${p.inscripciones_sin_pagar ?? 0}`,
+      `- Pescadores registrados: ${p.participantes ?? 0}`,
+      `- Equipos con al menos una captura: ${p.equipos_con_captura ?? 0}`,
+      `- Formas de pago: ${Object.entries(p.metodos_pago || {}).map(([k, v]) => `${k}: ${v}`).join(" · ") || "n/d"}`,
+      "",
+      "## Capturas",
+      `- Total: ${c.total ?? 0} · publicadas: ${c.publicadas ?? 0} · rechazadas: ${c.rechazadas ?? 0}`,
+      `- Llegaron sin foto ni video: ${c.sin_media ?? 0}`,
+      "",
+      "### Por día",
+      ...((c.por_dia || []) as any[]).map((r) => `- ${r.dia} · ${r.tipo}: ${r.n}`),
+      "",
+      "### Por especie",
+      ...((c.por_especie || []) as any[]).map(
+        (r) => `- ${r.especie} (${r.tipo}): ${r.n}${r.con_tag ? ` · ${r.con_tag} con TAG` : ""}`,
+      ),
+      "",
+      "### Motivos de rechazo",
+      ...((c.motivos_rechazo || []) as any[]).map((r) => `- ${r.motivo}: ${r.n}`),
+      "",
+      "## Archivos",
+      `- ${m.archivos ?? 0} archivos · ${m.gb_total ?? 0} GB · promedio ${m.promedio_mb ?? 0} MB · mayor ${m.maximo_mb ?? 0} MB`,
+      "",
+      "## Tiempos del juez",
+      `- Mediana ${j.minutos_mediana ?? "—"} min · promedio ${j.minutos_promedio ?? "—"} min`,
+      `- Resueltas en menos de 30 min: ${j.bajo_30min ?? 0} de ${j.total ?? 0}`,
+      "",
+      "## Dinero",
+      ...(((d.dinero || {}).por_tipo || []) as any[]).map((r) => `- ${r.tipo}: ${r.n} movimientos · ${$(r.monto)}`),
+      `- Total: ${$((d.dinero || {}).total)}`,
+      `- Cobros con tarjeta: ${(d.dinero || {}).con_tarjeta ?? 0} (verificados: ${(d.dinero || {}).verificados ?? 0}) · comisiones ${$((d.dinero || {}).comisiones)}`,
+      "",
+      "### Pollas",
+      ...(((d.dinero || {}).pollas || []) as any[]).map((r) => `- ${r.nombre} · ${r.estado}: ${r.n} equipos · ${$(r.monto)}`),
+      "",
+      "## Equipos con más actividad",
+      ...((d.lideres || []) as any[]).map(
+        (r) => `- ${r.nombre}: ${r.publicadas} publicadas de ${r.capturas} · ${r.puntos ?? 0} puntos`,
+      ),
+      "",
+      "## Mayores pesajes",
+      ...((d.pesajes || []) as any[]).map((r) => `- ${r.nombre} · ${r.especie} · ${r.peso_kg ?? "—"} kg`),
+    ].join("\n");
+  };
+
   const subidasTotal = (kpis?.subidas_ok ?? 0) + (kpis?.subidas_fallidas ?? 0);
 
   return (
@@ -359,6 +498,14 @@ export function AppMonitorPanel() {
                 ))}
               </SelectContent>
             </Select>
+            <Button variant="outline" size="sm" onClick={() => void analizarAhora()} disabled={analizando}>
+              {analizando ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <Search className="h-4 w-4 mr-1" />}
+              Analizar ahora
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => void generarReporteTorneo()} disabled={generandoReporte}>
+              {generandoReporte ? <Loader2 className="h-4 w-4 mr-1 animate-spin" /> : <FileText className="h-4 w-4 mr-1" />}
+              Reporte del torneo
+            </Button>
             <Button variant="outline" size="icon" onClick={() => void cargar()} disabled={cargando}>
               {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
             </Button>
@@ -437,6 +584,157 @@ export function AppMonitorPanel() {
           </div>
         </div>
 
+        {/* Desempeño técnico */}
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <Gauge className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold uppercase tracking-wider">Desempeño técnico</h3>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <MetaCard
+              titulo="Apertura de la app"
+              valor={kpis?.carga_inicial_p50 ? Math.round(kpis.carga_inicial_p50 / 100) / 10 : null}
+              unidad=" s"
+              meta={3}
+              mayorEsMejor={false}
+              detalle={kpis?.carga_inicial_p95 ? `lento: ${Math.round(kpis.carga_inicial_p95 / 100) / 10} s` : undefined}
+            />
+            <MetaCard
+              titulo="Respuesta del servidor"
+              valor={kpis?.api_ms_p50 ? Math.round(kpis.api_ms_p50 / 100) / 10 : null}
+              unidad=" s"
+              meta={2}
+              mayorEsMejor={false}
+              detalle={`${kpis?.api_lentas ?? 0} lentas`}
+            />
+            <MetaCard
+              titulo="Operaciones con falla"
+              valor={pct(kpis?.api_error ?? 0, kpis?.api_total ?? 0)}
+              meta={1}
+              mayorEsMejor={false}
+              detalle={`${kpis?.api_error ?? 0} de ${kpis?.api_total ?? 0}`}
+            />
+            <MetaCard
+              titulo="Teléfonos en la versión nueva"
+              valor={pct(kpis?.usuarios_version_actual ?? 0, kpis?.usuarios_activos ?? 0)}
+              meta={95}
+              mayorEsMejor
+              detalle={kpis?.version_actual ? `v ${kpis.version_actual}` : undefined}
+            />
+            <MetaCard
+              titulo="Sesiones sin pantalla rota"
+              valor={pct((kpis?.sesiones_total ?? 0) - (kpis?.sesiones_con_pantalla_rota ?? 0), kpis?.sesiones_total ?? 0)}
+              meta={99}
+              mayorEsMejor
+            />
+            <MetaCard
+              titulo="Pérdidas de señal"
+              valor={kpis?.perdidas_senal ?? 0}
+              unidad=""
+              meta={20}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Avisos de versión vieja"
+              valor={kpis?.avisos_version_vieja ?? 0}
+              unidad=""
+              meta={5}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Uso con la app instalada"
+              valor={pct(kpis?.sesiones_instalada ?? 0, (kpis?.sesiones_instalada ?? 0) + (kpis?.sesiones_navegador ?? 0))}
+              meta={50}
+              mayorEsMejor
+              detalle={`${kpis?.sesiones_navegador ?? 0} en navegador`}
+            />
+          </div>
+          {kpis?.pantallas && Object.keys(kpis.pantallas).length > 0 && (
+            <div className="flex flex-wrap gap-2 mt-3">
+              {Object.entries(kpis.pantallas).map(([nombre, ms]) => (
+                <Badge key={nombre} variant="outline">
+                  {nombre}: {Math.round(Number(ms) / 100) / 10} s
+                </Badge>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Dinero */}
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <CreditCard className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold uppercase tracking-wider">Dinero</h3>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <MetaCard
+              titulo="Intentos de pago con falla"
+              valor={pct(kpis?.pagos_error ?? 0, kpis?.pagos_intento ?? 0)}
+              meta={5}
+              mayorEsMejor={false}
+              detalle={`${kpis?.pagos_intento ?? 0} intentos`}
+            />
+            <MetaCard
+              titulo="Fallas registradas en dinero"
+              valor={kpis?.errores_por_area?.dinero ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Incidentes abiertos de dinero"
+              valor={kpis?.incidentes_por_area?.dinero ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Incidentes abiertos de inscripción"
+              valor={kpis?.incidentes_por_area?.inscripcion ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+          </div>
+        </div>
+
+        {/* Inscripciones y capturas */}
+        <div>
+          <div className="flex items-center gap-2 mb-3">
+            <ClipboardList className="h-4 w-4 text-primary" />
+            <h3 className="text-sm font-semibold uppercase tracking-wider">Inscripciones y capturas</h3>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <MetaCard
+              titulo="Inscripciones terminadas"
+              valor={pct(kpis?.inscripcion_exito ?? 0, kpis?.inscripcion_inicio ?? 0)}
+              meta={70}
+              mayorEsMejor
+              detalle={`${kpis?.inscripcion_inicio ?? 0} iniciadas`}
+            />
+            <MetaCard
+              titulo="Fallas al inscribirse"
+              valor={kpis?.inscripcion_error ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Fallas al registrar captura"
+              valor={kpis?.errores_por_area?.captura ?? 0}
+              unidad=""
+              meta={0}
+              mayorEsMejor={false}
+            />
+            <MetaCard
+              titulo="Capturas rechazadas"
+              valor={pct(kpis?.capturas_rechazadas ?? 0, kpis?.capturas_total ?? 0)}
+              meta={15}
+              mayorEsMejor={false}
+            />
+          </div>
+        </div>
+
         {/* Versiones activas */}
         {kpis && Object.keys(kpis.versiones || {}).length > 0 && (
           <div>
@@ -459,6 +757,19 @@ export function AppMonitorPanel() {
               Incidentes
             </h3>
             <div className="flex flex-wrap items-center gap-2">
+              <Select value={filtroArea} onValueChange={setFiltroArea}>
+                <SelectTrigger className="w-[150px] h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="TODAS">Todas las áreas</SelectItem>
+                  {Object.entries(AREAS).map(([k, v]) => (
+                    <SelectItem key={k} value={k}>
+                      {v}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               {["ABIERTOS", "NUEVO", "EN_REVISION", "RESUELTO", "IGNORADO", "TODOS"].map((e) => (
                 <Button
                   key={e}
@@ -491,6 +802,7 @@ export function AppMonitorPanel() {
                 >
                   <div className="flex flex-wrap items-center gap-2 mb-1">
                     <Badge className={ESTADOS[inc.estado]?.className}>{ESTADOS[inc.estado]?.label ?? inc.estado}</Badge>
+                    <Badge variant="outline">{AREAS[inc.area || "tecnico"] ?? "Técnico"}</Badge>
                     <Badge variant="outline">{inc.tipo}</Badge>
                     {inc.reaparecido && <Badge variant="destructive">Reapareció</Badge>}
                     <span className="text-xs text-muted-foreground ml-auto">
@@ -507,6 +819,32 @@ export function AppMonitorPanel() {
           )}
         </div>
       </CardContent>
+
+      <Dialog open={!!reporteTorneo} onOpenChange={(o) => !o && setReporteTorneo(null)}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Reporte del torneo</DialogTitle>
+            <DialogDescription>Resumen armado con la información registrada en el sistema.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => void copiar(reporteTorneo || "")}>
+                <ClipboardCopy className="h-4 w-4 mr-1" />
+                Copiar
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => descargar(reporteTorneo || "", `reporte_torneo_${format(new Date(), "ddMMMyy")}.md`)}
+              >
+                <Download className="h-4 w-4 mr-1" />
+                Descargar
+              </Button>
+            </div>
+            <Textarea value={reporteTorneo || ""} readOnly rows={22} className="font-mono text-xs" />
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!seleccion} onOpenChange={(o) => !o && setSeleccion(null)}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">

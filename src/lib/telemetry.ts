@@ -12,10 +12,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { APP_VERSION } from "@/lib/appVersion";
 
 export type Nivel = "info" | "warn" | "error" | "critico";
+export type Area = "tecnico" | "dinero" | "inscripcion" | "captura" | "jueceo";
 
 interface EventoPendiente {
   tipo: string;
   nivel: Nivel;
+  area: Area;
   pantalla: string | null;
   mensaje: string | null;
   detalle: Record<string, unknown>;
@@ -121,7 +123,8 @@ export async function flushTelemetry(): Promise<void> {
         _sesion_id: sesionId(),
         _equipo_id: ev.equipo_id,
         _ocurrido_en: ev.ocurrido_en,
-      });
+        _area: ev.area ?? "tecnico",
+      } as never);
       if (error) fallidos.push(ev);
     } catch {
       fallidos.push(ev);
@@ -142,6 +145,7 @@ export function trackEvent(
   tipo: string,
   opciones: {
     nivel?: Nivel;
+    area?: Area;
     mensaje?: string | null;
     detalle?: Record<string, unknown>;
     duracionMs?: number | null;
@@ -155,6 +159,7 @@ export function trackEvent(
     const evento: EventoPendiente = {
       tipo,
       nivel: opciones.nivel ?? "info",
+      area: opciones.area ?? "tecnico",
       pantalla: opciones.pantalla ?? (typeof window !== "undefined" ? window.location.pathname : null),
       mensaje: (opciones.mensaje ?? null)?.slice(0, 500) ?? null,
       detalle: opciones.detalle ?? {},
@@ -179,10 +184,12 @@ export function trackError(
   tipo: string,
   error: unknown,
   detalleExtra: Record<string, unknown> = {},
+  area: Area = "tecnico",
 ): void {
   const err = error as { message?: string; name?: string; stack?: string; code?: string; status?: number; details?: string; hint?: string };
   trackEvent(tipo, {
     nivel: "error",
+    area,
     mensaje: err?.message || String(error ?? "Error desconocido"),
     detalle: {
       nombre: err?.name ?? null,
@@ -239,4 +246,100 @@ export function startTelemetry(): void {
 
   setInterval(() => void flushTelemetry(), 30000);
   void flushTelemetry();
+}
+
+/** Mide cuánto tarda en quedar lista una pantalla. */
+export function trackTiming(
+  nombrePantalla: string,
+  ms: number,
+  detalle: Record<string, unknown> = {},
+): void {
+  trackEvent("pantalla_carga", {
+    duracionMs: Math.round(ms),
+    detalle: { pantalla_nombre: nombrePantalla, ...detalle },
+  });
+}
+
+interface InvokeResultado<T> {
+  data: T | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  error: any;
+}
+
+/**
+ * Envuelve una llamada a una función del servidor y registra
+ * su duración, su resultado y el detalle técnico si falla.
+ */
+export async function trackInvoke<T>(
+  nombre: string,
+  ejecutar: () => Promise<InvokeResultado<T>>,
+  opciones: { area?: Area; detalle?: Record<string, unknown> } = {},
+): Promise<InvokeResultado<T>> {
+  const area = opciones.area ?? "tecnico";
+  const inicio = performance.now();
+  try {
+    const res = await ejecutar();
+    const ms = Math.round(performance.now() - inicio);
+    if (res?.error) {
+      let cuerpo: string | null = null;
+      let status: number | null = null;
+      try {
+        const ctx = (res.error as { context?: Response }).context;
+        status = ctx?.status ?? null;
+        if (ctx && typeof ctx.text === "function") cuerpo = (await ctx.clone().text()).slice(0, 800);
+      } catch {
+        /* ignore */
+      }
+      trackError(
+        "api_error",
+        res.error,
+        { funcion: nombre, http_status: status, respuesta: cuerpo, duracion_ms: ms, ...opciones.detalle },
+        area,
+      );
+    } else {
+      trackEvent("api_ok", {
+        area,
+        duracionMs: ms,
+        nivel: ms > 3000 ? "warn" : "info",
+        detalle: { funcion: nombre, ...opciones.detalle },
+      });
+    }
+    return res;
+  } catch (e) {
+    const ms = Math.round(performance.now() - inicio);
+    trackError("api_error", e, { funcion: nombre, duracion_ms: ms, ...opciones.detalle }, area);
+    throw e;
+  }
+}
+
+/**
+ * Envuelve una consulta a la base y registra solo lo relevante:
+ * consultas lentas (más de 3 s) o con error.
+ */
+export async function trackQuery<T extends { error?: unknown }>(
+  nombre: string,
+  ejecutar: () => Promise<T>,
+  opciones: { area?: Area; detalle?: Record<string, unknown> } = {},
+): Promise<T> {
+  const area = opciones.area ?? "tecnico";
+  const inicio = performance.now();
+  try {
+    const res = await ejecutar();
+    const ms = Math.round(performance.now() - inicio);
+    if (res?.error) {
+      trackError("consulta_error", res.error, { consulta: nombre, duracion_ms: ms, ...opciones.detalle }, area);
+    } else if (ms > 3000) {
+      trackEvent("consulta_lenta", {
+        area,
+        nivel: "warn",
+        duracionMs: ms,
+        detalle: { consulta: nombre, ...opciones.detalle },
+      });
+    }
+    return res;
+  } catch (e) {
+    const ms = Math.round(performance.now() - inicio);
+    trackError("consulta_error", e, { consulta: nombre, duracion_ms: ms, ...opciones.detalle }, area);
+    throw e;
+  }
 }

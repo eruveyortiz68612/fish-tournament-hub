@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { AlertCircle, Loader2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { trackInvoke } from "@/lib/telemetry";
 import { DatosTransferencia } from "@/components/DatosTransferencia";
 
 interface CambiarATransferenciaProps {
@@ -92,9 +93,10 @@ export function CambiarATransferencia({
         rutas.push(path);
       }
 
-      const { data: cambioData, error: cambioError } = await supabase.functions.invoke(
+      const { data: cambioData, error: cambioError } = await trackInvoke(
         "cambiar-inscripcion-transferencia",
-        { body: { inscripcionId, rutas } }
+        () => supabase.functions.invoke("cambiar-inscripcion-transferencia", { body: { inscripcionId, rutas } }),
+        { area: "dinero", detalle: { inscripcion_id: inscripcionId, comprobantes: rutas.length } },
       );
 
       if (cambioError) {

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
+import { trackInvoke, trackError, trackEvent } from "@/lib/telemetry";
 import Layout from "@/components/Layout";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -92,6 +93,7 @@ export default function Inscripcion() {
 
   useEffect(() => {
     checkAuth();
+    trackEvent("inscripcion_inicio", { area: "inscripcion" });
   }, []);
 
   // Verificar inscripción existente, roles, precios y pollas cuando tengamos user y torneo
@@ -697,14 +699,17 @@ export default function Inscripcion() {
         }
 
         setPaymentOverlay((p) => ({ ...p, step: "linking" }));
-        const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
+        trackEvent("pago_intento", { area: "inscripcion", detalle: { inscripcion_id: inscripcion.id } });
+        const { data: checkoutData, error: checkoutError } = await trackInvoke(
           "create-checkout",
-          {
-            body: {
-              inscripcionId: inscripcion.id,
-              line_items: lineItems,
-            },
-          }
+          () =>
+            supabase.functions.invoke("create-checkout", {
+              body: {
+                inscripcionId: inscripcion.id,
+                line_items: lineItems,
+              },
+            }),
+          { area: "inscripcion", detalle: { inscripcion_id: inscripcion.id } },
         );
 
         console.log("Checkout response:", { checkoutData, checkoutError });
@@ -727,6 +732,7 @@ export default function Inscripcion() {
         const blocked = !paymentWindow || paymentWindow.closed || typeof paymentWindow.closed === "undefined";
 
         if (blocked) {
+          trackEvent("pago_ventana_bloqueada", { area: "inscripcion", nivel: "warn" });
           // Mostrar fallback con botón directo (gesto del usuario podrá abrirlo)
           setPaymentOverlay({ open: true, step: "blocked", fallbackUrl: checkoutData.url });
           // No liberamos submittingRef: evita que el usuario reintente todo el flow
@@ -967,19 +973,25 @@ export default function Inscripcion() {
           });
         }
 
-        const { data: checkoutData, error: checkoutError } = await supabase.functions.invoke(
+        trackEvent("pago_intento", { area: "inscripcion", detalle: { inscripcion_id: inscripcionId, reintento: true } });
+        const { data: checkoutData, error: checkoutError } = await trackInvoke(
           "create-checkout",
-          { body: { inscripcionId, line_items: lineItems } }
+          () => supabase.functions.invoke("create-checkout", { body: { inscripcionId, line_items: lineItems } }),
+          { area: "inscripcion", detalle: { inscripcion_id: inscripcionId, reintento: true } },
         );
 
         if (checkoutError) throw new Error(checkoutError.message);
         if (!checkoutData?.url) throw new Error("No se recibió URL de pago");
 
         const paymentWindow = window.open(checkoutData.url, '_blank');
-        if (!paymentWindow) throw new Error("Permite ventanas emergentes para procesar el pago");
+        if (!paymentWindow) {
+          trackEvent("pago_ventana_bloqueada", { area: "inscripcion", nivel: "warn" });
+          throw new Error("Permite ventanas emergentes para procesar el pago");
+        }
 
         toast.success("Redirigiendo a la página de pago...");
       } catch (error: any) {
+        trackError("pago_error", error, { inscripcion_id: pendingPaymentInscripcion?.inscripcion?.id ?? null }, "dinero");
         toast.error("Error: " + (error.message || "Error desconocido"));
       } finally {
         setLoading(false);

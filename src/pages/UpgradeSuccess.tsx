@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Loader2, CheckCircle2, FileText, ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { trackInvoke } from "@/lib/telemetry";
 import { toast } from "sonner";
 import { QRCodeSVG } from "qrcode.react";
 
@@ -34,11 +35,10 @@ export default function UpgradeSuccess() {
         setLoading(true);
 
         // Verificar el pago con Stripe y obtener datos de las pollas agregadas
-        const { data: verificacionData, error: verificacionError } = await supabase.functions.invoke(
+        const { data: verificacionData, error: verificacionError } = await trackInvoke(
           "verificar-upgrade-pago",
-          {
-            body: { sessionId },
-          }
+          () => supabase.functions.invoke("verificar-upgrade-pago", { body: { sessionId } }),
+          { area: "dinero" },
         );
 
         if (verificacionError) throw verificacionError;

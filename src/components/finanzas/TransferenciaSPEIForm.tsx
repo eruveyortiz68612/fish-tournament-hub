@@ -3,6 +3,7 @@
  import { zodResolver } from "@hookform/resolvers/zod";
  import * as z from "zod";
  import { supabase } from "@/integrations/supabase/client";
+import { trackInvoke } from "@/lib/telemetry";
  import { toast } from "sonner";
  import { Button } from "@/components/ui/button";
  import { Input } from "@/components/ui/input";
@@ -124,9 +125,11 @@ interface CuentaBancaria {
  
       // Execute via STP
       try {
-        const { error: funcError } = await supabase.functions.invoke("stp-create-transfer", {
-          body: { transferencia_id: transferencia.id },
-        });
+        const { error: funcError } = await trackInvoke(
+          "stp-create-transfer",
+          () => supabase.functions.invoke("stp-create-transfer", { body: { transferencia_id: transferencia.id } }),
+          { area: "dinero", detalle: { transferencia_id: transferencia.id } },
+        );
 
         if (funcError) {
           toast.warning("Transferencia guardada pero no ejecutada automáticamente. Revisa el estado en el panel.");
