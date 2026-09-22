@@ -262,7 +262,8 @@ export function trackTiming(
 
 interface InvokeResultado<T> {
   data: T | null;
-  error: unknown;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  error: any;
 }
 
 /**
