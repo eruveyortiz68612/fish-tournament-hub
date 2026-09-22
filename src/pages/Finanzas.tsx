@@ -48,6 +48,8 @@ const Finanzas = () => {
   const [ingresosPage, setIngresosPage] = useState(1);
   const INGRESOS_PER_PAGE = 20;
   const [expandedEquipos, setExpandedEquipos] = useState<Set<string>>(new Set());
+  const [ingresosFiltro, setIngresosFiltro] = useState<"todos" | "stripe" | "pendiente_deposito">("todos");
+
   const [selectedTorneoId, setSelectedTorneoId] = useState<string>("todos");
   
   // Dialog states
