@@ -1215,7 +1215,35 @@ const Finanzas = () => {
                             <TableCell className="text-right font-semibold text-success">
                               {formatCurrency(grupo.totalNeto)}
                             </TableCell>
-                            <TableCell colSpan={3} />
+                            <TableCell className="text-center">
+                              {grupo.stripeCount === 0 ? (
+                                <Badge variant="outline" className="text-muted-foreground text-xs">Manual</Badge>
+                              ) : (
+                                <Badge
+                                  variant="outline"
+                                  className={`text-xs ${grupo.verificadosCount === grupo.stripeCount ? "border-success text-success" : "border-warning text-warning"}`}
+                                >
+                                  Tarjeta {grupo.verificadosCount}/{grupo.stripeCount} verificados
+                                </Badge>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-center">
+                              {grupo.payoutEstado === null ? (
+                                <span className="text-muted-foreground text-xs">—</span>
+                              ) : grupo.payoutEstado === "paid" ? (
+                                <Badge variant="outline" className="border-success text-success text-xs">Depositado ({grupo.payoutCount})</Badge>
+                              ) : grupo.payoutEstado === "in_transit" ? (
+                                <Badge variant="outline" className="border-primary text-primary text-xs">En tránsito ({grupo.payoutCount})</Badge>
+                              ) : grupo.payoutEstado === "failed" || grupo.payoutEstado === "canceled" ? (
+                                <Badge variant="destructive" className="text-xs">
+                                  {grupo.payoutEstado === "failed" ? "Falló" : "Cancelado"} ({grupo.payoutCount})
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="border-warning text-warning text-xs">Pendiente ({grupo.payoutCount})</Badge>
+                              )}
+                            </TableCell>
+                            <TableCell />
+
                           </TableRow>
                           {expanded && grupo.items.map((ingreso) => renderIngresoRow(ingreso))}
                         </Fragment>
