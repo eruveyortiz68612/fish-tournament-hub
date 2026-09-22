@@ -293,6 +293,13 @@ function MetaCard({
           {etiqueta ? ` · ${etiqueta}` : ""}
           {detalle ? ` · ${detalle}` : ""}
         </span>
+        {origenTexto && (
+          <span
+            className={`mt-1 self-start rounded-full border px-2 py-0.5 text-[10px] leading-none ${origenClase}`}
+          >
+            {origenTexto}
+          </span>
+        )}
       </button>
 
       {explica && (
