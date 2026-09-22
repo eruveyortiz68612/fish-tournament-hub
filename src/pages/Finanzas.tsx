@@ -1175,6 +1175,23 @@ const Finanzas = () => {
                 </div>
               </CardHeader>
               <CardContent>
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {([
+                    { v: "todos", label: "Todos" },
+                    { v: "stripe", label: "Solo tarjeta" },
+                    { v: "pendiente_deposito", label: "Pendientes de depósito" },
+                  ] as const).map((op) => (
+                    <Button
+                      key={op.v}
+                      size="sm"
+                      variant={ingresosFiltro === op.v ? "default" : "outline"}
+                      onClick={() => { setIngresosFiltro(op.v); setIngresosPage(1); }}
+                    >
+                      {op.label}
+                    </Button>
+                  ))}
+                </div>
+
                 <Table>
                   <TableHeader>
                     <TableRow>
