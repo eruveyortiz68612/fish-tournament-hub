@@ -53,6 +53,35 @@ interface DuplicateGroup {
   inscripciones: InscripcionDup[];
 }
 
+interface AuditoriaCargo {
+  charge_id: string;
+  payment_intent: string | null;
+  fecha: string;
+  bruto: number;
+  fee: number;
+  neto: number;
+  reembolsado: number;
+  marca: string | null;
+  tipo: string;
+  inscripcion_id: string | null;
+  equipo: string | null;
+  registrado: boolean;
+}
+
+interface AuditoriaResult {
+  ok: boolean;
+  desde: string;
+  cobros: number;
+  bruto_total: number;
+  fee_total: number;
+  neto_total: number;
+  reembolsado_total: number;
+  faltantes_count: number;
+  faltantes_neto: number;
+  faltantes: AuditoriaCargo[];
+  detalle: AuditoriaCargo[];
+}
+
 const IGNORED_KEY = "duplicados_ignorados_v1";
 
 function normalize(s: string): string {
