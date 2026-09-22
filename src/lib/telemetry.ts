@@ -247,3 +247,98 @@ export function startTelemetry(): void {
   setInterval(() => void flushTelemetry(), 30000);
   void flushTelemetry();
 }
+
+/** Mide cuánto tarda en quedar lista una pantalla. */
+export function trackTiming(
+  nombrePantalla: string,
+  ms: number,
+  detalle: Record<string, unknown> = {},
+): void {
+  trackEvent("pantalla_carga", {
+    duracionMs: Math.round(ms),
+    detalle: { pantalla_nombre: nombrePantalla, ...detalle },
+  });
+}
+
+interface InvokeResultado<T> {
+  data: T | null;
+  error: unknown;
+}
+
+/**
+ * Envuelve una llamada a una función del servidor y registra
+ * su duración, su resultado y el detalle técnico si falla.
+ */
+export async function trackInvoke<T>(
+  nombre: string,
+  ejecutar: () => Promise<InvokeResultado<T>>,
+  opciones: { area?: Area; detalle?: Record<string, unknown> } = {},
+): Promise<InvokeResultado<T>> {
+  const area = opciones.area ?? "tecnico";
+  const inicio = performance.now();
+  try {
+    const res = await ejecutar();
+    const ms = Math.round(performance.now() - inicio);
+    if (res?.error) {
+      let cuerpo: string | null = null;
+      let status: number | null = null;
+      try {
+        const ctx = (res.error as { context?: Response }).context;
+        status = ctx?.status ?? null;
+        if (ctx && typeof ctx.text === "function") cuerpo = (await ctx.clone().text()).slice(0, 800);
+      } catch {
+        /* ignore */
+      }
+      trackError(
+        "api_error",
+        res.error,
+        { funcion: nombre, http_status: status, respuesta: cuerpo, duracion_ms: ms, ...opciones.detalle },
+        area,
+      );
+    } else {
+      trackEvent("api_ok", {
+        area,
+        duracionMs: ms,
+        nivel: ms > 3000 ? "warn" : "info",
+        detalle: { funcion: nombre, ...opciones.detalle },
+      });
+    }
+    return res;
+  } catch (e) {
+    const ms = Math.round(performance.now() - inicio);
+    trackError("api_error", e, { funcion: nombre, duracion_ms: ms, ...opciones.detalle }, area);
+    throw e;
+  }
+}
+
+/**
+ * Envuelve una consulta a la base y registra solo lo relevante:
+ * consultas lentas (más de 3 s) o con error.
+ */
+export async function trackQuery<T extends { error?: unknown }>(
+  nombre: string,
+  ejecutar: () => Promise<T>,
+  opciones: { area?: Area; detalle?: Record<string, unknown> } = {},
+): Promise<T> {
+  const area = opciones.area ?? "tecnico";
+  const inicio = performance.now();
+  try {
+    const res = await ejecutar();
+    const ms = Math.round(performance.now() - inicio);
+    if (res?.error) {
+      trackError("consulta_error", res.error, { consulta: nombre, duracion_ms: ms, ...opciones.detalle }, area);
+    } else if (ms > 3000) {
+      trackEvent("consulta_lenta", {
+        area,
+        nivel: "warn",
+        duracionMs: ms,
+        detalle: { consulta: nombre, ...opciones.detalle },
+      });
+    }
+    return res;
+  } catch (e) {
+    const ms = Math.round(performance.now() - inicio);
+    trackError("consulta_error", e, { consulta: nombre, duracion_ms: ms, ...opciones.detalle }, area);
+    throw e;
+  }
+}
