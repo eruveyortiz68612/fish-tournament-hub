@@ -343,6 +343,7 @@ export function AppMonitorPanel() {
   const [incidentes, setIncidentes] = useState<Incidente[]>([]);
   const [filtroEstado, setFiltroEstado] = useState<string>("ABIERTOS");
   const [filtroArea, setFiltroArea] = useState<string>("TODAS");
+  const [verDesactualizados, setVerDesactualizados] = useState(false);
   const [analizando, setAnalizando] = useState(false);
   const [reporteTorneo, setReporteTorneo] = useState<string | null>(null);
   const [generandoReporte, setGenerandoReporte] = useState(false);
