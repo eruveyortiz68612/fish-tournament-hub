@@ -93,6 +93,7 @@ export default function Inscripcion() {
 
   useEffect(() => {
     checkAuth();
+    trackEvent("inscripcion_inicio", { area: "inscripcion" });
   }, []);
 
   // Verificar inscripción existente, roles, precios y pollas cuando tengamos user y torneo
