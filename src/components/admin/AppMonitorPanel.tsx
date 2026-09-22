@@ -43,8 +43,12 @@ interface Kpis {
   incidentes_resueltos: number;
   incidentes_reaparecidos: number;
   capturas_total: number;
+  capturas_total_liberacion?: number;
   capturas_sin_media: number;
+  capturas_sin_media_rechazadas?: number;
+  capturas_sin_media_validas?: number;
   capturas_rechazadas: number;
+  torneo_nombre?: string | null;
   validacion_min_promedio: number | null;
   validadas_bajo_30min: number;
   validadas_total: number;
