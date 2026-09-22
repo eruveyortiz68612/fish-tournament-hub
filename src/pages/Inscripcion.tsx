@@ -731,6 +731,7 @@ export default function Inscripcion() {
         const blocked = !paymentWindow || paymentWindow.closed || typeof paymentWindow.closed === "undefined";
 
         if (blocked) {
+          trackEvent("pago_ventana_bloqueada", { area: "inscripcion", nivel: "warn" });
           // Mostrar fallback con botón directo (gesto del usuario podrá abrirlo)
           setPaymentOverlay({ open: true, step: "blocked", fallbackUrl: checkoutData.url });
           // No liberamos submittingRef: evita que el usuario reintente todo el flow
