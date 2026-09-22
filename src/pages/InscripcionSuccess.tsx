@@ -97,9 +97,13 @@ export default function InscripcionSuccess() {
         
         if (emailContacto) {
           try {
-            await trackInvoke("enviar-confirmacion-inscripcion", () => supabase.functions.invoke("enviar-confirmacion-inscripcion", {
-              body: { inscripcionId, email: emailContacto },
-            });
+            await trackInvoke(
+              "enviar-confirmacion-inscripcion",
+              () => supabase.functions.invoke("enviar-confirmacion-inscripcion", {
+                body: { inscripcionId, email: emailContacto },
+              }),
+              { area: "dinero", detalle: { inscripcion_id: inscripcionId } },
+            );
             toast.success("¡Recibo enviado a tu correo!");
           } catch (emailErr) {
             console.error("Error enviando email:", emailErr);
