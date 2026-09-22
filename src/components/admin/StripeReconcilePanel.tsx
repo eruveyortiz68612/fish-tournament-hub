@@ -79,6 +79,35 @@ export function StripeReconcilePanel() {
 
   const [refundTarget, setRefundTarget] = useState<InscripcionDup | null>(null);
 
+  const [auditando, setAuditando] = useState(false);
+  const [auditoria, setAuditoria] = useState<AuditoriaResult | null>(null);
+
+  const handleAuditar = async () => {
+    setAuditando(true);
+    setAuditoria(null);
+    try {
+      const { data, error } = await supabase.functions.invoke<AuditoriaResult>(
+        "stripe-auditoria-pagos",
+        { body: { desde: "2026-08-01" } },
+      );
+      if (error) throw error;
+      if (!data) throw new Error("Sin respuesta de la función");
+      setAuditoria(data);
+      if (data.faltantes_count > 0) {
+        toast.warning(
+          `${data.faltantes_count} cobro(s) con tarjeta sin registrar en Finanzas`,
+        );
+      } else {
+        toast.success("Todos los cobros con tarjeta están registrados");
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Error desconocido";
+      toast.error(`Error: ${msg}`);
+    } finally {
+      setAuditando(false);
+    }
+  };
+
   const handleReconcile = async () => {
     setLoading(true);
     setResult(null);
