@@ -891,8 +891,6 @@ export function AppMonitorPanel() {
               ? `Todo este bloque se empezó a medir el ${telemetriaFecha}, cuando se instaló el registro de la app: no cubre los días del torneo.`
               : "Este bloque se mide desde el registro de la app, no desde los datos del torneo."}
           </p>
-          <div className="hidden">
-          </div>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <MetaCard
               titulo="Apertura de la app"
