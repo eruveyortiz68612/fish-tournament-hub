@@ -93,6 +93,7 @@ interface Incidente {
   primera_vez: string;
   ultima_vez: string;
   reaparecido: boolean;
+  area?: string | null;
 }
 
 interface EventoDetalle {
@@ -170,6 +171,10 @@ export function AppMonitorPanel() {
   const [kpis, setKpis] = useState<Kpis | null>(null);
   const [incidentes, setIncidentes] = useState<Incidente[]>([]);
   const [filtroEstado, setFiltroEstado] = useState<string>("ABIERTOS");
+  const [filtroArea, setFiltroArea] = useState<string>("TODAS");
+  const [analizando, setAnalizando] = useState(false);
+  const [reporteTorneo, setReporteTorneo] = useState<string | null>(null);
+  const [generandoReporte, setGenerandoReporte] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [seleccion, setSeleccion] = useState<Incidente | null>(null);
   const [eventos, setEventos] = useState<EventoDetalle[]>([]);
@@ -212,10 +217,46 @@ export function AppMonitorPanel() {
   }, [cargar]);
 
   const incidentesFiltrados = useMemo(() => {
-    if (filtroEstado === "TODOS") return incidentes;
-    if (filtroEstado === "ABIERTOS") return incidentes.filter((i) => i.estado === "NUEVO" || i.estado === "EN_REVISION");
-    return incidentes.filter((i) => i.estado === filtroEstado);
-  }, [incidentes, filtroEstado]);
+    let lista = incidentes;
+    if (filtroArea !== "TODAS") lista = lista.filter((i) => (i.area || "tecnico") === filtroArea);
+    if (filtroEstado === "TODOS") return lista;
+    if (filtroEstado === "ABIERTOS") return lista.filter((i) => i.estado === "NUEVO" || i.estado === "EN_REVISION");
+    return lista.filter((i) => i.estado === filtroEstado);
+  }, [incidentes, filtroEstado, filtroArea]);
+
+  const analizarAhora = async () => {
+    setAnalizando(true);
+    try {
+      const { data, error } = await supabase.rpc("detectar_incidentes_datos" as never);
+      if (error) throw error;
+      const res = data as unknown as { hallazgos?: number };
+      toast.success(
+        res?.hallazgos
+          ? `Revisión terminada: ${res.hallazgos} situaciones detectadas`
+          : "Revisión terminada: sin hallazgos nuevos",
+      );
+      void cargar();
+    } catch (e) {
+      const err = e as { message?: string };
+      toast.error(err?.message || "No se pudo correr la revisión");
+    } finally {
+      setAnalizando(false);
+    }
+  };
+
+  const generarReporteTorneo = async () => {
+    setGenerandoReporte(true);
+    try {
+      const { data, error } = await supabase.rpc("get_reporte_torneo" as never, { _torneo_id: null } as never);
+      if (error) throw error;
+      setReporteTorneo(construirReporteTorneo(data as unknown as Record<string, any>));
+    } catch (e) {
+      const err = e as { message?: string };
+      toast.error(err?.message || "No se pudo generar el reporte del torneo");
+    } finally {
+      setGenerandoReporte(false);
+    }
+  };
 
   const abrirIncidente = async (inc: Incidente) => {
     setSeleccion(inc);
@@ -362,6 +403,65 @@ export function AppMonitorPanel() {
     } finally {
       setGuardando(false);
     }
+  };
+
+  const construirReporteTorneo = (d: Record<string, any>): string => {
+    if (!d || d.error) return "No se encontró un torneo para reportar.";
+    const t = d.torneo || {};
+    const p = d.participacion || {};
+    const c = d.capturas || {};
+    const m = d.media || {};
+    const j = d.jueceo || {};
+    const $ = (n: number) => `$${((n || 0) / 100).toLocaleString("es-MX")}`;
+    return [
+      `# Reporte del torneo — ${t.nombre || ""}`,
+      `${t.fechas || ""} · ${t.sede || ""} · generado ${format(new Date(), "dd MMM yyyy HH:mm", { locale: es })}`,
+      "",
+      "## Participación",
+      `- Inscripciones pagadas: ${p.inscripciones_pagadas ?? 0} de ${p.inscripciones_total ?? 0}`,
+      `- Rechazadas: ${p.inscripciones_rechazadas ?? 0} · sin completar pago: ${p.inscripciones_sin_pagar ?? 0}`,
+      `- Pescadores registrados: ${p.participantes ?? 0}`,
+      `- Equipos con al menos una captura: ${p.equipos_con_captura ?? 0}`,
+      `- Formas de pago: ${Object.entries(p.metodos_pago || {}).map(([k, v]) => `${k}: ${v}`).join(" · ") || "n/d"}`,
+      "",
+      "## Capturas",
+      `- Total: ${c.total ?? 0} · publicadas: ${c.publicadas ?? 0} · rechazadas: ${c.rechazadas ?? 0}`,
+      `- Llegaron sin foto ni video: ${c.sin_media ?? 0}`,
+      "",
+      "### Por día",
+      ...((c.por_dia || []) as any[]).map((r) => `- ${r.dia} · ${r.tipo}: ${r.n}`),
+      "",
+      "### Por especie",
+      ...((c.por_especie || []) as any[]).map(
+        (r) => `- ${r.especie} (${r.tipo}): ${r.n}${r.con_tag ? ` · ${r.con_tag} con TAG` : ""}`,
+      ),
+      "",
+      "### Motivos de rechazo",
+      ...((c.motivos_rechazo || []) as any[]).map((r) => `- ${r.motivo}: ${r.n}`),
+      "",
+      "## Archivos",
+      `- ${m.archivos ?? 0} archivos · ${m.gb_total ?? 0} GB · promedio ${m.promedio_mb ?? 0} MB · mayor ${m.maximo_mb ?? 0} MB`,
+      "",
+      "## Tiempos del juez",
+      `- Mediana ${j.minutos_mediana ?? "—"} min · promedio ${j.minutos_promedio ?? "—"} min`,
+      `- Resueltas en menos de 30 min: ${j.bajo_30min ?? 0} de ${j.total ?? 0}`,
+      "",
+      "## Dinero",
+      ...(((d.dinero || {}).por_tipo || []) as any[]).map((r) => `- ${r.tipo}: ${r.n} movimientos · ${$(r.monto)}`),
+      `- Total: ${$((d.dinero || {}).total)}`,
+      `- Cobros con tarjeta: ${(d.dinero || {}).con_tarjeta ?? 0} (verificados: ${(d.dinero || {}).verificados ?? 0}) · comisiones ${$((d.dinero || {}).comisiones)}`,
+      "",
+      "### Pollas",
+      ...(((d.dinero || {}).pollas || []) as any[]).map((r) => `- ${r.nombre} · ${r.estado}: ${r.n} equipos · ${$(r.monto)}`),
+      "",
+      "## Equipos con más actividad",
+      ...((d.lideres || []) as any[]).map(
+        (r) => `- ${r.nombre}: ${r.publicadas} publicadas de ${r.capturas} · ${r.puntos ?? 0} puntos`,
+      ),
+      "",
+      "## Mayores pesajes",
+      ...((d.pesajes || []) as any[]).map((r) => `- ${r.nombre} · ${r.especie} · ${r.peso_kg ?? "—"} kg`),
+    ].join("\n");
   };
 
   const subidasTotal = (kpis?.subidas_ok ?? 0) + (kpis?.subidas_fallidas ?? 0);
