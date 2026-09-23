@@ -389,6 +389,7 @@ export function AppMonitorPanel() {
   const [nota, setNota] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [telemetriaDesde, setTelemetriaDesde] = useState<string | null>(null);
+  const [sinVideoEquipos, setSinVideoEquipos] = useState<{ equipos: number; rechazos: number } | null>(null);
 
   const desde = useMemo(
     () => new Date(Date.now() - horas * 3600 * 1000).toISOString(),
@@ -419,6 +420,21 @@ export function AppMonitorPanel() {
       setKpis(kpiRes.data as unknown as Kpis);
       setIncidentes((incRes.data || []) as unknown as Incidente[]);
       setTelemetriaDesde(primerEvento.data?.created_at ?? null);
+      try {
+        const { data: t } = await supabase
+          .from("torneos").select("id").eq("activo", true).eq("es_prueba", false).limit(1).maybeSingle();
+        if (t?.id) {
+          const { data: rech } = await supabase
+            .from("capturas")
+            .select("equipo_id, media_url, captura_media(id)")
+            .eq("torneo_id", t.id).eq("estado", "RECHAZADO").eq("tipo", "LIBERACION");
+          const sin = (rech || []).filter(
+            (c: { media_url: string | null; captura_media: unknown[] | null }) =>
+              !c.media_url && !(c.captura_media && c.captura_media.length),
+          );
+          setSinVideoEquipos({ equipos: new Set(sin.map((c) => c.equipo_id)).size, rechazos: sin.length });
+        }
+      } catch { /* informativo */ }
     } catch (e) {
       const err = e as { message?: string };
       toast.error(err?.message || "No se pudo cargar el monitoreo");
@@ -797,11 +813,11 @@ export function AppMonitorPanel() {
               valor={pct(kpis?.capturas_sin_media ?? 0, kpis?.capturas_total_liberacion ?? 0)}
               meta={5}
               mayorEsMejor={false}
-              detalle={`${kpis?.capturas_sin_media ?? 0} de ${kpis?.capturas_total_liberacion ?? 0}`}
+              detalle={`${kpis?.capturas_sin_media ?? 0} de ${kpis?.capturas_total_liberacion ?? 0}${sinVideoEquipos ? ` · ${sinVideoEquipos.equipos} equipos afectados (${sinVideoEquipos.rechazos} rechazos)` : ""}`}
               explica={{
                 que: "De todas las liberaciones del torneo, cuántas quedaron sin ningún video o foto adjunta.",
                 formula: "Liberaciones sin archivo ÷ total de liberaciones del torneo.",
-                numeros: `${kpis?.capturas_sin_media ?? 0} sin video de ${kpis?.capturas_total_liberacion ?? 0} liberaciones · ${kpis?.capturas_sin_media_rechazadas ?? 0} de ellas fueron rechazadas y ${kpis?.capturas_sin_media_validas ?? 0} siguen válidas.`,
+                numeros: `${kpis?.capturas_sin_media ?? 0} sin video de ${kpis?.capturas_total_liberacion ?? 0} liberaciones · ${kpis?.capturas_sin_media_rechazadas ?? 0} de ellas fueron rechazadas y ${kpis?.capturas_sin_media_validas ?? 0} siguen válidas.${sinVideoEquipos ? ` Las ${sinVideoEquipos.rechazos} rechazadas sin video son de ${sinVideoEquipos.equipos} equipos distintos (un equipo puede tener más de un rechazo).` : ""}`,
                 excluye:
                   "No se cuentan los pesajes: se validan en la báscula y no requieren video. Tampoco se cuentan otros torneos ni los torneos de prueba.",
                 fuente: torneoTexto,
