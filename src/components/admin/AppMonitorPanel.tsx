@@ -421,9 +421,8 @@ export function AppMonitorPanel() {
       setIncidentes((incRes.data || []) as unknown as Incidente[]);
       setTelemetriaDesde(primerEvento.data?.created_at ?? null);
       try {
-        const { data: t } = await supabase
-          .from("torneos").select("id").eq("activo", true).eq("es_prueba", false).limit(1).maybeSingle();
-        if (t?.id) {
+        const t = { id: (kpiRes.data as { torneo_id?: string } | null)?.torneo_id };
+        if (t.id) {
           const { data: rech } = await supabase
             .from("capturas")
             .select("equipo_id, media_url, captura_media(id)")
