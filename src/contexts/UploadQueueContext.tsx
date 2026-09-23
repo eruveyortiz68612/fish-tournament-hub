@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, Re
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { uploadResumable } from "@/lib/uploadCaptura";
-import { offlineDB, PersistedUploadJob } from "@/lib/offlineDB";
+import { offlineDB, PersistedUploadJob, isOfflineStorageAvailable } from "@/lib/offlineDB";
 import { trackError, trackEvent } from "@/lib/telemetry";
 
 export interface CapturaPayload {

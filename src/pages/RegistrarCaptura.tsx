@@ -21,6 +21,7 @@ import { useUploadQueue } from "@/contexts/UploadQueueContext";
 import StaleBuildCard from "@/components/StaleBuildCard";
 import { useStaleBuild } from "@/lib/versionGate";
 import { trackError } from "@/lib/telemetry";
+import { isOfflineStorageAvailable } from "@/lib/offlineDB";
 
 export default function RegistrarCaptura() {
   const buildViejo = useStaleBuild();
