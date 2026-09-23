@@ -102,6 +102,22 @@ export interface CachedSession {
   cached_at: string;
 }
 
+export class OfflineStorageUnavailable extends Error {
+  constructor() {
+    super("Almacenamiento del teléfono no disponible");
+    this.name = "OfflineStorageUnavailable";
+  }
+}
+
+/** Algunos navegadores (Modo Aislamiento de iOS, ventanas privadas, navegadores dentro de apps) no ofrecen IndexedDB. */
+export function isOfflineStorageAvailable(): boolean {
+  try {
+    return typeof indexedDB !== "undefined" && indexedDB !== null;
+  } catch {
+    return false;
+  }
+}
+
 class OfflineDBService {
   private db: IDBDatabase | null = null;
   private initPromise: Promise<IDBDatabase> | null = null;
@@ -109,14 +125,26 @@ class OfflineDBService {
   async init(): Promise<IDBDatabase> {
     if (this.db) return this.db;
     if (this.initPromise) return this.initPromise;
+    if (!isOfflineStorageAvailable()) {
+      throw new OfflineStorageUnavailable();
+    }
 
     this.initPromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      let request: IDBOpenDBRequest;
+      try {
+        request = indexedDB.open(DB_NAME, DB_VERSION);
+      } catch (e) {
+        this.initPromise = null;
+        reject(e);
+        return;
+      }
 
       request.onerror = () => {
         console.error('Error opening IndexedDB:', request.error);
+        this.initPromise = null;
         reject(request.error);
       };
+
 
       request.onsuccess = () => {
         this.db = request.result;

@@ -179,7 +179,7 @@ export function useOffline() {
       initialized.current = true;
       offlineDB.init().then(() => {
         updatePendingCount();
-      }).catch(console.error);
+      }).catch((e) => console.warn("Modo sin señal no disponible:", e?.message || e));
       
       checkRealConnectivity().then((isOnline) => {
         setState(prev => ({ ...prev, isOnline }));
