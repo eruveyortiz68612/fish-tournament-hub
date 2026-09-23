@@ -496,6 +496,12 @@ export default function RegistrarCaptura() {
     <Layout>
       <div className="container mx-auto px-4 py-8">
         <div className="max-w-2xl mx-auto space-y-4">
+          {!isOfflineStorageAvailable() && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm">
+              Tu navegador no permite guardar capturas sin señal. Puedes registrar con señal normalmente;
+              para usar el modo sin señal abre la app en Safari normal (no privado) o desactiva el Modo Aislamiento.
+            </div>
+          )}
           {(!isOnline || pendingSync > 0) && (
             <OfflineIndicator variant="full" />
           )}

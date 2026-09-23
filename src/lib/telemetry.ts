@@ -217,7 +217,20 @@ export function startTelemetry(): void {
     });
   });
 
+  let avisoAlmacenamiento = false;
   window.addEventListener("unhandledrejection", (e) => {
+    const r = e.reason as { name?: string; message?: string } | undefined;
+    const sinAlmacenamiento =
+      r?.name === "OfflineStorageUnavailable" ||
+      /find variable: indexedDB|indexedDB is not defined/i.test(r?.message || "");
+    if (sinAlmacenamiento) {
+      e.preventDefault();
+      if (!avisoAlmacenamiento) {
+        avisoAlmacenamiento = true;
+        trackEvent("almacenamiento_no_disponible", { nivel: "info" });
+      }
+      return;
+    }
     trackError("promesa_no_manejada", e.reason);
   });
 

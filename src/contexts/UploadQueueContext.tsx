@@ -466,6 +466,7 @@ export function UploadQueueProvider({ children }: { children: ReactNode }) {
     let cancelado = false;
     (async () => {
       try {
+        if (!isOfflineStorageAvailable()) return;
         await offlineDB.init();
         const pendientes = await offlineDB.getUploadJobs();
         if (cancelado || pendientes.length === 0) return;
